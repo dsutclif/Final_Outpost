@@ -23,3 +23,4 @@ export { isAutomation, isDefence, jobDone, jobOf, padCost } from "./systems/econ
 export { forceBuildPad } from "./systems/pads.js";
 export { downLeft, lyingDown } from "./systems/guards.js";
 export { commanderDownLeft, isDown as commanderIsDown } from "./systems/commander.js";
+export { defendWarn, type DefendWarn } from "./defendWarn.js";
