@@ -28,7 +28,8 @@
     "review:guide": "vite-node tools/review/guide.ts --",
     "review:telemetry": "vite-node tools/review/telemetry.ts --",
     "review:calibrate": "vite-node tools/review/calibrate.ts --",
-    "review:probe": "vite-node tools/review/probe.ts --"
+    "review:probe": "vite-node tools/review/probe.ts --",
+    "review:contexts": "vite-node tools/review/contexts.ts --"
   },
   "devDependencies": {
     "@capacitor/android": "^7.6.9",
