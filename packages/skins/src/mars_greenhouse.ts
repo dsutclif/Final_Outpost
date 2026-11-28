@@ -1563,7 +1563,9 @@ export const marsGreenhouse: Skin = {
           // far pad: a nearby kill never let the line play), as they come in among the raiders
           { on: { hostile: "hostile.swarmling", r: 800, at: { at: [1000, 800] } }, ordered: true, do: [{ stage: "okafor", by: [-15, -100] }, { line: "Dust mites! The noise is bringing them up out of the sand.", who: "okafor" }] },
           // as soon as the warlord is on screen, not when it reaches the commander (Doug, 2026-11-27); it spawns beyond the map's edge
-          { on: { hostile: "hostile.boss", r: 5000, seen: true }, ordered: true, do: [{ wait: 0.5 }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
+          { id: "warlordSeen", on: { hostile: "hostile.boss", r: 5000, seen: true }, unless: "warlordNear", ordered: true, do: [{ wait: 0.5 }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
+          // a portrait phone may never frame him before he breaks off (he stops ~390 east of the commander): the line plays when he comes this close instead
+          { id: "warlordNear", on: { hostile: "hostile.boss", r: 400 }, unless: "warlordSeen", ordered: true, do: [{ camera: { to: { at: [868, 730] }, zoom: 0.85, pan: 0.6, hold: 4, back: 0.8, freeze: false } }, { wait: 0.8 }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
           { id: "fall", on: { event: "retreated" }, do: [
             // the commander's last shot: the warlord is thrown down, the helmet comes off, Vale gets up and runs (S32),
             // filmed in the level with play paused (Doug, 2026-11-08); the live scene stands in without the models.
