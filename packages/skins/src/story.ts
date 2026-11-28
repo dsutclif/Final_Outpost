@@ -187,6 +187,8 @@ export type StoryCond =
   | { credits: number }
   /** The pad with this id is on the map (not hidden behind a step still to do). */
   | { padVisible: string }
+  /** The pad is on the map and can be used now (a hire pad is locked while nobody is free to hire). */
+  | { padUsable: string }
   /** Coins wait at the register for the commander to collect. */
   | { coinsWaiting: true }
   /** A finished good waits at the output of a converter of this type (conv.food_processor) for the commander to pick up. */

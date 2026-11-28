@@ -759,6 +759,7 @@ export class StoryDirector {
     if ("raiders" in c) return st.hostiles.length > 0;
     if ("credits" in c) return st.currency >= c.credits;
     if ("padVisible" in c) return !!st.pads.find((p) => p.id === c.padVisible)?.visible;
+    if ("padUsable" in c) { const p = st.pads.find((x) => x.id === c.padUsable); return !!p?.visible && !p.locked; }
     if ("coinsWaiting" in c) return (st.sales?.pileN ?? 0) > 0;
     if ("outputWaiting" in c) return st.converters.some((cv) => cv.type === c.outputWaiting && cv.out > 0);
     if ("shelfFull" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) >= SHELF_CAP);

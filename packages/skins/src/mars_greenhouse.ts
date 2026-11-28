@@ -1462,19 +1462,19 @@ export const marsGreenhouse: Skin = {
         goals: [
           { id: "first", label: "Stop the first raiders" },
           { id: "turret", label: "Build a turret" },
-          { id: "arrive", hold: true, soon: "Hold the road against the raiders", label: "Let the settlers in" },
+          { id: "arrive", hold: true, soon: "Beat the raiders back, then let the settlers in", label: "Let the settlers in" },
           // held until the second wave is on (Doug, 2026-11-27): its raiders drop the scrap to pay for the guard in one go
-          { id: "train", hold: true, soon: "Fight off the raiders and gather their scrap", label: "Pay with scrap to train a guard" },
+          { id: "train", hold: true, soon: "Fight off wave 2 and collect the scrap it drops", label: "Pay with scrap to train a guard" },
           { id: "hold", label: "Keep collecting scrap, hire 1 more guard, and fight defenders to protect our camp till sunrise" },
           { id: "main", label: "Pick up the helmet" },
         ],
         // the guard is paid in scrap (5, the pad's price), every time, not only the first guard: arrows go to the guard pad whenever the commander
         // carries the price, to the raiders' road when no scrap is left anywhere (so nobody wonders where more comes from), else to the scrap
         guideRules: [
-          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { padVisible: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
+          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
           { when: [{ fired: "trainOpen" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
           { when: [{ fired: "trainOpen" }, { not: "dawn" }] },
-          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { padVisible: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
+          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
           { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
           { when: [{ fired: "trainOpenLate" }, { not: "dawn" }] },
         ],
