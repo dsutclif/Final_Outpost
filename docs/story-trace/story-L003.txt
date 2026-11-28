@@ -76,10 +76,15 @@
    369     52.3  firstDone        line        kiln: Once you've saved enough credits, walk the dashed line and the wall go
    369     54.3  firstDone        walk        okafor -> false
    369     54.3  firstDone        arrow       story@220,873
+   425     56.2  firstDone        arrow       story@170,873
    484     58.1  #7               cue         event=gathered match={"res":"res.food_raw_1"} after=selaIn
    484     58.1  #7               guide_cue   true {"entity":"kiosk"}
    484     58.1  #7               arrow       story@220,830
-   484     58.1  #7               arrow       story@220,873
+   484     58.1  #7               arrow       story@170,873
+   607     62.2  #7               arrow       story@220,873
+   686     64.9  #7               arrow       story@170,873
+   850     70.3  #7               arrow       story@220,873
+   954     73.8  #7               arrow       story@170,873
    959     74.0  #7               arrow       story@220,240
   1199     82.0  wallDone         cue         goal=walls is=done
   1199     82.0  wallDone         stage       rhee
@@ -94,7 +99,7 @@
   1199     89.1  wallDone         walk        rhee -> false
   1199     89.1  wallDone         arrow       story@440,610
   1256     91.0  wallDone         arrow       story@220,830
-  1373     94.9  wallDone         arrow       story@440,610
+  1373     94.9  wallDone         arrow       story@220,873
   1386     95.4  proteinTip       cue         event=sold match={"res":"res.food_raw_1"} after=wallDone
   1386     95.4  proteinTip       line        trader: No protein? I'm leaving. [at 220,830 23 from centre, in frame; cmdr 222,861]
   1386     95.4  proteinTip       arrow       off
@@ -105,12 +110,16 @@
   1386    102.5  proteinTip       held        3.1 s (camera)
   1386    104.5  proteinTip       goal        clear
   1386    104.5  proteinTip       arrow       story@220,873
+  1467    107.2  proteinTip       arrow       story@170,873
+  1650    113.3  proteinTip       arrow       story@220,873
+  1729    116.0  proteinTip       arrow       story@170,873
   1950    123.3  digDone          cue         event=zone_cleared
   1950    123.3  digDone          line        kiln: That slide is fresh. Something up on the ridge shook it loose.
   1950    123.3  digDone          objective   clear done
   1950    123.3  digDone          arrow       off
   1950    125.3  digDone          line        kiln: Rock hoppers. Run into one to knock it down, then pick up the protein 
-  1950    127.3  digDone          arrow       story@220,873
+  1950    127.3  digDone          arrow       story@170,873
+  2136    133.5  digDone          arrow       story@220,873
   2943    160.4  tamOffer         cue         event=sold match={"res":"res.food_raw_2"}
   2943    160.4  tamOffer         stage       tam
   2943    160.4  tamOffer         objective   meat done
@@ -137,8 +146,13 @@
   3253    185.9  #14              line        trader: I don't know, but those folk don't trade, and they aren't friendly. [at 220,830 45 from centre, in frame; cmdr 198,867]
   3253    187.9  #14              arrow       story@792,613
   3419    193.5  #14              arrow       story@220,873
+  3494    196.0  #14              arrow       story@170,873
+  3615    200.0  #14              arrow       story@220,873
   3798    206.1  #14              arrow       story@792,613
-  3868    208.4  #14              arrow       story@220,873
+  3868    208.4  #14              arrow       story@170,873
+  3904    209.6  #14              arrow       story@220,873
+  3976    212.0  #14              arrow       story@170,873
+  4193    219.3  #14              arrow       story@220,873
   4580    232.2  #14              arrow       story@670,400
   4723    236.9  #14              arrow       story@792,613
   4957    244.7  hubDone          cue         goal=main is=done

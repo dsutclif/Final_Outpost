@@ -77,6 +77,8 @@
   "gate.admitRange": 50,
   "gate.spawnSpread": 30,
   "gate.spawnOffsetY": 20,
+  "gate.walkIn": 0,
+  "gate.sideX": 0,
   "zones.blockMargin": 8,
   "zones.digSeconds": 0,
   "zones.digSquare": 26,

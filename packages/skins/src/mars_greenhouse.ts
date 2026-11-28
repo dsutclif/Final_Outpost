@@ -1089,6 +1089,9 @@ export const marsGreenhouse: Skin = {
           { when: [{ not: "domeDone" }], to: { entity: "scrapA" } },
           { when: [{ fired: "domeDone" }, { not: "kioskFound" }], to: { entity: "kiosk" } },
           { when: [{ fired: "kioskFound" }, { not: "selaMet" }], off: true },
+          // selling (Doug, 2026-11-28): kiosk while carrying goods, the register pad once the backpack is empty, the coin pile once the shelf is sold out
+          { when: [{ fired: "selaMet" }, { coinsWaiting: true }, { shelfEmpty: true }], toPile: true },
+          { when: [{ fired: "selaMet" }, { not: "digDone" }, { shelfHas: true }, { backpackEmpty: true }], to: { at: [220, 873] } },
           // the shelf holds no more greens: carrying them to it leads nowhere, so the arrow stands on the clerk pad where traders pay
           { when: [{ fired: "selaMet" }, { not: "digDone" }, { shelfFull: true }, { carrying: "res.food_raw_1" }], to: { at: [220, 873] } },
           { when: [{ fired: "selaMet" }, { not: "firstDone" }, { carrying: "res.food_raw_1" }], to: { entity: "kiosk" } },

@@ -361,11 +361,12 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
     return g ? { at: g.at, from: `guide ${g.kind}` } : null;
   };
   const staleArrowSeen = new Set<string>();
+  let pendingBad = "";
   const checkArrow = (scene: boolean): void => {
     const a = scene ? null : arrowNow();
     const key = a ? `${a.from}@${Math.round(a.at.x)},${Math.round(a.at.y)}` : "off";
     if (key !== arrowKey) { arrowKey = key; row("arrow", key); }
-    if (!a) return;
+    if (!a) { pendingBad = ""; return; }
     const near = (p: { x: number; y: number }, r = 14): boolean => (p.x / FP - a.at.x) ** 2 + (p.y / FP - a.at.y) ** 2 <= r * r;
     const pad = st.pads.find((p) => near(p.pos));
     const cap = st.captures.find((c) => near(c.pos));
@@ -374,7 +375,10 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
     if (pad?.done && !st.pads.some((p) => !p.done && near(p.pos)) && !st.nodes.some((n) => near(n.pos))) bad = `a pad already done (${pad.id})`;
     else if (pad && !pad.visible) bad = `a hidden pad (${pad.id})`;
     else if (cap?.state === "hidden") bad = `a capture not yet revealed (${cap.id})`;
-    if (bad && !staleArrowSeen.has(key)) { staleArrowSeen.add(key); fail("d", `arrow (${a.from}) points at ${bad}`); }
+    // the director sets the arrows at the start of a frame, so the frame the pad is finished in still shows the old arrow (16 ms): flag only one that outlasts it
+    if (!bad) { pendingBad = ""; return; }
+    if (pendingBad !== key) { pendingBad = key; return; }
+    if (!staleArrowSeen.has(key)) { staleArrowSeen.add(key); fail("d", `arrow (${a.from}) points at ${bad}`); }
   };
 
   // ---- frozen stretches (c)

@@ -1946,7 +1946,10 @@ export class Renderer3D implements Renderer {
     if (this.storyP?.riding(c.id, named, ART_M * look.scale * this.devCharScale / 0.9 * (rig?.height ?? 1.1), { x: pos.x, z: pos.y, faceX: kiosk.model.root.position.x, faceZ: kiosk.model.root.position.z }, key.startsWith("l:"))) return;
     if (rig) {
       const cheer = (this.cheerUntil.get(`c:${c.id}`) ?? 0) > this.t;
-      this.rigged!.add(`c:${c.id}`, named && rig.id === named ? named : c.kind, rig, { moving, hurried: c.kind.endsWith("impatient"), cheer }, pos.x, pos.y, yaw, ART_M * look.scale * this.devCharScale / 0.9);
+      // a named trader's walk is paced to her ground speed so her feet plant instead of sliding (Doug 2026-11-28)
+      const stride = moving && named ? this.rigged!.strideSpeed(`c:${c.id}`, "walk") : 0;
+      const pace = stride > 0 ? Math.min(1.8, Math.max(0.4, (Math.hypot(vel.x, vel.y) * TPS) / stride)) : undefined;
+      this.rigged!.add(`c:${c.id}`, named && rig.id === named ? named : c.kind, rig, { moving, hurried: c.kind.endsWith("impatient"), cheer, ...(pace !== undefined ? { pace } : {}) }, pos.x, pos.y, yaw, ART_M * look.scale * this.devCharScale / 0.9);
       this.blobs!.add(pos.x, pos.y, 10 * look.scale * this.devCharScale);
     } else this.addCharacter(look, anim, pos, yaw, null);
     // a bulk trader wheels its order away on the cart (angry ones leave empty-handed)

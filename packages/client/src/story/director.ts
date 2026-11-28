@@ -762,6 +762,9 @@ export class StoryDirector {
     if ("padUsable" in c) { const p = st.pads.find((x) => x.id === c.padUsable); return !!p?.visible && !p.locked; }
     if ("coinsWaiting" in c) return (st.sales?.pileN ?? 0) > 0;
     if ("outputWaiting" in c) return st.converters.some((cv) => cv.type === c.outputWaiting && cv.out > 0);
+    if ("shelfEmpty" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) <= 0);
+    if ("shelfHas" in c) return !!st.sales && st.sales.sells.some((r) => (st.sales!.shelf[r] ?? 0) > 0);
+    if ("backpackEmpty" in c) return st.player.stack.length === 0;
     if ("shelfFull" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) >= SHELF_CAP);
     const g = this.level.goals.find((x) => x.id === c.goal);
     const done = g?.until ? this.stepDone.has(c.goal) : !!st.objectives.find((o) => o.id === c.goal)?.done;
@@ -773,7 +776,7 @@ export class StoryDirector {
     const r = this.level.guideRules?.find((x) => x.when.every((c) => this.cond(c, st)));
     const off = r ? !!r.off : this.cueGuide.off;
     // re-resolved every frame: a pod the arrow named may be towed or gone by now, and then the guide's own pick takes over
-    const to = r ? (r.off || !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
+    const to = r ? (r.off ? null : r.toPile ? (st.sales && st.sales.pileN > 0 ? { x: st.sales.pile.x / FP, y: st.sales.pile.y / FP } : null) : !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
     const w = this.world;
     if (w.guideOff === off && w.guideTo?.x === to?.x && w.guideTo?.y === to?.y) return;
     this.world = { ...w, guideOff: off, guideTo: to };

@@ -195,11 +195,17 @@ export type StoryCond =
   | { outputWaiting: string }
   /** Every shelf of the kiosk is at its cap: more goods cannot be put on it. */
   | { shelfFull: true }
+  /** The kiosk has sold out: nothing is left on any shelf. */
+  | { shelfEmpty: true }
+  /** Some good is on a shelf of the kiosk. */
+  | { shelfHas: true }
+  /** The commander carries nothing. */
+  | { backpackEmpty: true }
   /** A goal (sim objective or story step) is done / still open. */
   | { goal: string; is: "done" | "open" };
 
 /** The arrows go to `to` (or off) whenever every condition holds; the first matching rule wins each frame. */
-export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean }
+export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean; /** the arrows stand on the coin pile at the register */ toPile?: true }
 
 export interface StoryCue {
   /** Needed only when another cue's `after` names it. */
