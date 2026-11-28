@@ -6,7 +6,7 @@ import { placeDefendGap, type DefendGapCfg } from "../src/defendGap.js";
 import gen from "../data/generator.json";
 
 type Loose = Record<string, any>;
-const base: Loose = JSON.parse(readFileSync(new URL("../../../levels/scratch/rebuild-7-25-newd/s1-L021.json", import.meta.url), "utf8"));
+const base: Loose = JSON.parse(readFileSync(new URL("./fixtures/defend-gap-s1-L021.json", import.meta.url), "utf8"));
 const cfg: DefendGapCfg = { ...(gen as Loose).defendGap, on: true };
 // A stand-in for the model/sim: strategy t holds early waves best, g the middle, d the late ones (the best strategy crosses twice).
 const mult = (k: number, s: string): number => {
