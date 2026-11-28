@@ -20,16 +20,15 @@ describe.each(["harvest", "rescue", "defend"])("hand-made difficulty modes: %s",
       expect(captain.D, `captain ${captain.D} pilot ${pilot.D}`).toBeGreaterThan(pilot.D);
     });
   } else {
-    // Pilot's D is already at the rater's floor (about 0.015), so Cadet cannot rate meaningfully lower on D (it lands within
-    // noise of Pilot). It is easier by the weakest bot's results. Captain (+20% swarm) is far harder: no bot wins.
-    it("Cadet sits at the D floor but the weakest bot does better; Captain is much harder", () => {
+    // S3 (outpost-ops#273): with judgment on every bot rung the three modes order cleanly on D: Cadet ~0.01, Pilot ~0.36,
+    // Captain (+20% swarm, the floor bot loses) ~0.94. The floor bot wins Cadet and Pilot both, so its edge shows only as margin.
+    it("Cadet rates easier than Pilot, Captain harder; the weakest bot does at least as well on Cadet", () => {
       const [cadet, pilot, captain] = get();
-      expect(cadet.D).toBeLessThan(0.05);
-      expect(pilot.D).toBeLessThan(0.05);
-      // S3 (outpost-ops#273): with judgment on every rung the floor bot may also win Pilot, so the gap can show only as margin
+      expect(cadet.D).toBeLessThan(0.3);
+      expect(pilot.D).toBeGreaterThan(cadet.D + 0.3);
+      expect(captain.D).toBeGreaterThan(pilot.D + 0.3);
       expect(cadet.winRate["floor"]!).toBeGreaterThanOrEqual(pilot.winRate["floor"]!);
       expect(cadet.margin["floor"]!).toBeGreaterThanOrEqual(pilot.margin["floor"]!);
-      expect(captain.D).toBeGreaterThan(pilot.D + 0.5);
     });
   }
 });
