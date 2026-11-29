@@ -166,7 +166,8 @@ function main(): void {
     for (const t of targets) {
       const info = svc.getRenameInfo(t.file, t.offset, { allowRenameOfImportPath: false });
       if (!info.canRename) { console.error(`cannot rename: ${info.localizedErrorMessage}`); process.exit(1); }
-      for (const l of svc.findRenameLocations(t.file, t.offset, false, false, { providePrefixAndSuffixTextForRename: true }) ?? []) {
+      // providePrefixAndSuffixTextForRename false: rename through re-exports to every importer, no "as" aliases.
+      for (const l of svc.findRenameLocations(t.file, t.offset, false, false, { providePrefixAndSuffixTextForRename: false }) ?? []) {
         if (l.fileName.includes("/node_modules/")) continue;
         locs.set(`${l.fileName}:${l.textSpan.start}`, l);
       }
