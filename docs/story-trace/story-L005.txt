@@ -61,9 +61,52 @@
   2963    132.7  #23              dotsOff     
   4512    184.3  #23              arrow       story@555,840
   4578    186.5  #11              cue         hpAtMost=5
-  4578    186.5  #11              line        kiln: You're hurt. Back off behind the wall, and if you go down, Rhee will c
+  4578    186.5  #11              line        kiln: You're hurt. Get to Rhee: stand beside her and she'll patch you up. If
   4578    186.5  #11              arrow       off
-  4578    188.5  #11              arrow       story@555,840
+  4578    188.5  #11              arrow       story@746,712
+  4579    188.5  #11              arrow       story@744,711
+  4580    188.6  #11              arrow       story@741,711
+  4581    188.6  #11              arrow       story@739,710
+  4582    188.6  #11              arrow       story@736,710
+  4583    188.7  #11              arrow       story@733,709
+  4584    188.7  #11              arrow       story@731,709
+  4585    188.7  #11              arrow       story@728,709
+  4586    188.8  #11              arrow       story@725,708
+  4587    188.8  #11              arrow       story@723,708
+  4588    188.8  #11              arrow       story@720,707
+  4589    188.9  #11              arrow       story@718,707
+  4590    188.9  #11              arrow       story@715,706
+  4591    188.9  #11              arrow       story@712,706
+  4592    189.0  #11              arrow       story@710,705
+  4593    189.0  #11              arrow       story@707,705
+  4594    189.0  #11              arrow       story@704,704
+  4595    189.1  #11              arrow       story@702,704
+  4596    189.1  #11              arrow       story@699,703
+  4597    189.1  #11              arrow       story@697,703
+  4598    189.2  #11              arrow       story@694,703
+  4599    189.2  #11              arrow       story@691,702
+  4600    189.2  #11              arrow       story@689,702
+  4601    189.3  #11              arrow       story@686,701
+  4602    189.3  #11              arrow       story@683,701
+  4603    189.3  #11              arrow       story@681,700
+  4604    189.4  #11              arrow       story@678,700
+  4605    189.4  #11              arrow       story@676,699
+  4606    189.4  #11              arrow       story@673,699
+  4607    189.5  #11              arrow       story@670,698
+  4608    189.5  #11              arrow       story@668,698
+  4609    189.5  #11              arrow       story@665,697
+  4610    189.6  #11              arrow       story@662,697
+  4611    189.6  #11              arrow       story@660,696
+  4612    189.6  #11              arrow       story@657,696
+  4613    189.7  #11              arrow       story@655,696
+  4614    189.7  #11              arrow       story@652,695
+  4615    189.7  #11              arrow       story@649,695
+  4616    189.8  #11              arrow       story@647,694
+  4617    189.8  #11              arrow       story@644,694
+  4618    189.8  #11              arrow       story@641,693
+  4619    189.9  #11              arrow       story@639,693
+  4620    189.9  #11              arrow       story@636,692
+  4621    189.9  #11              arrow       story@634,692
   4622    190.0  #12              cue         event=downed
   4622    190.0  #12              line        kiln: You're down. Hold on: Rhee is coming to patch you up.
   4622    190.0  #12              arrow       off
