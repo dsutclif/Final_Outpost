@@ -1,5 +1,5 @@
 # Reflection: tools
-Source: 39a192fb
+Source: 6f72efe6
 Covers: tools :(exclude)tools/cinematics :(exclude)tools/kiosk-aged :(exclude)tools/*.json
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -23,6 +23,8 @@ The tools read the packages. The packages never import the tools.
 - Dev helpers: `try-level.ts`, `layout-map.ts`, `layout-spread.ts`, `guide-follow.ts`, `defence-sample.ts`, `walls-sweep.ts`, `defend-model.ts`.
 - `review/`: `pulse.ts`, `guide.ts`, `telemetry.ts`, `calibrate.ts`, `probe.ts`, `contexts.ts`. Each has a `*-core.ts` with the logic. `review/README.md` lists their inputs and outputs.
 - `review/lib.ts`: `Args`, `resolveIn`, `readJson`, `repoRoot`. Review limits live in `review/boredom-limits.json` and `review/probe-limits.json`.
+- `check-reflections.ts`: lists stale `docs/modules/*.md` files (`parseHeader`, `--stamp`, `--json`). It always exits 0.
+- `symbols.ts`: `refs` and `rename` on one TypeScript language service over `packages/*/{src,test}` and `tools` (`buildService`).
 
 ## Invariants
 - Tools write only to their documented output folders. Review tools write only under `--out` and the `--history` file.
