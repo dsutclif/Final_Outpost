@@ -36,7 +36,8 @@ export function buildService(): ts.LanguageService {
   const roots: string[] = [];
   for (const pkg of readdirSync(join(ROOT, "packages"))) {
     const pj = join(ROOT, "packages", pkg, "package.json");
-    walk(join(ROOT, "packages", pkg, "src"), roots);
+    // Tests live beside src; a rename that skips them breaks `pnpm test`.
+    for (const sub of ["src", "test"]) walk(join(ROOT, "packages", pkg, sub), roots);
     if (!existsSync(pj)) continue;
     const j = JSON.parse(readFileSync(pj, "utf8")) as { name?: string; exports?: Record<string, unknown> | string; main?: string };
     if (!j.name) continue;
