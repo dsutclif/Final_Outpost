@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { content } from "../packages/content/src/index.js";
+import { applyOverrides } from "./defend-overrides.js";
 import { choiceMatters, probeTable, wholeLevelProbe } from "../packages/generator/src/defendProbe.js";
 
 // Defend counters step 0 (outpost-ops#469): whole-level in-order probe + choice-matters check on one manifest.
@@ -9,6 +10,8 @@ const args = process.argv.slice(2).filter((a) => a !== "--");
 const val = (n: string, d: number): number => { const i = args.indexOf(`--${n}`); return i >= 0 ? Number(args[i + 1]) : d; };
 const file = args.find((a, i) => a.endsWith(".json") && args[i - 1] !== "--json")!;
 const m = JSON.parse(readFileSync(file, "utf8"));
+const over = applyOverrides(args, m, content as any);
+if (over.length) console.log(`overrides: ${over.join(", ")}`);
 const t0 = Date.now();
 const r = wholeLevelProbe(m, content, {
   lo: val("lo", 0.4), hi: val("hi", 2.5), points: val("points", 6), seeds: val("seeds", 4), holdMargin: val("margin", 0.9), density: !args.includes("--counts-only"),
