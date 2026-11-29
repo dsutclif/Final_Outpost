@@ -7,9 +7,14 @@ import { round } from "./lib.js";
 /** `activeTick`: when a story released a held goal (the goal cannot start before it). */
 export interface GoalRec { id: string; kind: string; target: string; doneTick: number; activeTick?: number }
 /** One change of the arrow's target: what the nearest entity to the arrow's point is. */
-export interface ArrowChange { tick: number; key: string; entityId: string; entityType: string }
-export interface ArrowRecord { levelId: string; ticks: number; goals: GoalRec[]; arrows: ArrowChange[] }
-export interface ArrowWarning { level: string; rule: "arrow-wrong-target" | "arrow-early" | "arrow-late" | "arrow-missing" | "arrow-unaudited"; goal: string; message: string }
+export interface ArrowChange {
+  tick: number; key: string; entityId: string; entityType: string;
+  /** Story walks only: where the arrow points and what the sim was doing (wave index, raiders alive, commander hp, settlers let in). */
+  at?: { x: number; y: number } | null; wave?: number; raiders?: number; hp?: number; settlers?: boolean;
+}
+/** Story walks: ticks the arrow rested on the gate while raiders were alive (a defend phase), and the first such tick. */
+export interface ArrowRecord { levelId: string; ticks: number; goals: GoalRec[]; arrows: ArrowChange[]; defendGate?: { firstTick: number; ticks: number } }
+export interface ArrowWarning { level: string; rule: "arrow-wrong-target" | "arrow-early" | "arrow-late" | "arrow-missing" | "arrow-unaudited" | "arrow-defend-gate"; goal: string; message: string }
 
 /** Entity types a goal's arrow may sit on (ore, the reactor, the kiosk, a rockslide to dig and prey to hunt excepted: any goal may need those on the way). */
 const GOAL_TARGET: Record<string, (type: string, id: string, goalTarget: string) => boolean> = {
@@ -43,6 +48,8 @@ const ALWAYS_OK = (t: string): boolean => t.startsWith("node.") || t === "sink.c
  */
 export function auditArrows(r: ArrowRecord, lateS = 10, wrongS = 5): ArrowWarning[] {
   const out: ArrowWarning[] = [];
+  // defend phases (outpost-ops#483): raiders alive, the arrow must never rest on the gate (the road beside the turret, the guard pad, scrap or Rhee are all fine)
+  if (r.defendGate && r.defendGate.ticks > 0) out.push({ level: r.levelId, rule: "arrow-defend-gate", goal: "", message: `the arrow pointed at the gate for ${round(r.defendGate.ticks / TPS, 1)} s while raiders were alive (from tick ${r.defendGate.firstTick})` });
   // every goal is audited, the level goal ("main") included. It is listed first but plays last, so it activates when the others are done
   const goals = [...r.goals.filter((g) => g.id !== "main"), ...r.goals.filter((g) => g.id === "main")];
   const ok = (g: GoalRec, type: string, id: string): boolean => GOAL_TARGET[g.kind]?.(type, id, g.target) === true;

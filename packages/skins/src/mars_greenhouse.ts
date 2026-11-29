@@ -1485,6 +1485,9 @@ export const marsGreenhouse: Skin = {
           { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
           { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
           { when: [{ fired: "trainOpenLate" }, { not: "dawn" }] },
+          // a defend phase before the guard goal opens (wave 2 with the settlers still outside, any later wave): the arrows lead to the road beside the turret,
+          // never to the gate the settlers' cue left them on (Doug, 2026-11-29, outpost-ops#483). Last, so the hurt, guard-pad and scrap rules above win in their phases
+          { when: [{ raiders: true }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
         ],
         cues: [
           { on: { start: true }, do: [
