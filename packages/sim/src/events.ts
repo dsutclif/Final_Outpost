@@ -90,6 +90,9 @@ export type HintKey =
   | "input_full"
   | "operate_converter"
   | "wave_incoming"
+  | "wave_swarm"
+  | "wave_raider"
+  | "wave_long"
   | "wave_side"
   | "barrier_broken"
   | "hazard_warning";

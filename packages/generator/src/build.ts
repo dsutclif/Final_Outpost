@@ -89,6 +89,8 @@ export const GEN = genData as unknown as {
   /** Defend redesign S1 (outpost-ops#264, spec 1.1): two-family levels price towers in coins. coinTowers false = off. */
   defendGap: DefendGapCfg & { fitEta: boolean };
   defendCosts: { coinTowers: boolean; currencyPerSalvage: number };
+  /** Defend counters B4 (outpost-ops#470/#474): waves by shape, the fixed guard price, settlers for a guard-led build; see generator.json. */
+  defendCounters: { shapes: ShapeCfg; guardPrice: number; settlers: { on: boolean; guardShare: number; min: number; max: number } };
   /** Goals a conveyor belt is laid for (it must be used before the goal lands). */
   /** Batch 3: scrap heaps on some defend levels; see generator.json. */
   storms: { warn: number; duration: number; growStep: number; maxDuration: number };
@@ -235,6 +237,62 @@ export function mixWaves(waves: readonly SplitWave[], regular: ReadonlySet<Split
     const byPts = Math.floor(((o.cap > 0 ? o.cap : o.maxPoints) - wavePoints(w.counts, c)) / hp(CR));
     const add = Math.min(Math.floor((wavePoints(w.counts, c) * mix.late.extra) / hp(CR)), byTime, byPts);
     if (add > 0) w.counts[CR] = (w.counts[CR] ?? 0) + add;
+  });
+}
+
+export type WaveShape = "swarm" | "raider" | "long";
+export type ShapeCfg = { on: boolean; swarm: { raider: number }; raider: { creature: number }; long: { gapK: number } };
+/**
+ * The shape sequence for a level's regular waves (outpost-ops#474): wave 0 (the weak opening raid) is a swarm and wave 1,
+ * which comes before any defence can be bought, is long; from wave 2 on the shapes cycle raider/swarm/long, the first two
+ * in an order the level's seed picks (no LLM, no per-level edit). No shape follows itself.
+ */
+export function shapeSequence(n: number, seed: number): WaveShape[] {
+  const ab: WaveShape[] = (seed >>> 0) % 2 === 0 ? ["raider", "swarm"] : ["swarm", "raider"];
+  const cyc: WaveShape[] = [...ab, "long"];
+  return Array.from({ length: n }, (_, k) => (k === 0 ? "swarm" : k === 1 ? "long" : cyc[(k - 2) % 3]!));
+}
+/**
+ * Waves composed by shape (outpost-ops#474, Doug 2026-11-29): every regular wave keeps its points (attacker hp, so its scrap
+ * drops too) and its warlords, and is recomposed by its shape. swarm: swarmlings with `swarm.raider` of the points as raiders;
+ * raider: raiders with `raider.creature` of the points as creatures (a remainder under one raider as swarmlings); long: the
+ * mixed wave as composed, its spawn gap x `long.gapK` (still finishing within spawnMax). Each wave carries its shape.
+ */
+export function shapeWaves(waves: readonly (SplitWave & { shape?: WaveShape })[], regular: ReadonlySet<SplitWave>, c: Content, cfg: ShapeCfg,
+  o: { seed: number; spawnMax: number; minGap?: number }): void {
+  const SW = "hostile.swarmling", RA = "hostile.raider_humanoid", CR = "hostile.creature", BOSS = "hostile.boss";
+  const hp = (h: string) => c.hostiles[h]?.hp ?? 1;
+  const reg = waves.filter((w) => regular.has(w));
+  const seq = shapeSequence(reg.length, o.seed);
+  reg.forEach((w, k) => {
+    const shape = seq[k]!;
+    w.shape = shape;
+    const boss = w.counts[BOSS] ?? 0;
+    const pts = wavePoints(w.counts, c) - boss * hp(BOSS);
+    const counts: Record<string, number> = {};
+    if (shape === "swarm") {
+      const ra = Math.floor((pts * cfg.swarm.raider) / hp(RA));
+      const sw = pts - ra * hp(RA);
+      if (sw > 0) counts[SW] = sw;
+      if (ra > 0) counts[RA] = ra;
+    } else if (shape === "raider") {
+      const cr = Math.floor((pts * cfg.raider.creature) / hp(CR));
+      const ra = Math.floor((pts - cr * hp(CR)) / hp(RA));
+      const sw = pts - cr * hp(CR) - ra * hp(RA);
+      if (ra > 0) counts[RA] = ra;
+      if (cr > 0) counts[CR] = cr;
+      if (sw > 0) counts[SW] = sw;
+    } else {
+      Object.assign(counts, w.counts);
+      delete counts[BOSS];
+      const size = Object.values(counts).reduce((a, x) => a + x, 0) + boss;
+      if (w.gap !== undefined) w.gap = Math.max(w.gap, Math.min(Math.round(w.gap * cfg.long.gapK * 100) / 100, Math.floor((o.spawnMax / Math.max(1, size)) * 100) / 100));
+    }
+    if (boss > 0) counts[BOSS] = boss;
+    // a swarm has more attackers than the mixed wave it replaces: it arrives denser, in the same spawn time (down to minGap)
+    const n0 = Object.values(w.counts).reduce((a, x) => a + x, 0), n1 = Object.values(counts).reduce((a, x) => a + x, 0);
+    if (shape !== "long" && w.gap !== undefined && n1 > n0) w.gap = Math.max(o.minGap ?? 0.01, Math.floor(((w.gap * n0) / n1) * 100) / 100);
+    w.counts = counts;
   });
 }
 
@@ -1248,7 +1306,7 @@ function buildOnce(inp: BuildInput, layoutSalt: number, pin: Pin | null): Built 
 
 
   // ---------- defend: ring, towers, upgrades, defenders, med bay, waves ----------
-  const waves: { t: number; counts: Record<string, number>; side?: string | string[]; gap?: number }[] = [];
+  const waves: { t: number; counts: Record<string, number>; side?: string | string[]; gap?: number; shape?: WaveShape }[] = [];
   const towers: Ent[] = [];
   /** Attack lanes (gate middle, then a point past the map edge), kept clear of terrain. */
   const lanes: [Pt, Pt][] = [];
@@ -2199,6 +2257,12 @@ function buildOnce(inp: BuildInput, layoutSalt: number, pin: Pin | null): Built 
       && (goal === "survive" || goal === "waves_survived" || goal === "boss")) Object.assign(gparams, params0());
     mixWaves(waves, regular, c, DW.mix, { lateGap: DW.lateGap, spawnMax: DW.spawnMax, cap: DW.waveCap, maxPoints: DW.maxPoints });
     for (const w of waves) if (regular.has(w) && size(w) * w.gap! > DW.spawnMax) w.gap = Math.max(DW.minGap, Math.floor((DW.spawnMax / size(w)) * 100) / 100);
+    // outpost-ops#474: every regular wave recomposed by its shape (points and drops kept), the shape named in its warning
+    const DK = GEN.defendCounters;
+    if (DK.shapes.on) shapeWaves(waves, regular, c, DK.shapes, { seed: inp.seed, spawnMax: DW.spawnMax, minGap: DW.minGap });
+    // outpost-ops#470: the guard price is fixed (guardPrice; 0 = scaled like the rest)
+    const trainPad = pads.find((p) => p.id === "train");
+    if (trainPad && DK.guardPrice > 0) trainPad.cost = { "res.salvage": DK.guardPrice };
     // Waves alone would take thousands of attackers (rising prices make the full ladder several times its base
     // price): what they cannot pay within spawnMax, the level's price growth eases to cover, and only then its scrap prices.
     const drops = waveScrap(waves, c);
@@ -2206,11 +2270,22 @@ function buildOnce(inp: BuildInput, layoutSalt: number, pin: Pin | null): Built 
     for (let k = 0; k < 8 && fullAt(defGrowth) > drops; k++) {
       const f = (drops / fullAt(defGrowth)) * 0.98;
       for (const p of pads) {
+        if (p === trainPad && DK.guardPrice > 0) continue;
         const cs = p.cost as Record<string, number> | undefined;
         if (cs?.["res.salvage"]) cs["res.salvage"] = Math.max(1, Math.floor(cs["res.salvage"] * f));
       }
     }
     if (drops < fullAt(defGrowth)) fail(`scrap budget: waves drop ${drops} of ${fullAt(defGrowth)}`);
+    // outpost-ops#470 (Doug 2026-11-29: more settlers, not direct hire): enough idle settlers for a guard-led build, i.e. as
+    // many guards as guardShare of the spendable drops buys at the guard price (min..max), on top of every other hire.
+    const DS = DK.settlers;
+    if (DS.on && trainPad) {
+      const gp = Math.max(1, ((trainPad.cost as Record<string, number>)["res.salvage"] ?? 1));
+      const led = Math.min(DS.max, Math.max(DS.min, Math.ceil((drops * DS.guardShare) / gp)));
+      const others = plan0.steps.filter((s) => s.kind === "hire" && s.when === "always" && s.pad !== "train").reduce((a, s) => a + s.repeat, 0)
+        + (feat.has("med_bay") ? 2 : 0) + (medicHire ? 1 : 0);
+      extra = Math.max(extra, others + led);
+    }
   }
   if ((feat.has("gate_arrivals") || housingOn) && !workers) extra = Math.max(extra, 2);
 

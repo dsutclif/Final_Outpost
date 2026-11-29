@@ -211,7 +211,8 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
       W.pending.sort((a, b) => a.tick - b.tick); // stable: two overlapping waves interleave by spawn tick
     }
     out.push({ t: "wave_started", idx: W.idx });
-    hint(st, out, "wave_incoming");
+    // outpost-ops#474: a shaped wave's hint names its shape
+    hint(st, out, wave.shape ? (`wave_${wave.shape}` as const) : "wave_incoming");
   }
   stepApproach(st, cp);
   while (W.pending.length > 0 && st.tick >= W.pending[0]!.tick) {

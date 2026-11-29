@@ -346,7 +346,15 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
 
   // Past the main goal the level runs on for open star objectives, for at most the overtime; waves held
   // back until the last one was cleared still get played (up to twice the cap).
-  const cap = (): number => (st.objectives[0]?.done ? maxTicks + cp.overtimeTicks : st.waves.idx < cp.waves.length ? 2 * maxTicks : maxTicks);
+  // A wave-timed level's tail counts from the last wave's actual start (outpost-ops#474): one wave at a time (maxLive 1), so a
+  // long or slow wave pushes the next one past its scheduled time, and the scheduled end would stop the run as the last one starts.
+  let lastStart = -1;
+  const lastCap = (): number => {
+    if (lastStart < 0) lastStart = st.tick;
+    return opts.maxTicks === undefined && timeFixed && cp.timerTicks <= 0 ? Math.max(maxTicks, lastStart + WAVES_TAIL_SECONDS * TPS) : maxTicks;
+  };
+  // Waves still to start always get played (the sim ends a won level only once none is left), main goal done or not.
+  const cap = (): number => (st.waves.idx < cp.waves.length ? 2 * maxTicks : lastCap() + (st.objectives[0]?.done ? cp.overtimeTicks : 0));
   while (!st.over && st.tick < cap()) {
     const inp = st.tick >= (opts.idleFrom ?? Infinity) ? { dx: 0, dy: 0 } : brain.tick(eyes ? eyes.see(st) : st);
     if (opts.recordInputs) inputs.push(inp);

@@ -252,6 +252,9 @@ export const Wave = z.object({
   // Boss-flag hostiles of this wave stop walking while a guard, drone or the commander is within this many world
   // units, and their shots reach that far (they fight from there rather than walking up to the defenders).
   bossStandoff: z.number().positive().optional(),
+  // Defend counters (outpost-ops#474): the wave's shape, set by the generator and named by its incoming hint. swarm: a big
+  // pack of swarmlings; raider: few tough raiders and creatures; long: a mixed wave that keeps coming at a wider gap.
+  shape: z.enum(["swarm", "raider", "long"]).optional(),
 });
 export const LevelEvent = z.object({
   type: EventId,

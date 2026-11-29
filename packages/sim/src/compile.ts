@@ -205,6 +205,8 @@ export interface CompiledWave {
   retreatPct?: number;
   /** Boss-flag hostiles hold this far from the nearest defender (manifest bossStandoff, fixed point). */
   standoff?: number;
+  /** The wave's shape (manifest shape), named by its incoming hint. */
+  shape?: "swarm" | "raider" | "long";
 }
 
 export interface CompiledEvent {
@@ -550,6 +552,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
     const cw: CompiledWave = { tick: ticks(w.t), types, sides, gapTicks: ticks(w.gap ?? param("defense.spawnGap")) };
     if (w.bossRetreat !== undefined) cw.retreatPct = w.bossRetreat;
     if (w.bossStandoff !== undefined) cw.standoff = fp(w.bossStandoff);
+    if (w.shape !== undefined) cw.shape = w.shape;
     return cw;
   });
   const objectives: CompiledObjective[] = manifest.objectives && manifest.objectives.length > 0
