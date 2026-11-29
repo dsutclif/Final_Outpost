@@ -49,7 +49,7 @@ const ALWAYS_OK = (t: string): boolean => t.startsWith("node.") || t === "sink.c
 export function auditArrows(r: ArrowRecord, lateS = 10, wrongS = 5): ArrowWarning[] {
   const out: ArrowWarning[] = [];
   // defend phases (outpost-ops#483): raiders alive, the arrow must never rest on the gate (the road beside the turret, the guard pad, scrap or Rhee are all fine)
-  if (r.defendGate && r.defendGate.ticks > 0) out.push({ level: r.levelId, rule: "arrow-defend-gate", goal: "", message: `the arrow pointed at the gate for ${round(r.defendGate.ticks / TPS, 1)} s while raiders were alive (from tick ${r.defendGate.firstTick})` });
+  if (r.defendGate && r.defendGate.ticks > 0) out.push({ level: r.levelId, rule: "arrow-defend-gate", goal: "", message: `the arrow pointed at the gate or showed no story arrow for ${round(r.defendGate.ticks / TPS, 1)} s during a defend phase (raiders, a wave or its countdown; from tick ${r.defendGate.firstTick})` });
   // every goal is audited, the level goal ("main") included. It is listed first but plays last, so it activates when the others are done
   const goals = [...r.goals.filter((g) => g.id !== "main"), ...r.goals.filter((g) => g.id === "main")];
   const ok = (g: GoalRec, type: string, id: string): boolean => GOAL_TARGET[g.kind]?.(type, id, g.target) === true;

@@ -1474,20 +1474,19 @@ export const marsGreenhouse: Skin = {
           { id: "hold", label: "Keep collecting scrap, hire 1 more guard, and fight defenders to protect our camp till sunrise" },
           { id: "main", label: "Pick up the helmet" },
         ],
-        // the guard is paid in scrap (5, the pad's price), every time, not only the first guard: arrows go to the guard pad whenever the commander
-        // carries the price, to the raiders' road when no scrap is left anywhere (so nobody wonders where more comes from), else to the scrap
+        // the guard is paid in scrap, every time, not only the first guard; the price climbs with each defence bought (canPay reads it, never a fixed count): the arrows go to the
+        // guard pad when the commander carries the current price, otherwise a defend goal showing keeps them on the road beside the turret
         guideRules: [
           // hurt: the arrows lead to Rhee (Doug, 2026-11-29); standing beside her heals him like a med bay
           { when: [{ hpAtMost: 5 }], toRole: "role.medic" },
-          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
-          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
-          { when: [{ fired: "trainOpen" }, { not: "dawn" }] },
-          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
-          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
-          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }] },
-          // a defend phase before the guard goal opens (wave 2 with the settlers still outside, any later wave): the arrows lead to the road beside the turret,
-          // never to the gate the settlers' cue left them on (Doug, 2026-11-29, outpost-ops#483). Last, so the hurt, guard-pad and scrap rules above win in their phases
-          { when: [{ raiders: true }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { not: "fall" }, { padUsable: "train" }, { canPay: "train" }], to: { entity: "train" } },
+          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { not: "fall" }, { padUsable: "train" }, { canPay: "train" }], to: { entity: "train" } },
+          // a defend goal is showing (Doug, 2026-11-29, outpost-ops#483): the arrows lead to the road beside the turret, never the gate, through the countdown before each
+          // wave, the lulls between kills and the wave itself. Keyed on the goals and the wave, not on raiders alive (none are in a countdown). The hurt and guard-pad rules above win
+          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ fired: "arrived" }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ wave: true }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
         ],
         cues: [
           { on: { start: true }, do: [

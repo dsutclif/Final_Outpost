@@ -1,5 +1,5 @@
 import { CONTENT_VERSION, type Manifest } from "@fo/content";
-import { ENGINE_VERSION, FP, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
+import { ENGINE_VERSION, FP, padCost, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
 import { viewWFor, createCamera, worldToScreenPlane, type Camera } from "@fo/render-3d";
 import { getSkin, levelTitle, nameOf, purposeOf, uiText, type Skin } from "@fo/skins";
 import { Coach, toWorld } from "./coach.js";
@@ -939,6 +939,7 @@ export class App {
         if (e?.at) return { x: e.at[0]!, y: e.at[1]! };
         return e?.rect ? { x: e.rect[0]! + e.rect[2]! / 2, y: e.rect[1]! + e.rect[3]! / 2 } : null;
       },
+      padCost: (pid, st) => { const e = s.sim.compiled.entityById[pid]; return e && (e.type === "pad.hire" || e.type === "pad.build") ? padCost(st, s.sim.compiled, e) : null; },
       entityGone: (eid) => {
         const ents = s.manifest.entities as unknown as { id?: string; type: string }[];
         const e = ents.find((x) => x.id === eid);

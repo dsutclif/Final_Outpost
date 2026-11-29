@@ -168,8 +168,11 @@ export async function followStoryArrows(manifest: unknown, levelId: string): Pro
   await traceStory(levelId, m, {
     follow: {
       drive: (st, at) => {
+        // a defend phase is raiders alive, a wave on or queued, or the countdown to the next one once the turret stands and the settlers are in (outpost-ops#483)
+        const done = (id: string): boolean => st.objectives.find((o) => o.id === id)?.done === true;
+        const defend = st.hostiles.length > 0 || st.waves.active || st.waves.pending.length > 0 || (done("turret") && done("arrive") && !done("hold"));
+        if (defend && st.tick > 0 && (!at || nearest(at.x, at.y, st).type === "struct.gate")) { if (defendGate.ticks === 0) defendGate.firstTick = st.tick; defendGate.ticks++; }
         if (!at) return { dx: 0, dy: 0 };
-        if (st.hostiles.length > 0 && nearest(at.x, at.y, st).type === "struct.gate") { if (defendGate.ticks === 0) defendGate.firstTick = st.tick; defendGate.ticks++; }
         field = Field.fresh(field, st);
         const p = { x: st.player.pos.x / FP, y: st.player.pos.y / FP };
         const g = guide?.update(st, skin);

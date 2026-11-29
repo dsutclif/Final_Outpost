@@ -1,6 +1,6 @@
 import { PLOT, viewWidth } from "@fo/content";
 import { Brain, PROFILES, planBot } from "@fo/bots";
-import { createSim, FP, seedRng, TPS, type SimEvent, type State } from "@fo/sim";
+import { createSim, FP, padCost, seedRng, TPS, type SimEvent, type State } from "@fo/sim";
 import { marsGreenhouse, type SkinStory, type StoryAction, type StoryCue, type StoryLevel } from "@fo/skins";
 import { Interp } from "@fo/render-3d/interp";
 import { FACE_TOLERANCE, angleDiff, turnToward, yawTo } from "@fo/render-3d/facing";
@@ -134,6 +134,7 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
       if (e?.at) return { x: e.at[0]!, y: e.at[1]! };
       return e?.rect ? { x: e.rect[0]! + e.rect[2]! / 2, y: e.rect[1]! + e.rect[3]! / 2 } : null;
     },
+    padCost: (pid, s2) => { const e = cp.entityById[pid]; return e && (e.type === "pad.hire" || e.type === "pad.build") ? padCost(s2, cp, e) : null; },
     entityGone: (eid) => {
       const ents = manifest.entities;
       const e = ents.find((x) => x.id === eid);

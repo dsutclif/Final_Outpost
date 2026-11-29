@@ -183,6 +183,10 @@ export type StoryCond =
   | { none: string }
   /** A raider is alive. */
   | { raiders: true }
+  /** The commander carries enough to pay this pad now (its price climbs with each defence bought, so a fixed count is wrong). */
+  | { canPay: string }
+  /** A wave is on the field or its raiders are queued to spawn (true through the lulls between kills within a wave, false in the countdown before one). */
+  | { wave: true }
   /** At least this many credits in hand. */
   | { credits: number }
   /** The pad with this id is on the map (not hidden behind a step still to do). */

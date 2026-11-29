@@ -56,6 +56,8 @@ export interface StoryHost {
   entityAt(id: string): { x: number; y: number } | null;
   /** True for a capture (pod) no longer lying out to be taken: towed, opened, lost or gone. The arrows then fall back to the guide's own pick. */
   entityGone?(id: string): boolean;
+  /** What the pad with this id costs now (it climbs with each defence bought); null when unknown. */
+  padCost?(id: string, st: State): Record<string, number> | null;
   /** Play a film or live scene; resolves when it ends. Unknown ids resolve at once. */
   film(id: string): Promise<void>;
   /** Play a live scene in a small frame over play, without waiting for it. */
@@ -759,6 +761,11 @@ export class StoryDirector {
     if ("carrying" in c) return st.player.stack.filter((r) => r === c.carrying).length >= (c.atLeast ?? 1);
     if ("none" in c) return !st.player.stack.includes(c.none) && !st.drops.some((d) => d.res === c.none);
     if ("raiders" in c) return st.hostiles.length > 0;
+    if ("wave" in c) return st.waves.active || st.waves.pending.length > 0 || st.hostiles.length > 0;
+    if ("canPay" in c) {
+      const cost = this.host.padCost?.(c.canPay, st);
+      return !!cost && Object.entries(cost).every(([res, n]) => st.player.stack.filter((r) => r === res).length >= n);
+    }
     if ("credits" in c) return st.currency >= c.credits;
     if ("padVisible" in c) return !!st.pads.find((p) => p.id === c.padVisible)?.visible;
     if ("padUsable" in c) { const p = st.pads.find((x) => x.id === c.padUsable); return !!p?.visible && !p.locked; }
