@@ -1,5 +1,5 @@
 # Reflection: tools
-Source: 6f72efe6
+Source: 7ad8d6ee
 Covers: tools :(exclude)tools/cinematics :(exclude)tools/kiosk-aged :(exclude)tools/*.json
 Rule: the code wins. If this file and the code disagree, fix this file.
 
