@@ -1,7 +1,7 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
 import { playBot, strategyProfile, type Strategy } from "@fo/bots";
-import { GAP_STRATEGIES, type ModelStrategy } from "@fo/bots";
+import { GAP_STRATEGIES, countsHp, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scaleWave, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
 
@@ -75,7 +75,7 @@ export function rulesFor(n: number, r: ChoiceRules = CHOICE_RULES): ChoiceRules 
 
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
   const ss = o.strategies ?? GAP_STRATEGIES;
-  const lo = o.lo ?? 1, ceil = o.hi ?? 256, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
+  const lo0 = o.lo ?? 1, ceil = o.hi ?? 256, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
   const nFine = Math.max(0, o.fine ?? 3);
   const tail = o.tailSeconds ?? 900;
   const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
@@ -86,9 +86,13 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1 };
   const waves = m["waves"] as Json[];
   const out: TuneWave[] = [];
+  let prevHp = 0;
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
     const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
+    // B5 floor: the bot prepares for the last wave of the manifest, so a last wave much smaller than the one before makes it lose that one (tested on Level 10: wave 4 at 1x lost wave 3, at 1.5x won). A wave is never searched or sized below the biggest earlier wave (by HP).
+    const hp1 = countsHp(scaleWave(tpl, 1), c);
+    const lo = Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
     const cut = cutToWave(m, k);
     const share = (s: ModelStrategy, g: number): number => {
       const x = JSON.parse(JSON.stringify(cut)) as Json;
@@ -135,9 +139,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const ramp = 0.5 + 0.5 * (k / Math.max(1, waves.length - 1));
     const final = Math.max(lo, ramp * margin * best); // never below the floor: a last wave smaller than ~1x changes how the bot plays the earlier waves (B5 finding)
     notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
-    if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x`);
+    if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
     const counts = scaleWave(tpl, final);
     waves[k]!["counts"] = counts;
+    prevHp = Math.max(prevHp, countsHp(counts, c));
     if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
     const budget = budgetBefore(m, k, c);
     const fb = firstBuys(m, k);
