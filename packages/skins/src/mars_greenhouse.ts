@@ -357,6 +357,8 @@ export const marsGreenhouse: Skin = {
       not_enough_currency: "Not enough credits",
       no_idle_resident: "No free settlers",
       kiln_pull_back: "KILN: Commander, fall back. You are hurt.",
+      // medic levels (story level 5): the cure is standing beside Rhee, so that is what the hurt commander is told
+      kiln_see_rhee: "KILN: Commander, you are hurt. Get to Rhee.",
       needs_core_level: "Upgrade the reactor first",
       input_full: "Input hopper is full",
       operate_converter: "Stand on the operator spot to run it",
@@ -1475,6 +1477,8 @@ export const marsGreenhouse: Skin = {
         // the guard is paid in scrap (5, the pad's price), every time, not only the first guard: arrows go to the guard pad whenever the commander
         // carries the price, to the raiders' road when no scrap is left anywhere (so nobody wonders where more comes from), else to the scrap
         guideRules: [
+          // hurt: the arrows lead to Rhee (Doug, 2026-11-29); standing beside her heals him like a med bay
+          { when: [{ hpAtMost: 5 }], toRole: "role.medic" },
           { when: [{ fired: "trainOpen" }, { not: "dawn" }, { padUsable: "train" }, { carrying: "res.salvage", atLeast: 5 }], to: { entity: "train" } },
           { when: [{ fired: "trainOpen" }, { not: "dawn" }, { none: "res.salvage" }, { raiders: true }], to: { at: [760, 727] } },
           { when: [{ fired: "trainOpen" }, { not: "dawn" }] },
@@ -1553,8 +1557,8 @@ export const marsGreenhouse: Skin = {
           // too fast). Game time, so it holds through lines and the paused fall. A good run reaches the retreat at ~160 s
           // (light about -0.75 then), the rest finishes while the helmet is towed; slower runs simply arrive darker
           { on: { start: true }, do: [{ light: "ember", seconds: 200 }] },
-          // low health: say what to do about it (Doug, 2026-11-28). Rhee heals him once he is down; until then he can only keep clear of the raiders
-          { on: { hpAtMost: 5 }, unless: "dawn", ordered: true, do: [{ line: "You're hurt. Back off behind the wall, and if you go down, Rhee will come and patch you up.", who: "kiln" }] },
+          // low health: say what to do about it (Doug, 2026-11-28). Rhee heals him standing beside her, or where he lies once he is down (Doug, 2026-11-29)
+          { on: { hpAtMost: 5 }, unless: "dawn", ordered: true, do: [{ line: "You're hurt. Get to Rhee: stand beside her and she'll patch you up. If you go down, she'll come to you.", who: "kiln" }] },
           { on: { event: "downed" }, unless: "dawn", ordered: true, do: [{ line: "You're down. Hold on: Rhee is coming to patch you up.", who: "kiln" }] },
           // the helmet cannot be taken until KILN has said "They dropped something.", wherever the commander stands (the line lets it go)
           { on: { start: true }, do: [{ pickupHold: true }] },

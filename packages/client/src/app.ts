@@ -1544,7 +1544,8 @@ export class App {
   private sayPullBack(s: Session, now: number): void {
     this.pullArmed = false;
     this.pullAt = now + 20000;
-    s.renderer.onEvent({ t: "hint", key: "kiln_pull_back" } as unknown as SimEvent);
+    // medic levels: the cure is Rhee (or any medic), so say that instead of "fall back"
+    s.renderer.onEvent({ t: "hint", key: s.sim.compiled.player.mode === "medic" ? "kiln_see_rhee" : "kiln_pull_back" } as unknown as SimEvent);
   }
 
   private handleEvent(s: Session, e: SimEvent): void {

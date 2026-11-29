@@ -1,5 +1,5 @@
 import { LOOK, PLOT, modelScaleFor, content as defaultContent, type Content, type Manifest } from "@fo/content";
-import { FP, TPS, beltEnds, commanderDownLeft, downLeft, lyingDown, padCost, compile, safeRadius, type Compiled, type CustomerState, type SimEvent, type State } from "@fo/sim";
+import { FP, TPS, beltEnds, commanderBeingHealed, commanderDownLeft, downLeft, lyingDown, padCost, compile, safeRadius, type Compiled, type CustomerState, type SimEvent, type State } from "@fo/sim";
 import { floaterText, hintText, mix, nameOf, purposeOf, uiText, workerName, workerPurpose, type Skin, type WorkerVars } from "@fo/skins";
 import {
   Box3,
@@ -3211,6 +3211,16 @@ export class Renderer3D implements Renderer {
     const pleft = this.cp ? commanderDownLeft(s, this.cp) : null;
     if (pleft !== null && this.cp) this.downTag(pl.x, ART_M * look.scale * this.devCharScale * 1.5, pl.y, Math.ceil(pleft / TPS), pleft / this.cp.player.knockTicks);
 
+    // a medic is healing the commander (knocked down or standing beside her): the same green cross a guard gets
+    const cmdHealed = commanderBeingHealed(s);
+    if (cmdHealed) {
+      const hc = this.healCrossOf("heal:player");
+      const bob = (1 - Math.cos(this.t * 3.4)) / 2;
+      hc.position.set(pl.x, ART_M * look.scale * this.devCharScale * 1.3 + bob * ART_M * 0.35, pl.y);
+      hc.rotation.y = Math.atan2(this.camera.position.x - this.look.x, this.camera.position.z - this.look.z);
+      this.healCrossMat().opacity = 1 - bob;
+    }
+
     for (const r of s.residents) {
       if (r.status === "towed" || r.status === "releasing") continue;
       const key = `r:${r.id}`;
@@ -3242,6 +3252,8 @@ export class Renderer3D implements Renderer {
         const pt = s.residents.find((g) => String(g.id) === r.target && g.status === "healing");
         if (pt) this.acts.set(key, { act: "care", until: this.t + 0.3, at: { x: pt.pos.x / FP, y: pt.pos.y / FP } });
       }
+      // ...and the same over the commander, knocked down (she is his target) or standing beside her (healBy)
+      if (rl && cmdHealed && sp < 0.05 && (r.target === "player" || s.player.healBy === r.id)) this.acts.set(key, { act: "care", until: this.t + 0.3, at: { x: pl.x, y: pl.y } });
       // rigged once loaded; the frozen turn to ice and the med bay patients lie on their backs (rigged.ts)
       const rrig = this.rigged?.entryFor(id);
       const moving = sp > 0.05;

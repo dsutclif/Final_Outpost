@@ -201,11 +201,13 @@ export type StoryCond =
   | { shelfHas: true }
   /** The commander carries nothing. */
   | { backpackEmpty: true }
+  /** The commander is on his feet with this many hit points or fewer. */
+  | { hpAtMost: number }
   /** A goal (sim objective or story step) is done / still open. */
   | { goal: string; is: "done" | "open" };
 
 /** The arrows go to `to` (or off) whenever every condition holds; the first matching rule wins each frame. */
-export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean; /** the arrows stand on the coin pile at the register */ toPile?: true }
+export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean; /** the arrows stand on the coin pile at the register */ toPile?: true; /** the arrows lead to the resident of this role nearest the commander (the medic, for a hurt commander) */ toRole?: string }
 
 export interface StoryCue {
   /** Needed only when another cue's `after` names it. */

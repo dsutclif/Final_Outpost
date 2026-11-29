@@ -767,10 +767,22 @@ export class StoryDirector {
     if ("shelfEmpty" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) <= 0);
     if ("shelfHas" in c) return !!st.sales && st.sales.sells.some((r) => (st.sales!.shelf[r] ?? 0) > 0);
     if ("backpackEmpty" in c) return st.player.stack.length === 0;
+    if ("hpAtMost" in c) return st.player.down === undefined && st.player.hp <= c.hpAtMost;
     if ("shelfFull" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) >= SHELF_CAP);
     const g = this.level.goals.find((x) => x.id === c.goal);
     const done = g?.until ? this.stepDone.has(c.goal) : !!st.objectives.find((o) => o.id === c.goal)?.done;
     return c.is === "done" ? done : !done;
+  }
+
+  /** The resident of this role who is on duty and nearest the commander, in world units; null when none. */
+  private nearestOfRole(st: State, role: string): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null, bd = Infinity;
+    for (const r of st.residents) {
+      if (r.role !== role || r.status !== "ok") continue;
+      const d = (r.pos.x - st.player.pos.x) ** 2 + (r.pos.y - st.player.pos.y) ** 2;
+      if (d < bd) { bd = d; best = { x: r.pos.x / FP, y: r.pos.y / FP }; }
+    }
+    return best;
   }
 
   /** Each frame the first matching guide rule sets the arrows, whatever the cues did last; none matching leaves the cue's choice. */
@@ -778,7 +790,7 @@ export class StoryDirector {
     const r = this.level.guideRules?.find((x) => x.when.every((c) => this.cond(c, st)));
     const off = r ? !!r.off : this.cueGuide.off;
     // re-resolved every frame: a pod the arrow named may be towed or gone by now, and then the guide's own pick takes over
-    const to = r ? (r.off ? null : r.toPile ? (st.sales && st.sales.pileN > 0 ? { x: st.sales.pile.x / FP, y: st.sales.pile.y / FP } : null) : !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
+    const to = r ? (r.off ? null : r.toPile ? (st.sales && st.sales.pileN > 0 ? { x: st.sales.pile.x / FP, y: st.sales.pile.y / FP } : null) : r.toRole ? this.nearestOfRole(st, r.toRole) : !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
     const w = this.world;
     if (w.guideOff === off && w.guideTo?.x === to?.x && w.guideTo?.y === to?.y) return;
     this.world = { ...w, guideOff: off, guideTo: to };

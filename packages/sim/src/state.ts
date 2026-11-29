@@ -43,6 +43,8 @@ export interface PlayerState {
   healT?: number;
   /** Ticks stood at a med bay healing (bay and medic levels). */
   bayT?: number;
+  /** Id of the medic a standing, hurt commander is being healed by (medic levels); absent when none is. */
+  healBy?: number;
 }
 
 export interface NodeState {
