@@ -34,17 +34,25 @@ describe("defend waves: denser, not only bigger", () => {
     let built = 0;
     for (const cs of cases) {
       const cap = DW.waveCap;
-      DW.waveCap = 0;
+      // the baseline is the level before the cap: also before waves-by-shape (outpost-ops#474), which tightens the gap of a big
+      // uncapped swarm to fit spawnMax and so makes the old last wave end earlier than the cap split (planned on the sizes before shaping) can match
+      const shapes = GEN.defendCounters.shapes.on;
+      DW.waveCap = 0; GEN.defendCounters.shapes.on = false;
       const old = wavesOf(mk(cs));
-      DW.waveCap = cap;
+      DW.waveCap = cap; GEN.defendCounters.shapes.on = shapes;
       const now = wavesOf(mk(cs));
+      // early/late is read off the same level without shapes: shaping changes gaps (swarm tighter, long wider) but not times
+      GEN.defendCounters.shapes.on = false;
+      const plain = wavesOf(mk(cs));
+      GEN.defendCounters.shapes.on = shapes;
       if (!old || !now) continue;
       built++;
       const tag = `${cs.r.id} seed ${cs.seed} p ${cs.p}`;
       for (const w of now) expect(wavePoints(w.counts, content), tag).toBeLessThanOrEqual(cap);
       expect(Math.abs(pts(now) - pts(old)) / pts(old), tag).toBeLessThanOrEqual(0.05);
       const reg = now.filter((w) => w.gap !== DW.raid.gap);
-      const step = reg.slice(1).map((w, k) => ({ d: w.t - reg[k]!.t, late: w.gap !== DW.gap }));
+      const lateAt = new Map((plain ?? []).map((w) => [w.t, w.gap !== DW.gap]));
+      const step = reg.slice(1).map((w, k) => ({ d: w.t - reg[k]!.t, late: lateAt.get(w.t) ?? w.gap !== DW.gap }));
       const early = step.filter((s) => !s.late).map((s) => s.d), late = step.filter((s) => s.late).map((s) => s.d);
       if (early.length && late.length) expect(Math.max(...late), tag).toBeLessThanOrEqual(Math.min(...early));
       for (const w of reg) expect(size(w) * (w.gap ?? 0), tag).toBeLessThanOrEqual(DW.spawnMax);

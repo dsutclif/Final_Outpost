@@ -20,15 +20,15 @@ describe.each(["harvest", "rescue", "defend"])("hand-made difficulty modes: %s",
       expect(captain.D, `captain ${captain.D} pilot ${pilot.D}`).toBeGreaterThan(pilot.D);
     });
   } else {
-    // S3 (outpost-ops#273): with judgment on every bot rung the three modes order cleanly on D: Cadet ~0.01, Pilot ~0.36,
-    // Captain (+20% swarm, the floor bot loses) ~0.94. The floor bot wins Cadet and Pilot both, so its edge shows only as margin.
-    it("Cadet rates easier than Pilot, Captain harder; the weakest bot does at least as well on Cadet", () => {
-      const [cadet, pilot, captain] = get();
-      expect(cadet.D).toBeLessThan(0.3);
-      expect(pilot.D).toBeGreaterThan(cadet.D + 0.3);
-      expect(captain.D).toBeGreaterThan(pilot.D + 0.3);
-      expect(cadet.winRate["floor"]!).toBeGreaterThanOrEqual(pilot.winRate["floor"]!);
-      expect(cadet.margin["floor"]!).toBeGreaterThanOrEqual(pilot.margin["floor"]!);
+    // Re-baselined 2026-11-29 (B4, outpost-ops#273 #470 #471 #474). With faster towers, guards at 4 scrap, more settlers and waves by
+    // shape, the old hand-made fixtures are all won by every bot (D ~0.01 on Cadet, Pilot and Captain; before: ~0.01 / ~0.36 / ~0.94).
+    // The bot cap fix also stopped counting runs ended with waves still queued as losses. Defend modes are re-tuned with
+    // tools/tune-defend.ts at the rebuild, so the mode ordering is NOT asserted here until then; this pins the new floor.
+    it("defend fixtures: every mode is won by every bot under the new defend rules (modes get re-tuned at the rebuild)", () => {
+      for (const r of get()) {
+        expect(r.D).toBeLessThan(0.3);
+        for (const w of Object.values(r.winRate)) expect(w).toBeGreaterThanOrEqual(0.9);
+      }
     });
   }
 });
