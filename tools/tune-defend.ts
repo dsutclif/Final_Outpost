@@ -19,7 +19,7 @@ const m = JSON.parse(readFileSync(file, "utf8"));
 const seeds = val("seeds", 4);
 const t0 = Date.now();
 const r = tuneDefend(m, content, {
-  lo: val("lo", 1), hi: val("hi", 256), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8),
+  lo: val("lo", 1), hi: val("hi", 64), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });
 console.log(`\n${r.id}\n\n${tuneTable(r)}`);

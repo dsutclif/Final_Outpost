@@ -75,7 +75,7 @@ export function rulesFor(n: number, r: ChoiceRules = CHOICE_RULES): ChoiceRules 
 
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
   const ss = o.strategies ?? GAP_STRATEGIES;
-  const lo0 = o.lo ?? 1, ceil = o.hi ?? 256, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
+  const lo0 = o.lo ?? 1, ceil = o.hi ?? 64, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
   const nFine = Math.max(0, o.fine ?? 3);
   const tail = o.tailSeconds ?? 900;
   const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
@@ -137,7 +137,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const best = Math.max(...Object.values(holds).map((h) => h.hold));
     // B5 growth rule: final size = ramped share of the best hold (0.5 + 0.5 x k/last) x safety margin
     const ramp = 0.5 + 0.5 * (k / Math.max(1, waves.length - 1));
-    const final = Math.max(lo, ramp * margin * best); // never below the floor: a last wave smaller than ~1x changes how the bot plays the earlier waves (B5 finding)
+    // growth limit: a wave is at most 2x the biggest earlier wave by HP (swarm holds run away, 100x+, and would pin every later wave to that size); never below the floor
+    const growCap = prevHp > 0 && hp1 > 0 ? (2 * prevHp) / hp1 : Infinity;
+    const want = ramp * margin * best;
+    const final = Math.max(lo, Math.min(growCap, want));
+    if (growCap < want) notes.push(`growth-limited: ${want.toFixed(2)} -> ${growCap.toFixed(2)}`);
     notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
     const counts = scaleWave(tpl, final);
