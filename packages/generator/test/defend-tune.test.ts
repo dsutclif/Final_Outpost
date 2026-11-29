@@ -50,8 +50,8 @@ describe("defend tuning (B4, outpost-ops#474/#470)", () => {
     expect(rulesFor(2).minBestWaves).toBe(1);
     expect(rulesFor(4).minBestWaves).toBe(2);
     expect(r.waves[3]!.holds[t]!.hold).toBeGreaterThan(r.waves[3]!.holds[g]!.hold);
-    // never past 0.9 x the best hold
-    for (const w of r.waves) expect(w.final).toBeLessThanOrEqual(0.9 * Math.max(...Object.values(w.holds).map((h) => h.hold)) + 1e-9);
+    // B5 growth rule: final = (0.5 + 0.5 k/last) x 0.8 x best hold
+    for (const w of r.waves) expect(w.final).toBeCloseTo((0.5 + 0.5 * (w.k / 3)) * 0.8 * Math.max(...Object.values(w.holds).map((h) => h.hold)), 6);
   });
 });
 
