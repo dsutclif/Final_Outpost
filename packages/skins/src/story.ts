@@ -102,7 +102,7 @@ export type StoryAction =
   /** A live scene in a small frame over play; the queue carries on beside it (lines keep coming). */
   | { inset: string }
   /** Beat: wait this many seconds (play carries on), e.g. for an inset to reach its moment. With `seen`, the wait ends early as soon as that place is on screen and the seconds are only the time-out, so a line after it never names what the player cannot see (and it cannot hang). */
-  | { wait: number; seen?: StoryPlace }
+  | { wait: number; seen?: StoryPlace | { hostile: string } }
   /** Show a goal whose StoryGoal has `hold`. */
   | { goal: string }
   | { hide: readonly StoryHudPart[] }

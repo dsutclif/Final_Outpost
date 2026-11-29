@@ -4001,8 +4001,8 @@ export class Renderer3D implements Renderer {
     const pl = this.interp.pos("player", w.player.pos, 1);
     const hero = this.toScreen(v3(pl.x, ART_M * 0.5, pl.y));
     if (this.hintEl) {
-      // hints never cover the hero: flip to the top when the hero walks low on screen
-      const cls = `fo-hint${hero.y > this.cssH - 110 ? " top" : ""}${this.t < this.hintUntil ? " on" : ""}`;
+      // hints never cover the hero: flip to the top when the hero walks low on screen (the hint rests above the Help button, so "low" starts higher)
+      const cls = `fo-hint${hero.y > this.cssH - 160 ? " top" : ""}${this.t < this.hintUntil ? " on" : ""}`;
       if (cls !== this.hintCls) { this.hintCls = cls; this.hintEl.className = cls; }
     }
     if (this.vignetteEl) {

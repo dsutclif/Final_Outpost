@@ -154,7 +154,7 @@ const TAP_GUARD_MS = 250;
 export const lineSeconds = (text: string): number => Math.max(2, text.trim().split(/\s+/).length * 0.35);
 
 type Active =
-  | { k: "timed"; left: number; end: () => void; freezes: boolean; why: SceneWhy; until?: StoryPlace }
+  | { k: "timed"; left: number; end: () => void; freezes: boolean; why: SceneWhy; until?: StoryPlace | { hostile: string } }
   | { k: "wait"; freezes: boolean; why: SceneWhy }
   /** The stage step: waits for a cast member to be beside the commander (`key`) or, for one the story cannot walk, in frame. */
   | { k: "stage"; who: string; key: string | null; spot: StoryPlace | null; left: number; freezes: boolean; seen?: { x: number; y: number } }
@@ -503,8 +503,10 @@ export class StoryDirector {
   }
 
   /** The place is well inside the frame (true when it cannot be placed, or the host cannot tell). */
-  private seenAt(pl: StoryPlace): boolean {
-    const p = this.place(pl);
+  private seenAt(pl: StoryPlace | { hostile: string }): boolean {
+    // { hostile }: the first of that type alive now (a boss that is gone cannot be waited for)
+    const h = "hostile" in pl ? this.st?.hostiles.find((x) => x.type === pl.hostile) : null;
+    const p = "hostile" in pl ? (h ? { x: h.pos.x / FP, y: h.pos.y / FP } : null) : this.place(pl);
     return !p || !this.host.inFrame || this.host.inFrame(p, STAGE_INSET);
   }
 

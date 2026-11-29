@@ -12,7 +12,7 @@ export type PointerIcon = "hostile" | "pod" | "person" | "core" | "coin" | "goal
 const FONT = '"Barlow Condensed","Arial Narrow",system-ui,sans-serif';
 
 const STYLE = `
-.fo-hint{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,8px) scale(.96);background:rgba(16,18,20,.88);color:#fff;font:700 16px/1.2 ${FONT};letter-spacing:.03em;padding:8px 16px;border-radius:4px;border-left:3px solid #5cd8ff;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s,transform .2s;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.fo-hint{position:absolute;left:50%;bottom:calc(66px + env(safe-area-inset-bottom,0px));transform:translate(-50%,8px) scale(.96);background:rgba(16,18,20,.88);color:#fff;font:700 16px/1.2 ${FONT};letter-spacing:.03em;padding:8px 16px;border-radius:4px;border-left:3px solid #5cd8ff;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s,transform .2s;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.25)}
 .fo-hint.on{opacity:1;transform:translate(-50%,0) scale(1)}
 .fo-hint.top{bottom:auto;top:58px}
 .fo-banner{position:absolute;left:50%;top:calc(env(safe-area-inset-top, 0px) + 74px);transform:translateX(-50%);color:#fff;font:800 19px/1.15 ${FONT};letter-spacing:.06em;text-transform:uppercase;padding:8px 18px;border-radius:4px;pointer-events:none;white-space:nowrap;z-index:2;box-shadow:0 4px 0 rgba(0,0,0,.18),0 8px 18px rgba(0,0,0,.25);text-shadow:0 1px 0 rgba(0,0,0,.25);animation:fo-banner-in .35s cubic-bezier(.2,1.6,.4,1)}
