@@ -404,19 +404,21 @@ function stepTroops(st: State, cp: Compiled, out: SimEvent[]): void {
       const dx = h.pos.x - t.pos.x, dy = h.pos.y - t.pos.y, d = dx * dx + dy * dy;
       if (!target || d < bd) { target = h; bd = d; }
     }
-    const outside = st.barriers.length > 0 && outsideLines(st, t.pos);
-    // with the field clear they stand in a loose ring round their post, not on one spot
-    let goal: Vec = target ? target.pos : ringPoint(home.pos, t.id, cp.defense.postOffset * 2, cp.defense.postOffset * 3 / 2);
-    if (target && !outside && st.barriers.length > 0 && outsideLines(st, target.pos)) {
-      const g = attackGate(st, target.side);
-      const door = g ? sectionMid(g.line.sections[g.idx]!) : nearestGateMid(st, target.pos);
-      if (door && !within(t.pos, door, cp.defense.barrierStop)) goal = door;
-    } else if (!target && outside) {
-      const g = nearestGateMid(st, t.pos);
-      if (g && !within(t.pos, g, cp.defense.barrierStop)) goal = g;
-    }
-    leashedMove(st, cp, t.pos, goal, T.speed, cp.residents.arrive);
+    // Drones fly (#28): no wall, gate or guard leash holds them, so they go straight at the nearest attacker (B6: the leash and gate
+    // routing froze them ~108 units short of raiders for 78% of their time, with a range of 20).
+    const goal: Vec = target ? target.pos : ringPoint(home.pos, t.id, cp.defense.postOffset * 2, cp.defense.postOffset * 3 / 2);
+    flyMove(cp, t.pos, goal, T.speed, target ? mulDiv(T.attackRange, 3, 5) : cp.residents.arrive);
   }
+}
+
+/** Straight-line move that ignores walls, gates and the leash (drones fly). */
+function flyMove(cp: Compiled, pos: Vec, target: Vec, step: number, arrive: number): void {
+  const dx = target.x - pos.x, dy = target.y - pos.y, d = isqrt(dx * dx + dy * dy);
+  if (d < arrive || d === 0) return;
+  const s = d < step ? d : step;
+  const wb = cp.player.walkBox;
+  pos.x = Math.min(wb.x1, Math.max(wb.x0, pos.x + mulDiv(dx, s, d)));
+  pos.y = Math.min(wb.y1, Math.max(wb.y0, pos.y + mulDiv(dy, s, d)));
 }
 
 function nearestGateMid(st: State, p: Vec): Vec | null {

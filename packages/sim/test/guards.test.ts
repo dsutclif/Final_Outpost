@@ -234,7 +234,7 @@ describe("leash (R5 #23)", () => {
     for (let i = 0; i < 40 * TPS; i++) {
       foe.pos = { x: 240 * FP, y: (260 - far) * FP }; foe.hp = 99;
       sim.step({ dx: 0, dy: 0 });
-      for (const p of [g.pos, st.troops![0]!.pos]) if (outsideLines(st, p)) worst = Math.max(worst, wallDist(st, p));
+      for (const p of [g.pos]) if (outsideLines(st, p)) worst = Math.max(worst, wallDist(st, p));
       if (outsideLines(st, st.troops![0]!.pos)) drone = Math.max(drone, wallDist(st, st.troops![0]!.pos));
     }
     return { worst, drone, line: cp.guards.leash, step: cp.roles["role.defender"]!.speed };
@@ -249,7 +249,7 @@ describe("leash (R5 #23)", () => {
     expect(m.compiled.guards.leash).toBe(Math.max(...sites.map((p) => (outsideLines(m.state, p) ? wallDist(m.state, p) : 0))));
   });
 
-  it("property: guards and drones hold at the line from the start, with no turret built", () => {
+  it("property: guards hold at the line from the start, with no turret built", () => {
     fc.assert(fc.property(fc.integer({ min: 120, max: 240 }), (far) => {
       const { worst, line, step } = chase([[100, 230], [300, 160]], far);
       expect(worst).toBeLessThanOrEqual(line! + step);
@@ -269,7 +269,7 @@ describe("leash (R5 #23)", () => {
     expect(worst).toBeGreaterThan(150 * FP);
   });
 
-  it("property: on s1-L010 with nothing built, guards, drones and the medic stay on the line and in the walk box", () => {
+  it("property: on s1-L010 with nothing built, guards and the medic stay on the line, drones in the walk box and in the walk box", () => {
     const m = JSON.parse(readFileSync("levels/packs/s1/s1-L010.json", "utf8")) as Loose;
     fc.assert(fc.property(fc.integer({ min: 0, max: 1600 }), (y) => {
       const sim = createSim(m);
@@ -293,7 +293,8 @@ describe("leash (R5 #23)", () => {
           expect(p.x).toBeGreaterThanOrEqual(wb.x0); expect(p.x).toBeLessThanOrEqual(wb.x1);
           expect(p.y).toBeGreaterThanOrEqual(wb.y0); expect(p.y).toBeLessThanOrEqual(wb.y1);
         }
-        for (const p of [g.pos, st.troops[0]!.pos]) if (outsideLines(st, p)) expect(wallDist(st, p)).toBeLessThanOrEqual(cp.guards.leash! + cp.roles["role.defender"]!.speed);
+        // drones fly past the leash (B6, outpost-ops#273): they are not held to it, only to the walk box
+        for (const p of [g.pos]) if (outsideLines(st, p)) expect(wallDist(st, p)).toBeLessThanOrEqual(cp.guards.leash! + cp.roles["role.defender"]!.speed);
       }
     }), { numRuns: 6 });
   });
