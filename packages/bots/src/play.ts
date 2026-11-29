@@ -55,6 +55,8 @@ export interface BotTrace {
   barriersBroken: number;
   /** Share of hostile kills the player landed (-1: no kills). Batch 3: the player keeps shooting beside the defence. */
   playerKillShare: number;
+  /** Hostile kills by who landed the last hit (player, resident, structure, troop); B5 drone kill share. */
+  killsBy: Record<string, number>;
   /** Salvage price of the turret ladder (towers and their levels) still unbought at the end (-1: no ladder). */
   ladderLeft: number;
   /** Goods the player took back out of the warehouse. */
@@ -498,6 +500,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     baseHpLost: st.meters.baseHealthMax - st.meters.baseHealth,
     barriersBroken: s.barriersLost,
     playerKillShare: s.kills > 0 ? (s.killsBy?.["player"] ?? 0) / s.kills : -1,
+    killsBy: { ...(s.killsBy ?? {}) },
     ladderLeft: ladderLeft(st, cp),
     depotPicks: st.stats.depotPicked ?? 0,
     story: { litTicks: s.litTick ?? -1, joined: s.joined ?? 0, decoys: s.decoysOpened ?? 0, retreats: s.retreats ?? 0, items: s.itemsFetched ?? 0 },

@@ -8,7 +8,7 @@ import { tuneDefend, tuneTable } from "../packages/generator/src/defendTune.js";
 // hand edit per level; see packages/generator/src/defendTune.ts). Sizes the waves in order on the whole level (maxLive 1, never
 // past 0.9 x the best strategy's hold), runs the choice check on the waves every strategy can afford its first purchase
 // before, and appends one verdict line per level to results.jsonl.
-//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--seeds 4] [--points 6] [--fine 3] [--lo 0.4] [--hi 16]
+//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--seeds 4] [--points 6] [--fine 3] [--lo 1] [--hi 256]
 //     [--margin 0.9] [--level 21] [--results C:/Users/dougl/fo-tune-data/defend/results.jsonl] [--json out.json] [--out tuned.json]
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const sv = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -19,7 +19,7 @@ const m = JSON.parse(readFileSync(file, "utf8"));
 const seeds = val("seeds", 4);
 const t0 = Date.now();
 const r = tuneDefend(m, content, {
-  lo: val("lo", 0.4), hi: val("hi", 256), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8),
+  lo: val("lo", 1), hi: val("hi", 256), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });
 console.log(`\n${r.id}\n\n${tuneTable(r)}`);
@@ -48,7 +48,7 @@ import { TPS } from "../packages/sim/src/index.js";
     for (let sd = 1; sd <= seeds; sd++) {
       const x = playBot(r.manifest, strategyProfile(s as Strategy), sd, { maxTicks: Math.round((lastT + 900) * TPS) });
       a.runs++; if (x.won) a.won++;
-      const st = x.runStats as any;
+      const st = { kills: x.runStats.kills, killsBy: x.trace.killsBy } as any;
       a.kills += st.kills ?? 0;
       for (const [k, n] of Object.entries(st.killsBy ?? {})) a.by[k] = (a.by[k] ?? 0) + (n as number);
     }

@@ -75,7 +75,7 @@ export function rulesFor(n: number, r: ChoiceRules = CHOICE_RULES): ChoiceRules 
 
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
   const ss = o.strategies ?? GAP_STRATEGIES;
-  const lo = o.lo ?? 0.4, ceil = o.hi ?? 256, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
+  const lo = o.lo ?? 1, ceil = o.hi ?? 256, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
   const nFine = Math.max(0, o.fine ?? 3);
   const tail = o.tailSeconds ?? 900;
   const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
@@ -100,17 +100,28 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     };
     const holds: TuneWave["holds"] = {};
     for (const s of ss) {
-      // B5: search upward by doubling from lo until the first loss (share < 1/2) or the ceiling, then fine geometric steps
+      // B5: search from the template size (1x) upward by doubling until the first loss (share < 1/2) or the ceiling, then fine geometric steps
       // between the last win and the first loss, so the hold is a real number and not a grid-top tie.
       const pts = new Map<number, number>();
-      let g = lo, lastWin = 0, loss = 0;
-      for (;;) {
-        const v = share(s, g);
-        pts.set(g, v);
-        if (v < 0.5) { loss = g; break; }
-        lastWin = g;
-        if (g >= ceil) break;
-        g = Math.min(ceil, g * 2);
+      let g = Math.min(ceil, Math.max(lo, 1)), lastWin = 0, loss = 0;
+      // start at the template size (1x): a win climbs by doubling, a loss descends by halving (bot plans differ with a tiny wave, so lo is no good start)
+      const v0 = share(s, g); pts.set(g, v0);
+      if (v0 < 0.5) {
+        loss = g;
+        for (let h = g / 2; g > lo && h >= lo / 2; h /= 2) {
+          const v = share(s, Math.max(h, lo)); pts.set(Math.max(h, lo), v);
+          if (v >= 0.5) { lastWin = Math.max(h, lo); break; }
+          loss = Math.max(h, lo);
+          if (h <= lo) break;
+        }
+      } else {
+        for (;;) {
+          if (!pts.has(g)) pts.set(g, share(s, g));
+          if (pts.get(g)! < 0.5) { loss = g; break; }
+          lastWin = g;
+          if (g >= ceil) break;
+          g = Math.min(ceil, g * 2);
+        }
       }
       if (loss > 0 && lastWin > 0 && nFine > 0) {
         for (let i = 1; i <= nFine; i++) { const f = lastWin * Math.pow(loss / lastWin, i / (nFine + 1)); pts.set(f, share(s, f)); }
@@ -122,7 +133,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const best = Math.max(...Object.values(holds).map((h) => h.hold));
     // B5 growth rule: final size = ramped share of the best hold (0.5 + 0.5 x k/last) x safety margin
     const ramp = 0.5 + 0.5 * (k / Math.max(1, waves.length - 1));
-    const final = ramp * margin * best;
+    const final = Math.max(lo, ramp * margin * best); // never below the floor: a last wave smaller than ~1x changes how the bot plays the earlier waves (B5 finding)
     notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x`);
     const counts = scaleWave(tpl, final);
