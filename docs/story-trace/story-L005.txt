@@ -71,9 +71,10 @@
   4727    195.4  warlordNear      cue         hostile=hostile.boss r=400
   4727    195.4  warlordNear      camera      {"to":{"at":[868,730]},"zoom":0.85,"pan":0.6,"hold":4,"back":0.8,"freeze":false}
   4727    195.4  warlordNear      wait        0.8
-  4750    196.2  warlordNear      line        lieutenant: You should have stayed asleep, Commander. [at 866,736 7 from centre, in frame; cmdr 480,721]
-  4750    196.2  warlordNear      arrow       off
-  4751    198.2  warlordNear      arrow       story@555,840
+  4750    196.2  warlordNear      wait        3
+  4751    196.3  warlordNear      line        lieutenant: You should have stayed asleep, Commander. [at 866,736 7 from centre, in frame; cmdr 480,721]
+  4751    196.3  warlordNear      arrow       off
+  4751    198.3  warlordNear      arrow       story@555,840
   4906    203.4  fall             cue         event=retreated
   4906    203.4  fall             fall        hostile.boss
   4906    203.4  dawn             cue         goal=hold is=done
