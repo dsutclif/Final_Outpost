@@ -117,13 +117,15 @@ const slot = (s: SalesState, k: number): Vec => {
   return { x: last.x + j * s.queueStep.x, y: last.y + j * s.queueStep.y };
 };
 
+const walkOf = (cp: Compiled, q: CustomerState): number => (q.id === 0 && cp.sales.walkFirst > 0 ? cp.sales.walkFirst : cp.sales.walk);
+
 function advanceQueue(cp: Compiled, s: SalesState): void {
   const a = cp.sales.approach;
   s.queue.forEach((q, k) => {
     q.patience--;
     // Walk the route in, then close on the slot as the line moves up.
     if (q.leg < s.route.length) {
-      if (moveToward(q.pos, s.route[q.leg]!, cp.sales.walk, ARRIVED)) q.leg++;
+      if (moveToward(q.pos, s.route[q.leg]!, walkOf(cp, q), ARRIVED)) q.leg++;
       return;
     }
     const g = slot(s, k);
@@ -201,6 +203,6 @@ function goHome(s: SalesState, q: CustomerState): void {
 
 /** Leaving customers walk the route back out and are dropped at its edge end. */
 function leave(cp: Compiled, s: SalesState): void {
-  for (const q of s.leaving) if (q.leg >= 0 && moveToward(q.pos, s.route[q.leg]!, cp.sales.walk, ARRIVED)) q.leg--;
+  for (const q of s.leaving) if (q.leg >= 0 && moveToward(q.pos, s.route[q.leg]!, walkOf(cp, q), ARRIVED)) q.leg--;
   s.leaving = s.leaving.filter((q) => q.leg >= 0);
 }

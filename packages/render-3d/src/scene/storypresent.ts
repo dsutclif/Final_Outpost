@@ -49,6 +49,9 @@ export class StoryPresent implements StoryPresentation {
   actor(key: string, to: { x: number; z: number } | null, opts?: { from?: { x: number; z: number }; face?: boolean }): void {
     this.movers?.stage(key, to ? { x: to.x, y: to.z } : null, { ...(opts?.from ? { from: { x: opts.from.x, y: opts.from.z } } : {}), ...(opts?.face ? { face: true } : {}) });
   }
+  /** Where the talker's spotlight stands (StoryPresentation.spot); the renderer reads it each frame. */
+  spotAt: { x: number; z: number } | null = null;
+  spot(at: { x: number; z: number } | null): void { this.spotAt = at; }
   /** The two characters talking now (StoryPresentation.converse). */
   private pair: { a: { key: string; x: number; z: number }; b: { key: string; x: number; z: number } } | null = null;
   converse(pair: { a: { key: string; x: number; z: number }; b: { key: string; x: number; z: number } } | null): void { this.pair = pair; }

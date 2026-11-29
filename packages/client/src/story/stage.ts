@@ -134,6 +134,8 @@ export class StoryStage {
     p.kioskRestore = w.kioskRestore;
     this.speaker(w, st, viewW, viewH);
     this.converse(w, st);
+    const lit = w.talker && this.director.level.spotTalkers?.includes(w.talker) ? this.figure(w.talker, st) : null;
+    this.present.spot(lit ? { x: lit.x, z: lit.z } : null);
     this.director.view.frame?.(now);
   }
 

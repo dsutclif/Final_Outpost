@@ -1462,6 +1462,7 @@ export const marsGreenhouse: Skin = {
         // after the fall scene the warlord runs off in play as Vale, helmet off, and the helmet lies where it fell (#6)
         fleeingModels: { "hostile.boss": "hostile.boss_vale" },
         showDropped: true,
+        spotTalkers: ["lieutenant"],
         goals: [
           { id: "first", label: "Stop the first raiders" },
           { id: "turret", label: "Build a turret" },

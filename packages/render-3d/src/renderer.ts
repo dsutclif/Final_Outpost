@@ -172,7 +172,7 @@ const SCRAP_DECOR: ReadonlySet<string> = new Set(["decor.ship_scrap", "decor.shi
 const CORE_BURIED = 0.9;
 
 const NO_STORY: StoryPresentation = {
-  dots() {}, pod() {}, light() {}, lightLevel() {}, flashLight() {}, removeLight() {}, ridgeGlow: null, tally() {}, ridge() {}, ridgeSlow() {}, ridgeFlash() {}, ghosts() {}, lighting() {}, beat() {}, solid() {}, actor() {}, actorAt: () => null, converse() {}, customerModel() {}, fleeingModel() {}, showDropped() {}, fall: () => Promise.resolve(false), kneel: () => Promise.resolve(false),
+  dots() {}, pod() {}, light() {}, lightLevel() {}, flashLight() {}, removeLight() {}, ridgeGlow: null, tally() {}, ridge() {}, ridgeSlow() {}, ridgeFlash() {}, ghosts() {}, lighting() {}, beat() {}, solid() {}, actor() {}, actorAt: () => null, spot() {}, converse() {}, customerModel() {}, fleeingModel() {}, showDropped() {}, fall: () => Promise.resolve(false), kneel: () => Promise.resolve(false),
   spirit: { setState() {}, setStrength() {}, bloom() {}, follow() {} },
   beating: false,
   scene: null,
@@ -848,6 +848,7 @@ export class Renderer3D implements Renderer {
     this.storyLights = null; this.spirit = null; this.storyP = null;
     this.kneelStage?.helmet?.removeFromParent();
     this.kneelLight?.removeFromParent(); this.kneelLight = null;
+    this.spotKey?.removeFromParent(); this.spotRim?.removeFromParent(); this.spotKey = this.spotRim = null;
     this.kneelStage = null; this.pickupModel = null;
     this.guideSprite = null;
     this.guideMark = null;
@@ -1212,6 +1213,7 @@ export class Renderer3D implements Renderer {
       const sl = sp.lightingNow;
       this.env.story = sl === null ? null : storyLighting(this.skin, this.tokens, sl);
       this.spirit.update(this.t);
+      this.talkerSpot(sp.spotAt, dt);
       if (sp.cloudSuppressed) this.spirit.group.visible = false;
     }
     this.env.update(dt, this.t, this.look, coreW, this.safeR * SAFE_RING_K, this.fuelK, state.hazard?.phase ?? "none", this.camera.position.distanceTo(this.look));
@@ -1915,6 +1917,29 @@ export class Renderer3D implements Renderer {
   private kneelStage: KneelStage | null = null;
   /** The warm fill over the kneeling commander (outpost-ops#277): the helmet beat is the story's end and the night floor left it dark. */
   private kneelLight: PointLight | null = null;
+  private spotKey: PointLight | null = null;
+  private spotRim: PointLight | null = null;
+  private spotK = 0;
+  private spotPos: { x: number; z: number } = { x: 0, z: 0 };
+
+  /** The line's speaker lit in the night: a pale key from the camera's side and a cold rim from behind, eased in and out. */
+  private talkerSpot(at: { x: number; z: number } | null, dt: number): void {
+    if (at) this.spotPos = at;
+    this.spotK = clamp01(this.spotK + (at ? 1 : -1) * dt * 4);
+    if (this.spotK <= 0) { if (this.spotKey) { this.spotKey.intensity = 0; this.spotRim!.intensity = 0; } return; }
+    if (!this.spotKey) {
+      this.spotKey = new PointLight(new Color("#fff1d8"), 0, 0, SPOT_LIGHT.decay);
+      this.spotRim = new PointLight(new Color("#8fb4ff"), 0, 0, SPOT_LIGHT.decay);
+      this.scene.add(this.spotKey, this.spotRim);
+    }
+    const H = ART_M * 2, { x, z } = this.spotPos;
+    const cdx = this.camera.position.x - x, cdz = this.camera.position.z - z, cl = Math.hypot(cdx, cdz) || 1;
+    this.spotKey.position.set(x + (cdx / cl) * H * SPOT_LIGHT.toward, H * SPOT_LIGHT.up, z + (cdz / cl) * H * SPOT_LIGHT.toward);
+    this.spotRim!.position.set(x - (cdx / cl) * H * SPOT_LIGHT.toward, H * SPOT_LIGHT.up, z - (cdz / cl) * H * SPOT_LIGHT.toward);
+    for (const l of [this.spotKey, this.spotRim!]) l.distance = H * SPOT_LIGHT.reach;
+    this.spotKey.intensity = SPOT_LIGHT.key * this.spotK;
+    this.spotRim!.intensity = SPOT_LIGHT.rim * this.spotK;
+  }
   /** Story kiosk: the warm light over the lit ruin, when its restore fade began, whether it has finished. */
   private kioskLight: PointLight | null = null;
   private kioskFadeAt: number | null = null;
@@ -4821,6 +4846,8 @@ const KNEEL_GROUND = [0, -0.42, KNEEL_HELM_H / 2], KNEEL_END = [0.02, -0.26, 0.7
 /** The kneel's night fill: height and pull toward the camera (x commander height), reach, decay, power (core light is 70). */
 const KIOSK_LIGHT = { up: 1.3, toward: 0.9, reach: 4.5, decay: 1.1, power: 40 };
 const KNEEL_LIGHT = { up: 1.15, toward: 0.6, reach: 3.2, decay: 1.1, power: 45 };
+/** The talker's spotlight (story levels with spotTalkers), in character heights: lamp-light scale, like the kneel light. */
+const SPOT_LIGHT = { up: 0.9, toward: 0.8, reach: 3, decay: 1.1, key: 70, rim: 60 };
 const Y_UP = new Vector3(0, 1, 0), X_AX = new Vector3(1, 0, 0);
 /** A guard back on its feet runs to where the sim has it at this speed (art metres per second). */
 const CATCH_UP = 3.2;

@@ -34,6 +34,7 @@
   "customers.premiumShare": 0,
   "customers.approach": 5,
   "customers.walkSpeed": 140,
+  "customers.walkFirst": 0,
   "lots.block": 0,
   "lots.street": 0,
   "sales.cashierRange": 8,

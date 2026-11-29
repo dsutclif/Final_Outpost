@@ -311,6 +311,9 @@ export interface StoryLevel {
   /** Captures that wait on a `hiddenUntil` are drawn dark where they lie (no glow, no pointer), and cannot be towed until
    *  revealed (story level 2: the lander's escape pod, lit by KILN's line after the pair). */
   darkPods?: boolean;
+  /** Cast keys lit while their line is up: a pale key light on them from the camera's side plus a cold rim from behind, so a
+   *  speaker standing in the night reads clearly (story level 5: the warlord's "stayed asleep" line under his hit particles). */
+  spotTalkers?: readonly string[];
 }
 
 export interface StorySpeaker {

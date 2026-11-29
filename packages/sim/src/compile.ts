@@ -191,6 +191,8 @@ export interface CompiledSales {
   approach: number;
   /** Walking speed along the route, per tick. */
   walk: number;
+  /** Walking speed of the first customer only (id 0; 0 = off): a story level slows its named trader to her clip's stride so her feet plant (outpost-ops#458). */
+  walkFirst: number;
   customers: Record<string, CompiledCustomerDef>;
 }
 
@@ -505,6 +507,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
     premiumShare: ratio(param("customers.premiumShare")),
     approach: Math.min(FP, Math.round((param("customers.approach") * FP) / TPS)),
     walk: perTick(param("customers.walkSpeed")),
+    walkFirst: perTick(param("customers.walkFirst")),
     customers,
   };
 
