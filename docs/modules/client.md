@@ -1,5 +1,5 @@
 # Reflection: client
-Source: 39a192fb
+Source: 058d35c4
 Covers: packages/client/src :(exclude)packages/client/src/story
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -17,7 +17,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `render.ts`: `createRenderer` and `GameRenderer` pick the 3D renderer and check `webglAvailable`.
 - `input.ts`: joystick constants (`JOY_DEAD`, `JOY_SAT`) and `InputController`.
 - `hud.ts` (`hudModel`), `goalhud.ts` (`GoalToken`, `GoalHud`), `objectives.ts`, `text.ts`, `levellog.ts` build on-screen text.
-- `coach.ts` (`COACH_RULES`), `guide.ts` (`StuckTimer`), `discovery.ts`, `kilnintro.ts` teach new players.
+- `coach.ts` (`COACH_RULES`; three `once` health cues show when hp is 3 or less: self, med bay, medic), `guide.ts` (`StuckTimer`), `discovery.ts`, `kilnintro.ts` teach new players.
 - `levels.ts`: `LevelMeta`, `LevelSource`, `StaticLevelSource`. `loader.ts`, `pwa.ts`, `precache-globs.ts` handle offline and updates.
 - `save.ts`: `Progress`, `Settings`, `mergeProgress`, `openSaves`, `MemoryStore`. `progress.ts`: `starsFor`, `isUnlocked`, `nextLevel`. `epoch.ts`: `PROGRESS_EPOCH`.
 - `report.ts`, `telemetry.ts` (`TelemetryQueue`), `supply.ts` handle play data and level supply.

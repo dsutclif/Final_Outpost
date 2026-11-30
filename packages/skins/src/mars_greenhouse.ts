@@ -682,6 +682,9 @@ export const marsGreenhouse: Skin = {
       pick_drop: "Grab the drop",
       hunt_prey: "Walk up to a hopper to hunt it",
       hazard_stock: "Storm coming: fill the reactor",
+      low_hp_recover: "Hurt: step away from the fight and rest",
+      low_hp_bay: "Hurt: get to the med bay",
+      low_hp_medic: "Hurt: hold on, your medic is coming",
     },
     objectives: {
       population: "Grow to {n} colonists",

@@ -66,6 +66,50 @@ describe("coach marks", () => {
   });
 });
 
+describe("low-health cue (outpost-ops#170)", () => {
+  type Mode = "self" | "bay" | "medic";
+  const setup = (mode: Mode, learned: Record<string, number> = {}) => {
+    const sim = createSim(golden[0]!);
+    (sim.compiled.player as { mode: string }).mode = mode;
+    if (mode === "medic") {
+      const medic = Object.keys(sim.compiled.roles).find((r) => sim.compiled.roles[r]!.behavior === "medic")!;
+      sim.state.residents.push({ id: 99, pos: { x: 5 * FP, y: 5 * FP }, role: medic, status: "ok", carry: null, n: 0, mode: "gather", target: null, assign: { to: null } } as unknown as (typeof sim.state.residents)[number]);
+    }
+    if (mode === "bay") sim.state.structures.push({ type: "struct.medical", pos: { x: 8 * FP, y: 8 * FP } } as unknown as (typeof sim.state.structures)[number]);
+    return { sim, learned, coach: new Coach(sim.compiled.manifest.modules, learned) };
+  };
+  const cases: [Mode, string][] = [["self", "low_hp_recover"], ["bay", "low_hp_bay"], ["medic", "low_hp_medic"]];
+
+  it.each(cases)("%s level: hp reaching 3 shows the matching cue, and not before", (mode, id) => {
+    const { sim, coach } = setup(mode);
+    sim.state.player.hp = 4;
+    expect(coach.update(sim.state, sim.compiled)?.id).not.toBe(id);
+    sim.state.player.hp = 3;
+    const mk = coach.update(sim.state, sim.compiled);
+    expect(mk?.id).toBe(id);
+    expect(Number.isInteger(mk!.at.x) && Number.isInteger(mk!.at.y)).toBe(true);
+  });
+
+  it.each(cases)("%s level: shows once only, saved, and never again after hp recovers", (mode, id) => {
+    const { sim, learned, coach } = setup(mode);
+    sim.state.player.hp = 3;
+    for (let i = 0; i < 100; i++) expect(coach.update(sim.state, sim.compiled)?.id).toBe(id);
+    expect(learned[id]).toBe(1);
+    expect(coach.dirty).toBe(true);
+    sim.state.player.hp = sim.compiled.player.hp;
+    expect(coach.update(sim.state, sim.compiled)?.id).not.toBe(id);
+    sim.state.player.hp = 2;
+    expect(coach.update(sim.state, sim.compiled)?.id).not.toBe(id);
+    // a new session with the saved count never shows it
+    const again = new Coach(sim.compiled.manifest.modules, learned);
+    expect(again.update(sim.state, sim.compiled)?.id).not.toBe(id);
+  });
+
+  it("every skin has text for the three cues", () => {
+    for (const skin of Object.values(SKINS)) for (const [, id] of cases) expect(skin.text.coach[id], `${skin.id}:${id}`).toBeTruthy();
+  });
+});
+
 describe("HUD and intro for later modules", () => {
   it("counts raids against the manifest's waves", () => {
     const sim = createSim(golden[3]!);

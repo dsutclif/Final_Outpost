@@ -1499,6 +1499,7 @@ export class App {
 
   private updateCoach(s: Session): void {
     const mark = s.coach.update(s.sim.state, s.sim.compiled);
+    if (s.coach.dirty) { s.coach.dirty = false; this.saveProgressSoon(); }
     const stuck = this.settings.stuckArrow && s.stuck.stuck(s.sim.state);
     // a story can send the arrows to a place of its own (level 1: the light), with no coach marks meanwhile
     const to = s.director && !s.director.world.guideOff ? s.director.world.guideTo : null;
