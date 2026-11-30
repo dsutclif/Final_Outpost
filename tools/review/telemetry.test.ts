@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadLimits } from "./lib.js";
-import { aggregate, readBatches, telemetryCandidates, type RawEvent } from "./telemetry-core.js";
+import { aggregate, modelB, modelBLine, readBatches, telemetryCandidates, type RawEvent } from "./telemetry-core.js";
 
 const L = loadLimits();
 const T0 = Date.parse("2026-11-05T12:00:00Z");
@@ -178,5 +178,30 @@ describe("data candidates", () => {
       const [, , subject, check] = f.split("|");
       expect(`${subject}|${check}`).not.toMatch(/(?<![A-Za-z_\d])\d/);
     }
+  });
+});
+
+describe("model B: installs and the fit lock (outpost-ops#110)", () => {
+  /** n installs each finish one attempt of s1-L001 (every third is lost). */
+  const installs = (n: number) => aggregate({ events: Array.from({ length: n }, (_, i) => ev("level_end", `install-${i}xxxx`, { levelId: "s1-L001", attempt: 1, outcome: i % 3 === 0 ? "lose" : "win", reason: "goal", ticks: 3000, quits: 0, stars: 2 })), files: 1, badFiles: [], badEvents: 0, duplicates: 0 });
+
+  it("29 distinct installs print locked, 31 print unlocked", () => {
+    const lo = modelBLine(modelB(installs(29), L)), hi = modelBLine(modelB(installs(31), L));
+    expect(lo).toContain("29 installs, fit locked until 30");
+    expect(hi).toContain("31 installs, fit unlocked");
+  });
+
+  it("counts an install once however many attempts it sends, and lists levels with enough attempts with their fail rate", () => {
+    const events = Array.from({ length: 31 }, (_, i) => ev("level_end", "install-0xxxx", { levelId: "s1-L001", attempt: i + 1, outcome: i < 10 ? "lose" : "win", reason: "goal", ticks: 3000, quits: 0, stars: 2 }));
+    const b = modelB(aggregate({ events, files: 1, badFiles: [], badEvents: 0, duplicates: 0 }), L);
+    expect(b.installs).toBe(1);
+    expect(b.locked).toBe(true);
+    expect(b.levels).toEqual([{ id: "s1-L001", attempts: 31, failRate: 0.323 }]);
+  });
+
+  it("is quiet and locked with no data", () => {
+    const b = modelB(aggregate({ events: [], files: 0, badFiles: [], badEvents: 0, duplicates: 0 }), L);
+    expect(b.locked).toBe(true);
+    expect(modelBLine(b)).toContain("0 installs, fit locked until 30");
   });
 });

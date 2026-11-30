@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { Args, loadLimits, resolveIn, writeJson } from "./lib.js";
-import { aggregate, readBatches, telemetryCandidates } from "./telemetry-core.js";
+import { aggregate, modelB, modelBLine, readBatches, telemetryCandidates } from "./telemetry-core.js";
 
 // pnpm review:telemetry -- --in <dir of batch files> --out <dir> [--since YYYY-MM-DD] [--limits file]
 //
@@ -27,6 +27,7 @@ function main(args: Args): void {
   writeJson(out, "candidates-data.json", candidates);
   const o = agg.overall;
   console.log(`telemetry: ${o.events} events from ${read.files} files (${read.badFiles.length} unreadable, ${o.duplicates} duplicates), ${o.installs} installs, ${o.sessions} sessions, ${Object.keys(agg.levels).length} levels, ${candidates.length} candidates`);
+  console.log(modelBLine(modelB(agg, L)));
 }
 
 main(new Args(process.argv.slice(2)));

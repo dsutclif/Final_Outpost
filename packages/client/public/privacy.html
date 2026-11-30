@@ -18,33 +18,35 @@
 <body>
 <main>
   <h1>Privacy policy</h1>
-  <p class="muted">Farthest Outpost (Mars Greenhouse) · Module12 · effective 9 October 2026</p>
+  <p class="muted">Farthest Outpost (Mars Greenhouse) · Module12 · effective 30 November 2026</p>
 
   <h2>The short version</h2>
-  <p>The game collects nothing about you. It has no accounts, no ads, no analytics SDKs and no tracking. Everything it stores stays on your device.</p>
+  <p>The game has no accounts, no ads, no analytics SDKs and no tracking. It sends anonymous play data to help us balance levels. That data holds no name, contact detail, location or device identifier. It carries one random number the game makes for itself, so we can count how many different players there are.</p>
 
   <h2>What is stored on your device</h2>
   <ul>
     <li><b>Progress and settings</b>: levels cleared, best times, star ratings, renderer and sound choices. Stored in the app's local storage (IndexedDB; on iPhone and Android also the system key-value store, so progress survives the web view clearing its storage).</li>
-    <li><b>Play records</b>: for each level attempt, the level id, whether you won, lost or quit, the reason, how long it took and how many times you quit. These help us tune difficulty. They are kept in a queue on your device and are <b>not sent anywhere</b> in this version.</li>
+    <li><b>Play records</b>: for each level attempt, the level id, whether you won, lost or quit, the reason, how long it took and how many times you quit. These help us tune difficulty. They are queued on your device and sent in the background, as described below.</li>
+    <li><b>A random play-data ID</b>: a random number the game makes the first time it runs. It is not linked to you, your device or any account.</li>
     <li><b>Downloaded levels</b>: level files are cached so you can play offline.</li>
   </ul>
   <p>None of this contains your name, contact details, location, contacts, photos, advertising identifiers or any device identifier.</p>
 
   <h2>What leaves your device</h2>
-  <p>Only requests for the game's own files (the app and level packs) from our web host. Like any web server, the host may keep standard access logs (IP address, time, file requested) for security and operations; we do not combine them with anything else.</p>
+  <p>The game's own files (the app and level packs) come from our web host. Like any web server, the host may keep standard access logs (IP address, time, file requested) for security and operations; we do not combine them with anything else.</p>
+  <p>The game also sends anonymous play data to our own data store. It holds the random play-data ID, the level and result of each attempt, thumbs-up or thumbs-down ratings, how long you played, the kind of device and browser (for example iPhone and Safari), how fast the game ran, and short error messages. Our data store does not record your IP address with it. We use it only to balance levels, and we count the different play-data IDs to learn roughly how many players there are. Two browsers or devices count as two players.</p>
 
   <h2>Sharing your play records</h2>
-  <p>Settings has an <b>Export play data</b> button that saves your play records to a file. Nothing is shared unless you choose to send that file to us. If you send it, we use it only to balance levels, and we delete it on request.</p>
+  <p>Settings has an <b>Export play data</b> button that saves your play records to a file. The same records can also be saved to a file for you to keep or send to us. If you send it, we use it only to balance levels, and we delete it on request.</p>
 
   <h2>Deleting your data</h2>
-  <p>Settings → <b>Reset progress</b> erases progress on the device. Uninstalling the app (or clearing the site's data in your browser) removes everything, including play records and cached levels.</p>
+  <p>Settings → <b>Reset progress</b> erases progress on the device. Settings also has a <b>reset play-data ID</b> button: it makes a new random number, so later play data cannot be linked to earlier play data. To have the play data already sent under your ID deleted, write to the address below and quote the ID; we delete it on request. Uninstalling the app (or clearing the site's data in your browser) removes everything, including play records and cached levels.</p>
 
   <h2>Children</h2>
   <p>The game is suitable for all ages and collects no personal information from anyone, including children.</p>
 
   <h2>Changes and contact</h2>
-  <p>If a future version adds optional online features (for example sending play records), this page will change first and the app will ask before anything is sent. Questions or requests: <a href="mailto:privacy@module12.com">privacy@module12.com</a>.</p>
+  <p>If we change what the game sends, this page changes first. Questions or requests: <a href="mailto:privacy@module12.com">privacy@module12.com</a>.</p>
 </main>
 </body>
 </html>

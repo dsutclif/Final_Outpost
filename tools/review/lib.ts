@@ -213,6 +213,8 @@ export interface Limits {
     coldStart: { medianMs: number; minSessions: number; severity: 1 | 2 | 3 | 4 };
     errors: { severity: 1 | 2 | 3 | 4 };
     realShape: { minPlays: number; severity: 1 | 2 | 3 | 4 };
+    /** Model B (bots to real players): the fit stays locked until this many distinct installs; a level counts once it has this many attempts. */
+    modelB: { minInstalls: number; minAttempts: number; minLevels: number };
     health: { minRatingsTotal: number; minLevelEnds: number; ratingRateMin: number; newPlayerShareMin: number; minInstalls: number; perfCoverageMin: number; unansweredShareMax: number };
   };
   calibrate: { minLevels: number; minRatingsPerLevel: number; badShare: number; minRho: number; minJ: number; minPerClass: number };
