@@ -1,8 +1,9 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, strategyProfile, type Strategy } from "@fo/bots";
+import { playBot, onlyProfile, LADDER } from "@fo/bots";
 import { GAP_STRATEGIES, countsHp, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
+import { GEN, shapeWaves, type WaveShape } from "./build.js";
 import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scaleWave, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
 
 // Defend counters B4 (outpost-ops#474/#470/#471, Doug 2026-11-29): the scripted tuning method for every defend level, no LLM
@@ -27,11 +28,43 @@ export interface TuneOptions {
   rules?: ChoiceRules;
   playFn?: (m: Json, s: ModelStrategy, seed: number) => boolean;
   onWave?: (w: TuneWave) => void;
+  /** Recompose every wave by shape first (mite/raider/warlord groups, no mixed "long" wave), see reshapeWaves. Default off. */
+  reshape?: boolean;
+  /** Also find the full planner bot's hold (LADDER[0], buys everything); the wave is sized by that hold (winnable), the choice check uses only the only-X holds. Default: on unless playFn is given. */
+  full?: boolean;
+}
+
+/** Scripted shape sequence for a tuned defend level: wave 0 swarm (mites), then raider / swarm / warlord cycle. No LLM, no per-level edit. */
+export function tuneShapes(n: number): WaveShape[] {
+  const cyc: WaveShape[] = ["raider", "swarm", "warlord"];
+  return Array.from({ length: n }, (_, k) => (k === 0 ? "swarm" : cyc[(k - 1) % cyc.length]!));
+}
+
+/** Recompose the manifest's waves by tuneShapes (each wave keeps its points); warlords come in small groups (generator.json warlord.max). */
+export function reshapeWaves(m: Json, c: Content): void {
+  const ws = m["waves"] as any[];
+  shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: tuneShapes(ws.length) });
+}
+
+/** scaleWave with the warlord group capped at generator.json warlord.max: hp beyond the cap becomes creatures (filler). */
+export function scaleShaped(counts: Record<string, number>, mult: number, c: Content): Record<string, number> {
+  const WL = "hostile.boss_armoured", CR = "hostile.creature";
+  const out = scaleWave(counts, mult);
+  const max = GEN.defendCounters.shapes.warlord?.max ?? 3;
+  const n = out[WL] ?? 0;
+  if (n > max) {
+    const extra = (n - max) * (c.hostiles[WL]?.hp ?? 1);
+    out[WL] = max;
+    out[CR] = (out[CR] ?? 0) + Math.round(extra / (c.hostiles[CR]?.hp ?? 1));
+  }
+  return out;
 }
 
 export interface TuneWave {
   k: number;
   holds: Record<string, Hold & { grid: number[] }>;
+  /** The full planner bot's hold (sizes the wave); absent when off. */
+  full?: Hold & { grid: number[] };
   final: number;
   counts: Record<string, number>;
   /** Salvage dropped before wave k (earlier waves at final size) plus start salvage. */
@@ -80,10 +113,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const tail = o.tailSeconds ?? 900;
   const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
     const last = Math.max(0, ...(m["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
-    return playBot(m, strategyProfile(s as Strategy), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
+    return playBot(m, s === ("full" as string) ? LADDER[0]! : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
   });
   const m = JSON.parse(JSON.stringify(o.playFn ? manifest : repin(manifest))) as Json;
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1 };
+  if (o.reshape) reshapeWaves(m, c);
   const waves = m["waves"] as Json[];
   const out: TuneWave[] = [];
   let prevHp = 0;
@@ -91,19 +125,21 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
     const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
     // B5 floor: the bot prepares for the last wave of the manifest, so a last wave much smaller than the one before makes it lose that one (tested on Level 10: wave 4 at 1x lost wave 3, at 1.5x won). A wave is never searched or sized below the biggest earlier wave (by HP).
-    const hp1 = countsHp(scaleWave(tpl, 1), c);
-    const lo = Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
+    const hp1 = countsHp(scaleShaped(tpl, 1, c), c);
+    // a warlord wave is small by hp (a few armoured warlords, only guards hurt them), so the never-below-the-biggest-earlier-wave floor does not apply to it
+    const lo = waves[k]!["shape"] === "warlord" ? lo0 : Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
     const cut = cutToWave(m, k);
     const share = (s: ModelStrategy, g: number): number => {
       const x = JSON.parse(JSON.stringify(cut)) as Json;
-      x["waves"][k]["counts"] = scaleWave(tpl, g);
+      x["waves"][k]["counts"] = scaleShaped(tpl, g, c);
       if (gap0 !== undefined) x["waves"][k]["gap"] = scaleGap(gap0, g);
       let w = 0;
       for (let sd = 1; sd <= seeds; sd++) if (play(x, s, sd)) w++;
       return w / seeds;
     };
     const holds: TuneWave["holds"] = {};
-    for (const s of ss) {
+    const useFull = o.full ?? !o.playFn;
+    for (const s of (useFull ? [...ss, "full" as ModelStrategy] : ss)) {
       // B5: search from the template size (1x) upward by doubling until the first loss (share < 1/2) or the ceiling, then fine geometric steps
       // between the last win and the first loss, so the hold is a real number and not a grid-top tie.
       const pts = new Map<number, number>();
@@ -134,7 +170,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       holds[s] = { ...holdFromShares(grid, grid.map((x) => pts.get(x)!)), grid };
     }
     const notes: string[] = [];
-    const best = Math.max(...Object.values(holds).map((h) => h.hold));
+    const fullHold = holds["full"];
+    delete holds["full"];
+    const bestOnly = Math.max(...Object.values(holds).map((h) => h.hold));
+    const best = fullHold ? fullHold.hold : bestOnly;
     // B5 growth rule: final size = ramped share of the best hold (0.5 + 0.5 x k/last) x safety margin
     const ramp = 0.5 + 0.5 * (k / Math.max(1, waves.length - 1));
     // growth limit: a wave is at most 2x the biggest earlier wave by HP (swarm holds run away, 100x+, and would pin every later wave to that size); never below the floor
@@ -144,7 +183,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (growCap < want) notes.push(`growth-limited: ${want.toFixed(2)} -> ${growCap.toFixed(2)}`);
     notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
-    const counts = scaleWave(tpl, final);
+    const counts = scaleShaped(tpl, final, c);
     waves[k]!["counts"] = counts;
     prevHp = Math.max(prevHp, countsHp(counts, c));
     if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
@@ -152,7 +191,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const fb = firstBuys(m, k);
     const scored = ss.every((s) => budget >= fb[s]);
     if (!scored) notes.push(`not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
-    const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
+    const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
     o.onWave?.(tw);
   }
@@ -168,11 +207,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
 export function tuneTable(r: TuneResult): string {
   const ss = Object.keys(r.waves[0]?.holds ?? {});
   const fmt = (h: Hold): string => (h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : "") + h.hold.toFixed(2);
-  const lines = [`| wave | shape | ${ss.map((s) => s.split("_")[0]).join(" | ")} | best | ratio | scored | final |`, `|---|---|${ss.map(() => "---").join("|")}|---|---|---|---|`];
+  const lines = [`| wave | shape | ${ss.map((s) => s.split("_")[0]).join(" | ")} | best | ratio | full | scored | final |`, `|---|---|${ss.map(() => "---").join("|")}|---|---|---|---|---|`];
   for (const w of r.waves) {
     const hs = ss.map((s) => w.holds[s]!.hold), top = Math.max(...hs), bot = Math.min(...hs);
     const tops = ss.filter((s) => w.holds[s]!.hold >= top - 1e-6);
-    lines.push(`| ${w.k} | ${w.shape ?? "-"} | ${ss.map((s) => fmt(w.holds[s]!)).join(" | ")} | ${tops.length === 1 ? tops[0]!.split("_")[0] : "tie"} | ${bot > 0 ? (top / bot).toFixed(2) : "inf"} | ${w.scored ? "yes" : "no"} | ${w.final.toFixed(2)} |`);
+    lines.push(`| ${w.k} | ${w.shape ?? "-"} | ${ss.map((s) => fmt(w.holds[s]!)).join(" | ")} | ${tops.length === 1 ? tops[0]!.split("_")[0] : "tie"} | ${bot > 0 ? (top / bot).toFixed(2) : "inf"} | ${w.full ? fmt(w.full) : "-"} | ${w.scored ? "yes" : "no"} | ${w.final.toFixed(2)} |`);
   }
   return `${lines.join("\n")}\n\n${r.verdict.verdict}`;
 }

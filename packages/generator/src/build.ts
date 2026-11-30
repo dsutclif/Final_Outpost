@@ -259,12 +259,12 @@ export function shapeSequence(n: number, seed: number, warlord = false): WaveSha
  * mixed wave as composed, its spawn gap x `long.gapK` (still finishing within spawnMax). Each wave carries its shape.
  */
 export function shapeWaves(waves: readonly (SplitWave & { shape?: WaveShape })[], regular: ReadonlySet<SplitWave>, c: Content, cfg: ShapeCfg,
-  o: { seed: number; spawnMax: number; minGap?: number }): void {
+  o: { seed: number; spawnMax: number; minGap?: number; seq?: readonly WaveShape[] }): void {
   const SW = "hostile.swarmling", RA = "hostile.raider_humanoid", CR = "hostile.creature", BOSS = "hostile.boss";
   const hp = (h: string) => c.hostiles[h]?.hp ?? 1;
   const reg = waves.filter((w) => regular.has(w));
   const WL = "hostile.boss_armoured", wl = cfg.warlord?.on === true;
-  const seq = shapeSequence(reg.length, o.seed, wl);
+  const seq = o.seq ?? shapeSequence(reg.length, o.seed, wl);
   reg.forEach((w, k) => {
     const shape = seq[k]!;
     w.shape = shape;

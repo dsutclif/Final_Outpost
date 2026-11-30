@@ -19,8 +19,8 @@ const m = JSON.parse(readFileSync(file, "utf8"));
 const seeds = val("seeds", 4);
 const t0 = Date.now();
 const r = tuneDefend(m, content, {
-  lo: val("lo", 1), hi: val("hi", 64), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8),
-  onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
+  lo: val("lo", 1), hi: val("hi", 64), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"),
+  onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  full ${w.full ? w.full.hold.toFixed(2) : "-"}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });
 console.log(`\n${r.id}\n\n${tuneTable(r)}`);
 let sha = "";
@@ -37,20 +37,20 @@ appendFileSync(res, JSON.stringify(line) + "\n");
 if (sv("json")) writeFileSync(sv("json")!, JSON.stringify({ ...line, result: r.waves, rules: r.rules }, null, 1) + "\n");
 if (sv("out")) writeFileSync(sv("out")!, JSON.stringify(r.manifest, null, 1) + "\n");
 
-// B5: replay the tuned level whole (every strategy, same seeds) and report who landed the kills (drone troops = "troop") and whether it was won.
-import { playBot, strategyProfile, GAP_STRATEGIES, type Strategy } from "../packages/bots/src/index.js";
+// B5: replay the tuned level whole. The full planner bot ("good", no strategy) must win it; the only-X bots show the choice; kill shares per defence.
+import { playBot, onlyProfile, LADDER } from "../packages/bots/src/index.js";
 import { TPS } from "../packages/sim/src/index.js";
 {
   const lastT = Math.max(0, ...(r.manifest["waves"] as any[]).map((w) => Number(w["t"] ?? 0)));
   const rep: Record<string, { won: number; runs: number; kills: number; by: Record<string, number> }> = {};
-  for (const s of GAP_STRATEGIES) {
+  const bots: [string, any][] = [["full", LADDER[0]!], ["only-turrets", onlyProfile("turrets")], ["only-guards", onlyProfile("guards")], ["only-drones", onlyProfile("drones")]];
+  for (const [s, prof] of bots) {
     const a = (rep[s] = { won: 0, runs: 0, kills: 0, by: {} });
     for (let sd = 1; sd <= seeds; sd++) {
-      const x = playBot(r.manifest, strategyProfile(s as Strategy), sd, { maxTicks: Math.round((lastT + 900) * TPS) });
+      const x = playBot(r.manifest, prof, sd, { maxTicks: Math.round((lastT + 900) * TPS) });
       a.runs++; if (x.won) a.won++;
-      const st = { kills: x.runStats.kills, killsBy: x.trace.killsBy } as any;
-      a.kills += st.kills ?? 0;
-      for (const [k, n] of Object.entries(st.killsBy ?? {})) a.by[k] = (a.by[k] ?? 0) + (n as number);
+      a.kills += x.runStats.kills ?? 0;
+      for (const [k, n] of Object.entries(x.trace.killsBy ?? {})) a.by[k] = (a.by[k] ?? 0) + (n as number);
     }
   }
   console.log("\nreplay of the tuned level (whole level, same seeds):");
