@@ -1,4 +1,4 @@
-import { Color, Group, MeshBasicMaterial, MeshStandardMaterial } from "three";
+import { Group, MeshStandardMaterial } from "three";
 import { mix } from "@fo/skins";
 import { GeoBuilder } from "../geom.js";
 import { resToken } from "../tokens.js";
@@ -6,17 +6,14 @@ import { anchor, mesh, model, type BuildCtx, type Model } from "./common.js";
 
 // Hero buildings, built in code from chunky rounded primitives. Each returns its merged
 // body (one draw call) plus the few separately animated parts the renderer drives from
-// sim data: core orb and spin ring, converter fan and status light, turret head and
-// muzzle flash, gate doors. Pivots at the ground centre, art metres, +z faces the camera.
+// sim data: core flame and spin ring, converter fan, turret head and muzzle flash, gate doors.
+// Pivots at the ground centre, art metres, +z faces the camera. No round lamps, beacons or
+// status lights: they outlived the Meshy bodies as floating dots (outpost-ops#492).
 
 const TAU = Math.PI * 2;
 
 /** The core column is thinner glass so the plasma reads through it. */
 const coreGlass = (base: MeshStandardMaterial): MeshStandardMaterial => { const m = base.clone(); m.opacity = 0.28; return m; };
-const WHITE = new Color(1, 1, 1);
-
-/** A per-model glow material whose colour the renderer sets from state (status lights). */
-const statusMat = (base: MeshBasicMaterial, c: string): MeshBasicMaterial => { const m = base.clone(); m.color.set(c); return m; };
 
 // ------------------------------------------------------------------ reactor core
 
@@ -60,9 +57,8 @@ export function buildCore(ctx: BuildCtx): Model {
   m.root.add(mesh(b.build(), mats.panel, "body"));
   const glass = mesh(new GeoBuilder().cyl(0.43, 0.43, 1.0, 14, mix(t.glass, t.plasma, 0.6), { at: [0, 0.98, 0] }, true).build(), coreGlass(mats.glass), "glass");
   m.root.add(glass);
-  const orb = mesh(new GeoBuilder().sphere(0.36, 32, 20, t.plasma).build(), mats.glow, "orb");
-  orb.position.set(0, 0.98, 0);
-  m.root.add(orb);
+  // the flame (drawn as the reactor gas in the new look) is the core's only light, and only while it burns:
+  // no round lamps or orbs, even on a dead reactor (outpost-ops#492)
   const flame = mesh(new GeoBuilder().sphere(0.4, 32, 20, t.plasma, { scale: [1, 1.35, 1] }).build(), mats.additive, "flame");
   flame.position.set(0, 0.98, 0);
   m.root.add(flame);
@@ -74,10 +70,7 @@ export function buildCore(ctx: BuildCtx): Model {
   spin.add(mesh(ring.build(), mats.std, "spinRing"));
   spin.visible = ctx.level >= 2;
   m.root.add(spin);
-  // the beacon lamp on the cap: the source of the story's edge glow while the reactor is dead (outpost-ops#125)
-  const beacon = mesh(new GeoBuilder().sphere(0.1, 10, 8, t.plasmaHot, { at: [0, 1.62, 0] }).build(), mats.glow, "beacon");
-  m.root.add(beacon);
-  Object.assign(m.parts, { orb, flame, glass, spin, beacon });
+  Object.assign(m.parts, { flame, glass, spin });
   anchor(m.root, "deposit", 0, 0.55, 0.95);
   anchor(m.root, "safe", 0, 0, 0);
   anchor(m.root, "interact", 0, 0, 1.45);
@@ -145,10 +138,7 @@ export function buildKiosk(ctx: BuildCtx, queue: readonly [number, number] = [2.
   m.root.add(mesh(b.build(), mats.panel, "body"));
   const glass = mesh(new GeoBuilder().box(1.8, 0.82, 0.04, t.glass, { at: [0, 1.04, 0.47] }).build(), mats.glass, "glass");
   m.root.add(glass);
-  const lamp = mesh(new GeoBuilder().sphere(0.08, 8, 6, WHITE).build(), statusMat(mats.glow, t.ok), "lamp");
-  lamp.position.set(hx + side * 0.1, 1.5, -0.2);
-  m.root.add(lamp);
-  Object.assign(m.parts, { glass, lamp });
+  m.parts["glass"] = glass;
   anchor(m.root, "deposit", 0, 0.62, 0.78);
   anchor(m.root, "queue", queue[0], 0, queue[1]);
   anchor(m.root, "interact", 0, 0, 1.25);
@@ -213,10 +203,7 @@ export function buildConverter(id: string, ctx: BuildCtx, pickup: readonly [numb
   const spin = mesh(fan.build(), mats.std, "spin");
   spin.position.set(-0.4, 0.62, 0.59);
   m.root.add(spin);
-  const status = mesh(new GeoBuilder().sphere(0.09, 8, 6, WHITE).build(), statusMat(mats.glow, t.ok), "status");
-  status.position.set(0.55, 1.2, 0.5);
-  m.root.add(status);
-  Object.assign(m.parts, { spin, status });
+  m.parts["spin"] = spin;
   anchor(m.root, "deposit", -0.45, 1.65, -0.1);
   anchor(m.root, "pickup", pickup[0], 0.16, pickup[1]);
   anchor(m.root, "interact", operator[0], 0, operator[1]);
@@ -237,12 +224,6 @@ export function buildHabPod(ctx: BuildCtx): Model {
     .rbox(0.46, 0.7, 0.2, 0.08, t.metal, { at: [0, 0.6, 0.55] }, 1);
   for (const x of [-0.6, 0.6]) for (const z of [-0.35, 0.35]) b.cyl(0.06, 0.08, 0.3, 6, t.metalDark, { at: [x, 0.25, z] });
   m.root.add(mesh(b.build(), mats.panel, "body"));
-  const win = new GeoBuilder();
-  for (const x of [-0.55, 0.55]) win.sphere(0.13, 8, 6, t.plasmaHot, { at: [x, 0.95, 0.56], scale: [1, 1, 0.4] });
-  win.box(0.3, 0.1, 0.02, t.plasmaHot, { at: [0, 0.98, 0.66] });
-  const lights = mesh(win.build(), mats.glow, "lights");
-  m.root.add(lights);
-  m.parts["lights"] = lights;
   anchor(m.root, "interact", 0, 0, 1.0);
   anchor(m.root, "pad", 0, 0, 0);
   return m;
@@ -264,9 +245,6 @@ export function buildMedBay(ctx: BuildCtx, heal: readonly [number, number] = [0.
     .box(0.4, 0.06, 0.25, t.trim, { at: [heal[0], 0.4, heal[1] - 0.25] });
   for (const dz of [-0.3, 0.3]) b.cyl(0.03, 0.03, 0.24, 5, t.metal, { at: [heal[0], 0.12, heal[1] + dz] });
   m.root.add(mesh(b.build(), mats.panel, "body"));
-  const beacon = mesh(new GeoBuilder().sphere(0.09, 8, 6, t.ok, { at: [-0.15, 1.65, 0] }).build(), mats.glow, "beacon");
-  m.root.add(beacon);
-  m.parts["beacon"] = beacon;
   anchor(m.root, "interact", heal[0], 0, heal[1]);
   anchor(m.root, "pad", 0, 0, 0);
   return m;
@@ -397,15 +375,12 @@ export function buildLandmark(ctx: BuildCtx): Model {
   const dome = mesh(new GeoBuilder().dome(1.6, 18, 7, t.glass, { at: [0, 0.75, 0] }).build(), mats.glass, "glass");
   m.root.add(dome);
   const inside = mesh(new GeoBuilder()
-    .cyl(1.2, 1.2, 0.05, 14, t.plasmaHot, { at: [0, 0.78, 0] })
     .cone(0.3, 0.7, 6, resToken(t, "res.food_raw_1"), { at: [0.5, 1.15, 0.2] })
     .cone(0.25, 0.6, 6, resToken(t, "res.food_raw_1"), { at: [-0.5, 1.1, -0.3] })
     .cone(0.22, 0.55, 6, resToken(t, "res.food_raw_1"), { at: [0.1, 1.08, -0.6] })
-    .build(), mats.glow, "inside");
+    .build(), mats.std, "inside");
   m.root.add(inside);
-  const beacon = mesh(new GeoBuilder().sphere(0.12, 8, 6, t.plasmaHot, { at: [0, 3.35, 0] }).build(), mats.glow, "beacon");
-  m.root.add(beacon);
-  Object.assign(m.parts, { glass: dome, inside, beacon });
+  Object.assign(m.parts, { glass: dome, inside });
   anchor(m.root, "interact", 0, 0, 2.6);
   anchor(m.root, "pad", 0, 0, 0);
   return m;
@@ -433,10 +408,7 @@ export function buildGate(ctx: BuildCtx): Model {
     doors.add(d);
   }
   m.root.add(doors);
-  const lamp = mesh(new GeoBuilder().sphere(0.1, 8, 6, WHITE).build(), statusMat(mats.glow, t.ok), "lamp");
-  lamp.position.set(0, 2.1, 0.2);
-  m.root.add(lamp);
-  Object.assign(m.parts, { doors, lamp });
+  m.parts["doors"] = doors;
   anchor(m.root, "interact", 0, 0, 0.8);
   anchor(m.root, "pad", 0, 0, 0);
   return m;

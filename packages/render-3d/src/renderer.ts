@@ -89,10 +89,6 @@ import { ART_M, BUILD_K, CHAR_K, DRONE_K, FOV_DEG, ITEM_K, LABEL_VIEW_W, PITCH_D
 
 /** Shelf items keep their pre-R3 size so they still fit the kiosk crates. */
 /** How far the old orange pod's hatch hangs open on its hinge, radians (a Halcyon lander pod opened from inside long ago). */
-/** Beacon lamp size: slow blink on a dead reactor, steady once lit. Pure so a test can pin it (outpost-ops#125). */
-/** The lamp inside a Meshy body sits level with the burn light and reads as a white dot on it: there it shows only while the core is dark. */
-export const beaconVisible = (dormant: boolean, meshyBody: boolean): boolean => dormant || !meshyBody;
-export const beaconScale = (dormant: boolean, t: number): number => (dormant ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : 1);
 const DECOY_LID = 1.35;
 const SHELF_K = 1.05 / ITEM_K;
 
@@ -1722,17 +1718,11 @@ export class Renderer3D implements Renderer {
     // a dark core lies half buried and heaves itself out when it lights
     this.coreSink = s.core.dormant ? 1 : Math.max(0, this.coreSink - 0.02);
     if (this.coreSink > 0) p.model.root.position.y -= ART_M * CORE_BURIED * this.coreSink;
-    const { orb, flame, spin, beacon } = p.model.parts;
+    // the flame is the core's only light, shown only while it burns (outpost-ops#492)
+    const { flame, spin } = p.model.parts;
     const k = this.fuelK;
-    // the beacon lamp blinks while the reactor is dead (the edge glow's source) and burns steady once the cells light it
-    if (beacon) {
-      beacon.scale.setScalar(beaconScale(!!s.core.dormant, this.t));
-      // inside a Meshy body the lamp sits level with the burn light and reads as a white dot on it: it only shows while the core is dark
-      beacon.visible = beaconVisible(!!s.core.dormant, !!p.model.root.userData["meshy"]);
-    }
     const out = s.core.fuel <= 0;
     const flicker = k < 0.25 ? 0.8 + 0.2 * Math.sin(this.t * 25) : 1;
-    if (orb) { orb.visible = !s.core.dormant; orb.scale.setScalar((out ? 0.35 : 0.55 + 0.5 * k) * flicker); }
     if (flame) {
       flame.visible = !out && TIERS[this.quality].halos;
       const pulse = 1 + Math.sin(this.t * 6) * 0.06;
@@ -2112,11 +2102,6 @@ export class Renderer3D implements Renderer {
           body!.geometry.setDrawRange(0, steps![Math.max(0, Math.min(steps!.length - 1, idx))]!);
         }
       }
-      const lamp = p.model.parts["lamp"] as Mesh | undefined;
-      if (lamp) {
-        const mat = lamp.material as MeshBasicMaterial;
-        mat.color.set(n.enabled ? this.tokens.plasmaHot : mix(this.tokens.groundDark, this.tokens.ink, 0.3));
-      }
       const glass = p.model.parts["glass"];
       if (glass) glass.visible = true;
       // a locked node shows a padlock-style label until its unlock pad completes
@@ -2150,10 +2135,6 @@ export class Renderer3D implements Renderer {
       // a wall turret stays solid with its wall
       if (onWall) delete p.data["occ"];
       if (st.type === "struct.ranged_defense") this.aimTurret(p, st, s);
-      const lights = p.model.parts["lights"];
-      if (lights) lights.visible = this.fuelK > 0 || Math.sin(this.t * 9) > 0;
-      const beacon = p.model.parts["beacon"];
-      if (beacon) beacon.scale.setScalar(0.8 + 0.3 * Math.sin(this.t * 3));
       if (st.type === "struct.gate") this.gateDoors(p, this.wv(st.pos));
     }
   }
@@ -2280,8 +2261,6 @@ export class Renderer3D implements Renderer {
       }
       const spin = p.model.parts["spin"];
       if (spin) spin.rotation.z += working ? 0.18 : 0.004;
-      const status = p.model.parts["status"] as Mesh | undefined;
-      if (status) (status.material as MeshBasicMaterial).color.set(cue.red ? this.tokens.danger : working ? this.tokens.ok : this.tokens.accent);
       const melt = p.model.parts["melt"];
       if (melt) melt.visible = working || Math.sin(this.t * 2) > 0.3;
       if (working && Math.random() < 0.12) {
@@ -2694,8 +2673,6 @@ export class Renderer3D implements Renderer {
           }
           p.model.root.visible = up;
           if (sec.built) this.gateDoors(p, mid);
-          const lamp = p.model.parts["lamp"] as Mesh | undefined;
-          if (lamp) (lamp.material as MeshBasicMaterial).color.set(!sec.built || sec.hp < sec.hpMax * 0.5 ? this.tokens.danger : this.tokens.ok);
         }
         // only gates take damage (Batch 3), so only a gate carries hp pips
         if (sec.built && sec.gate) this.wallHp(b.id, i, sec, mid, s);

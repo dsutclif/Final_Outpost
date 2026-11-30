@@ -87,44 +87,21 @@ describe("terrain (R3 item 17)", () => {
 });
 
 
-describe("reactor beacon lamp (outpost-ops#125)", () => {
-  it("the core model carries a beacon part on every skin and level", () => {
-    for (const skin of Object.values(SKINS)) {
-      const ctx = createBuildCtx(skin);
-      expect(buildModel("sink.core", ctx).parts["beacon"], skin.id).toBeDefined();
+describe("no leftover round lights on building models (outpost-ops#492)", () => {
+  // the code bodies' lamps, beacons, status lights and windows outlived their Meshy bodies as floating dots;
+  // the core's only light is its flame (the reactor gas in the new look), and a converter keeps its melt pool
+  const ids = ["sink.core", "sink.sales_point", "struct.housing", "struct.medical", "struct.landmark", "struct.gate", "node.food_source",
+    ...Object.keys(content.converters ?? {})];
+  it("no lamp, beacon, status, lights or orb part, and no unlit glow mesh but the flame and melt pool", () => {
+    const ctx = createBuildCtx(marsGreenhouse);
+    for (const id of ids) for (const level of [1, 2, 3]) {
+      if (!hasModel(id)) continue;
+      const m = buildModel(id, { ...ctx, level });
+      for (const part of ["lamp", "beacon", "status", "lights", "orb"]) expect(m.parts[part], `${id} L${level} ${part}`).toBeUndefined();
+      m.root.traverse((o) => {
+        const mat = (o as { material?: { isMeshBasicMaterial?: boolean; toneMapped?: boolean } }).material;
+        if (mat?.isMeshBasicMaterial && mat.toneMapped === false) expect(["flame", "melt"], `${id} L${level} glow mesh "${o.name}"`).toContain(o.name);
+      });
     }
-  });
-  it("the lamp blinks while the reactor is dead and burns steady once lit", async () => {
-    const { beaconScale } = await import("../src/renderer.js");
-    expect(beaconScale(false, 0)).toBe(1);
-    expect(beaconScale(false, 1.234)).toBe(1);
-    const dead = [0, 0.3, 0.52, 1.0, 2.1].map((t) => beaconScale(true, t));
-    expect(Math.max(...dead)).toBeGreaterThan(Math.min(...dead));
-  });
-});
-
-describe("reactor beacon sits on the Meshy body (burn light floats above the reactor)", () => {
-  it("every Meshy core level places the beacon inside its body's height, not at the code body's cap", async () => {
-    const { meshyFor, meshyBounds } = await import("../src/assets/meshy.js");
-    for (const level of [1, 2, 3]) {
-      const e = meshyFor("sink.core", level)!;
-      const top = meshyBounds(e.file)![4]!;
-      const p = e.parts?.["beacon"];
-      expect(p, `core L${level} beacon offset`).toBeDefined();
-      // the lamp's geometry is already built at the code body's cap (1.62); the part offset moves it from there
-      const lamp = 1.62 + p![1]!;
-      expect(lamp, `core L${level} beacon height`).toBeGreaterThan(0);
-      expect(lamp, `core L${level} beacon height`).toBeLessThanOrEqual(top);
-    }
-  });
-});
-
-describe("reactor beacon lamp hides once a Meshy core is lit (white dot on the burn light)", () => {
-  it("Meshy body: visible while dormant, hidden when lit; code body: always visible", async () => {
-    const { beaconVisible } = await import("../src/renderer.js");
-    expect(beaconVisible(true, true)).toBe(true);
-    expect(beaconVisible(false, true)).toBe(false);
-    expect(beaconVisible(true, false)).toBe(true);
-    expect(beaconVisible(false, false)).toBe(true);
   });
 });
