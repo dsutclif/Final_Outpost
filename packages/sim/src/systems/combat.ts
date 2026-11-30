@@ -49,7 +49,7 @@ export function shotEvent(out: SimEvent[], from: Vec, to: Vec, id: number, by: "
 }
 
 export function hitHostile(st: State, cp: Compiled, h: HostileState, dmg: number, by: Attacker, out: SimEvent[]): void {
-  h.hp -= dmg;
+  h.hp -= Math.max(0, dmg - (cp.hostiles[h.type]?.armour ?? 0));
   out.push({ t: "hit", target: "hostile", id: h.id, at: { ...h.pos }, by });
   if (h.hp > 0 && h.retreatHp !== undefined && h.hp <= h.retreatHp) {
     // A boss breaking off leaves the fight at once (counts as beaten) and drops its loot as it turns.

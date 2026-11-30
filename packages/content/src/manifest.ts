@@ -254,7 +254,7 @@ export const Wave = z.object({
   bossStandoff: z.number().positive().optional(),
   // Defend counters (outpost-ops#474): the wave's shape, set by the generator and named by its incoming hint. swarm: a big
   // pack of swarmlings; raider: few tough raiders and creatures; long: a mixed wave that keeps coming at a wider gap.
-  shape: z.enum(["swarm", "raider", "long"]).optional(),
+  shape: z.enum(["swarm", "raider", "warlord", "long"]).optional(),
 });
 export const LevelEvent = z.object({
   type: EventId,

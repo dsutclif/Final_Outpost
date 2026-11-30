@@ -60,7 +60,7 @@ describe("defend waves: mixed attackers", () => {
         late++;
         // waves by shape (outpost-ops#474): a swarm or raider wave is two types by design; a long (or unshaped) one stays mixed
         const shape = (w as { shape?: string }).shape;
-        expect(types(w), `${tag} wave at ${w.t}: ${JSON.stringify(w.counts)}`).toBeGreaterThanOrEqual(shape === "swarm" || shape === "raider" ? 2 : 3);
+        expect(types(w), `${tag} wave at ${w.t}: ${JSON.stringify(w.counts)}`).toBeGreaterThanOrEqual(shape === "swarm" || shape === "raider" || shape === "warlord" ? 2 : 3);
       }
     }
     expect(built).toBeGreaterThanOrEqual(36);

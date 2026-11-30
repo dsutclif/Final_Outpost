@@ -240,17 +240,17 @@ export function mixWaves(waves: readonly SplitWave[], regular: ReadonlySet<Split
   });
 }
 
-export type WaveShape = "swarm" | "raider" | "long";
-export type ShapeCfg = { on: boolean; swarm: { raider: number }; raider: { creature: number }; long: { gapK: number } };
+export type WaveShape = "swarm" | "raider" | "warlord" | "long";
+export type ShapeCfg = { on: boolean; swarm: { raider: number }; raider: { creature: number }; warlord?: { on: boolean; share: number; max: number }; long: { gapK: number } };
 /**
  * The shape sequence for a level's regular waves (outpost-ops#474): wave 0 (the weak opening raid) is a swarm and wave 1,
  * which comes before any defence can be bought, is long; from wave 2 on the shapes cycle raider/swarm/long, the first two
  * in an order the level's seed picks (no LLM, no per-level edit). No shape follows itself.
  */
-export function shapeSequence(n: number, seed: number): WaveShape[] {
+export function shapeSequence(n: number, seed: number, warlord = false): WaveShape[] {
   const ab: WaveShape[] = (seed >>> 0) % 2 === 0 ? ["raider", "swarm"] : ["swarm", "raider"];
-  const cyc: WaveShape[] = [...ab, "long"];
-  return Array.from({ length: n }, (_, k) => (k === 0 ? "swarm" : k === 1 ? "long" : cyc[(k - 2) % 3]!));
+  const cyc: WaveShape[] = warlord ? [...ab, "warlord", "long"] : [...ab, "long"];
+  return Array.from({ length: n }, (_, k) => (k === 0 ? "swarm" : k === 1 ? "long" : cyc[(k - 2) % cyc.length]!));
 }
 /**
  * Waves composed by shape (outpost-ops#474, Doug 2026-11-29): every regular wave keeps its points (attacker hp, so its scrap
@@ -263,7 +263,8 @@ export function shapeWaves(waves: readonly (SplitWave & { shape?: WaveShape })[]
   const SW = "hostile.swarmling", RA = "hostile.raider_humanoid", CR = "hostile.creature", BOSS = "hostile.boss";
   const hp = (h: string) => c.hostiles[h]?.hp ?? 1;
   const reg = waves.filter((w) => regular.has(w));
-  const seq = shapeSequence(reg.length, o.seed);
+  const WL = "hostile.boss_armoured", wl = cfg.warlord?.on === true;
+  const seq = shapeSequence(reg.length, o.seed, wl);
   reg.forEach((w, k) => {
     const shape = seq[k]!;
     w.shape = shape;
@@ -275,6 +276,14 @@ export function shapeWaves(waves: readonly (SplitWave & { shape?: WaveShape })[]
       const sw = pts - ra * hp(RA);
       if (sw > 0) counts[SW] = sw;
       if (ra > 0) counts[RA] = ra;
+    } else if (shape === "warlord") {
+      // armoured warlords (the guards' job: tower and drone hits barely scratch them) in a small group, the rest creatures as filler
+      const nw = Math.max(1, Math.min(cfg.warlord!.max, Math.floor((pts * cfg.warlord!.share) / hp(WL))));
+      const cr = Math.floor((pts - nw * hp(WL)) / hp(CR));
+      const sw = pts - nw * hp(WL) - cr * hp(CR);
+      counts[WL] = nw;
+      if (cr > 0) counts[CR] = cr;
+      if (sw > 0) counts[SW] = sw;
     } else if (shape === "raider") {
       const cr = Math.floor((pts * cfg.raider.creature) / hp(CR));
       const ra = Math.floor((pts - cr * hp(CR)) / hp(RA));

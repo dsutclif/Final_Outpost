@@ -125,7 +125,7 @@ export function lookFor(id: string, t: Tokens, models: Readonly<Record<string, s
   }
   if (id === "hostile.creature") return { ...base, kind: "creature", suit: t.creature, suitDark: t.creatureDark, visor: t.danger, scale: 1 };
   if (id === "hostile.swarmling") return { ...base, kind: "creature", suit: mix(t.creature, t.danger, 0.25), suitDark: t.creatureDark, visor: t.danger, scale: 0.45 * 0.9 };
-  if (id === "hostile.boss") {
+  if (id === "hostile.boss" || id === "hostile.boss_armoured") {
     return { ...base, suit: t.raiderDark, suitDark: t.raider, pack: t.raiderDark, visor: t.danger, hat: "hat.crest", hatColor: t.danger, tool: "tool.minigun", scale: tall(1.5 * PERSON_M), bigPack: true };
   }
   if (id === "unit.prey_dangerous" || id === "node.prey_dangerous") {

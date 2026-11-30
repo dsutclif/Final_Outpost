@@ -67,7 +67,7 @@
   "defendCosts": { "_doc": "Defend redesign S1 (outpost-ops#264, spec 1.1): on two-family defend levels tower pads (struct.ranged_defense and .t2/.t3) cost their salvage price x currencyPerSalvage in res.currency. Default off until the slice is accepted; guards and barracks stay scrap-only. Wave switches (defendWaves.maxLive {single,twoFamily}, singleFamilyGap seconds, 0 = off) are also default off; spec values: maxLive 2/1, gap 20.", "coinTowers": false, "currencyPerSalvage": 1.5 },
   "defendCounters": {
     "_doc": "Defend counters B4 (outpost-ops#474/#470, Doug 2026-11-29). shapes: every regular defend wave keeps its points (and drops) and is recomposed by shape: swarm = swarmlings with swarm.raider of the points as raiders; raider = raiders with raider.creature of the points as creatures; long = the mixed wave at long.gapK x its gap (within spawnMax). Wave 0 is a swarm, wave 1 long, then raider/swarm/long cycle (the first two in an order the level seed picks); the incoming hint names the shape. guardPrice: the guard hire price, fixed (not scaled with the other prices; 0 = scaled). settlers: idle settlers for a guard-led build, as many guards as guardShare of the spendable drops buys at the guard price, clamped to min..max, on top of every other hire.",
-    "shapes": { "on": true, "swarm": { "raider": 0.12 }, "raider": { "creature": 0.2 }, "long": { "gapK": 1.8 } },
+    "shapes": { "on": true, "swarm": { "raider": 0.12 }, "raider": { "creature": 0.2 }, "warlord": { "on": true, "share": 0.7, "max": 3 }, "long": { "gapK": 1.8 } },
     "guardPrice": 4,
     "settlers": { "on": true, "guardShare": 0.12, "min": 6, "max": 12 }
   },
