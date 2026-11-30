@@ -119,12 +119,26 @@ export class Brain {
     return st.timers.gateLeft > 0 || st.gateQueue.length > 0 || st.captures.some((c) => !c.decoy && c.state !== "hidden") || st.residents.some((r) => r.status === "waiting");
   }
 
+  /** `only` profiles (counter gate) never buy a defence of another class. */
+  private excludedByOnly(s: PlanStep): boolean {
+    const only = this.prof.only;
+    if (!only) return false;
+    const e = this.cp.entityById[s.pad];
+    if (!e) return false;
+    if (e.type === "pad.hire") return this.cp.roles[e.role.role]?.behavior === "guard" && only !== "guards";
+    if (e.type !== "pad.build") return false;
+    if (e.build.startsWith("struct.ranged_defense")) return only !== "turrets";
+    if (e.build === "struct.barracks.t2") return only !== "drones";
+    return false;
+  }
+
   /** The first plan step that can take a payment now. */
   nextStep(st: State): { step: PlanStep; pad: PadState } | null {
     this.judge?.refresh(st);
     let first: { step: PlanStep; pad: PadState } | null = null, best: { step: PlanStep; pad: PadState } | null = null, bk = Infinity;
     for (const s of this.plan.steps) {
       if (this.stepDone(st, s) || !this.whenHolds(st, s) || this.skip.has(s.pad)) continue;
+      if (this.excludedByOnly(s)) continue;
       const pad = st.pads.find((p) => p.id === s.pad)!;
       if (!pad.visible || pad.locked) continue;
       // Help for the hurt jumps the defence ladder (R5 #26): a medic or med bay after every tower would never come.

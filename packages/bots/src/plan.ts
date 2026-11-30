@@ -90,7 +90,7 @@ const SIDE_DIR: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [
 /** How far a med bay pad may stand from a gate and still serve the guards who fall there (R5 #26). */
 export const MEDIC_FAR_BAY = medicData.farBay;
 
-export function planBot(manifestIn: unknown, c: Content = defaultContent): Plan {
+export function planBot(manifestIn: unknown, c: Content = defaultContent, forceGuards = false): Plan {
   const m = ManifestSchema.parse(manifestIn);
   const pads = m.entities.filter((e): e is PadEnt => e.type === "pad.hire" || e.type === "pad.build");
   const byId = new Map(pads.map((p) => [p.id, p] as const));
@@ -314,7 +314,7 @@ export function planBot(manifestIn: unknown, c: Content = defaultContent): Plan 
     for (const t of buildPads("struct.ranged_defense")) add(t.id, "defense", { goalPath: towerGoal });
     const counts = m.waves.map((w) => Object.values(w.counts).reduce((a, b) => a + b, 0));
     const scaling = counts.length >= 2 && counts[counts.length - 1]! > counts[0]!;
-    if (scaling) {
+    if (scaling || forceGuards) {
       const trainers = hires.filter((h) => role(h.role.role)?.behavior === "guard");
       // With a med bay, two colonists stay untrained so injuries (and healing) still happen.
       const medic = (pads.some((p) => p.type === "pad.build" && p.build === "struct.medical") ? 2 : 0) + hires.filter((h) => role(h.role.role)?.behavior === "medic").length;

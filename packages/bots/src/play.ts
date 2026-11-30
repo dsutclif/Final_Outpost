@@ -308,7 +308,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const cp = sim.compiled, st = sim.state;
   // level.budgetSeconds is a rating input only (DECISIONS 9b); the sim never fails on it.
   const budgetS = opts.timeBudgetSeconds ?? cp.level.budgetSeconds;
-  const plan = opts.plan ?? planBot(manifest, content);
+  const plan = opts.plan ?? planBot(manifest, content, profileIn.only !== undefined);
   const profile = withLearning(profileIn, opts.attempt ?? 0);
   const rng = seedRng((seed * 2654435761 + hashName(profile.name)) >>> 0);
   const brain = new Brain(cp, plan, profile, rng, content);
