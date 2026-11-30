@@ -1,5 +1,5 @@
 # Reflection: generator
-Source: 39a192fb
+Source: 57d8835a
 Covers: packages/generator/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -20,6 +20,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `build.ts`: `applyLookScale` and `applyPlotLayout` resize footprints from look and plot data.
 - `build.ts`: `checkPadView` and `wavefrontPins` connect layout to visibility checks.
 - `wavefront.ts`: `placeWavefront`, `WfState`, `wavefronts`, `fitWalls`, `placeGateRock`, `placeMedic`, `scatterScrap`.
+- `band.ts`: `bandHalf`, `inDifficultyBand` (the accept rule).
 - `padRepair.ts`: `repairPads`, `padTimeline`, `hiddenStacks` move hidden pads. `viewVisibility.ts`: `hides`, `viewOf`.
 - `record.ts`: `CandidateRecord` and `candidateSettings` log each search iteration.
 - `defendModel.ts`: `predictRho` estimates defend pressure; `DEFEND_FIT` holds the fitted numbers.
@@ -29,12 +30,12 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - Randomness comes from `Rand` in `rand.ts`, seeded by the request seed. Never use `Math.random`.
 - The same request, options and content give the same manifest.
 - The generator may use floats. The manifest it emits still follows content schemas.
-- The search accepts a candidate only if bots can win it and the rating is inside tolerance.
+- The search accepts a candidate only if bots can win it and the rating D is inside the family's difficulty band (`band.ts`, `search.band` in data).
 - Pad visibility uses the renderer-matched test in `viewVisibility.ts`. Do not add a second test.
 - A level needs a hire pad when a run exceeds the loop cap (`loopOverCap` in `loops.ts`).
 
 ## Parametric rules (do not hardcode)
-- Search settings read `GEN.search` (tolerance, funThreshold, maxIterations) from `data/generator.json`.
+- Search settings read `GEN.search` (band, funThreshold, maxIterations) from `data/generator.json`.
 - Footprints, crew stations, belt gap and defend waves read `GEN` in `build.ts`.
 - Star limits read `STAR_CAPS` and `HUMAN_STARS` in `index.ts`.
 - Start pressure reads `data/start.json` through `startPressure`.

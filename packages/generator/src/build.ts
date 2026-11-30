@@ -1,6 +1,7 @@
 import { CONTENT_VERSION, LOOK, PLOT, maxModelScale, content as defaultContent, type PlotFile, type Content, type Manifest } from "@fo/content";
 import { padVisibilityReport, shadowTest, type PadVisibilityReport, type ViewEnt } from "./viewVisibility.js";
 import { lifetimeVisibility, staticWindows, type Manifest as RepairManifest } from "./padRepair.js";
+import type { BandData } from "./band.js";
 import { placeWavefront } from "./wavefront.js";
 import { convert } from "./wavefrontConvert.js";
 import { ENGINE_VERSION, createSim, salesLayout, type Compiled } from "@fo/sim";
@@ -107,7 +108,7 @@ export const GEN = genData as unknown as {
   conveyorGoals: string[];
   /** Geography: how often and how a level gets ridges, outcrops and chasms (terrain.ts). */
   terrain: TerrainData;
-  search: { maxIterations: number; tolerance: number; funThreshold: number; quickSeeds: { ref: number; other: number }; fullSeeds: { ref: number; other: number }; layoutTries: number; humanCheck: { seeds: number; minWins: number }; verifyWithin: number; finalTries: number; maxWidens: number; outOfReachErr: number; loopCap: number; loopHireCut: number; loopEaseSteps: number; loopBurnEase: number; loopLengthCut: number; loopStartCurrency: number };
+  search: { maxIterations: number; band: BandData; funThreshold: number; quickSeeds: { ref: number; other: number }; fullSeeds: { ref: number; other: number }; layoutTries: number; humanCheck: { seeds: number; minWins: number }; finalTries: number; maxWidens: number; outOfReachErr: number; loopCap: number; loopHireCut: number; loopEaseSteps: number; loopBurnEase: number; loopLengthCut: number; loopStartCurrency: number };
 };
 
 /** A wave's strength: the HP of everything in it. */

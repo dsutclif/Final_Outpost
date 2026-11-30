@@ -3,6 +3,7 @@ import { HUMAN, LADDER, PROFILES, TIME_FIXED_GOALS, playBot, type BotResult } fr
 import { measure, score, playShapeNumbers, type Metrics, type Rating, type ReferenceStats, type HistoryEntry as RaterHistory, type Measurement } from "@fo/rater";
 import referenceData from "../data/reference.json";
 import genData from "../data/generator.json";
+import { bandHalf, inDifficultyBand } from "./band.js";
 import startData from "../data/start.json";
 import { ENGINE_VERSION, TPS } from "@fo/sim";
 import { DEFAULT_CONFIG, closure, conflicts } from "@fo/sequencer";
@@ -46,7 +47,8 @@ export interface GenOptions {
   content?: Content;
   history?: readonly RaterHistory[];
   funThreshold?: number;
-  tolerance?: number;
+  /** Half-width of the difficulty band for this run; default is the family's entry in data/generator.json (search.band). */
+  bandHalf?: number;
   maxIterations?: number;
   log?: (line: string) => void;
   reference?: ReferenceStats;
@@ -474,7 +476,8 @@ export function idleFeatures(req: GenRequest, idleModules: readonly string[]): s
 export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDetail {
   const c = opts.content ?? defaultContent;
   const S = GEN.search;
-  const tol = opts.tolerance ?? S.tolerance;
+  const half = opts.bandHalf ?? bandHalf(S.band, req.family);
+  const verifyWithin = half + S.band.verifyMargin;
   const fmin = req.funThreshold ?? opts.funThreshold ?? S.funThreshold;
   const reference = opts.reference ?? GENERATOR_REFERENCE;
   const maxIt = opts.maxIterations ?? S.maxIterations;
@@ -597,8 +600,8 @@ export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDet
             attachRating(fin.m, fin.r, req.introduced ?? [], fin.v.summary, fin.loopMax);
             const cand: Candidate = { manifest: fin.m, rating: fin.r, p, err: fin.err, stars: fin.v.summary, starsByRung: fin.v.byRung };
             if (!best || cand.err < best.err) { best = cand; rec!.kept = true; }
-            if (fin.err <= tol && fin.r.F >= fmin) { rec!.shipped = true; flush(); return { r, done: { manifest: fin.m, best: cand, stats } }; }
-            if (fin.err <= tol) { reject("lowFun", { F: round3(fin.r.F), min: fmin }); memory.settled = true; } else reject("offTarget", { D: round3(fin.r.D), target: req.target, gap: round3(fin.r.D - req.target), tol });
+            if (inDifficultyBand(fin.r.D, req.target, half) && fin.r.F >= fmin) { rec!.shipped = true; flush(); return { r, done: { manifest: fin.m, best: cand, stats } }; }
+            if (inDifficultyBand(fin.r.D, req.target, half)) { reject("lowFun", { F: round3(fin.r.F), min: fmin }); memory.settled = true; } else reject("offTarget", { D: round3(fin.r.D), target: req.target, gap: round3(fin.r.D - req.target), half });
           }
         }
       }
@@ -733,14 +736,14 @@ export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDet
     if (hardFlags.length > 0) { p = clamp01(p + (mrand.float() - 0.5) * 0.2); continue; }
     const err = Math.abs(r.D - req.target);
     // Quick ratings run a little off the full one, so a near miss may be on target; one no closer than the best has nothing to add.
-    if (err <= S.verifyWithin && (!best || err < best.err)) {
+    if (err <= verifyWithin && (!best || err < best.err)) {
       const v = verify(m, p, req.seed);
       if (v.done) { saveMemory(); return v.done; }
       if (v.repetitive) continue;
       r = v.r;
     } else {
       // Most candidates this far off never ship: the full check waits for the closest when the search ends.
-      reject("offTarget", { D: round3(r.D), target: req.target, gap: round3(r.D - req.target), verifyWithin: S.verifyWithin, best: best ? round3(best.err) : null });
+      reject("offTarget", { D: round3(r.D), target: req.target, gap: round3(r.D - req.target), verifyWithin, best: best ? round3(best.err) : null });
       memory.pool.push({ m, p, err, seed: req.seed, knobs: rec.knobs });
     }
     if (r.D < req.target) lo = p; else hi = p;
@@ -841,3 +844,4 @@ export function calibrationSample(req: GenRequest, opts: { content?: Content } =
 }
 export { BASE_BUILD_SCALE, GAME_PAD, PLOT_PADS, computePlots, modelBounds, type PlotData, type PlotInput } from "./plots.js";
 export { padVisibility, padVisibilityReport, flattenHidingScrap, occluders, viewOf, hides, segHitsBox, discPoints, SIGHT, HIDDEN_AT, PAD_RADIUS, type PadView, type PadVisibilityReport, type ViewEnt, type ViewOpts, type Occluder } from "./viewVisibility.js";
+export { bandHalf, inDifficultyBand, type BandData } from "./band.js";
