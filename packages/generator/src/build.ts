@@ -102,7 +102,7 @@ export const GEN = genData as unknown as {
   viewClear: { wallShadow: number; attackSides: ("n" | "e" | "s" | "w")[]; realCamera: boolean; placeShade?: boolean };
   defendSockets: { keepForest: number; startInside: number; inside: [number, number][]; insideEW: [number, number][]; edge: number; wallClear: number; laneClear: number; siteR: number; search: number };
   /** Wall-free defend levels (outpost-ops#208): the reactor-ring sockets, the lane cap and the early salvage floor; see generator.json. */
-  defendFree: { refLevel: number; band: [number, number]; frac: number; sockets: number; start: number; minSockets: number; phase: number; angleSearch: number; padDepth: number; lanesBeforeCore2: number; firstTowerScale: number; earlyWaves: number; earlyDrops: number };
+  defendFree: { surviveStars: string[]; wallDependentStars: string[]; refLevel: number; band: [number, number]; frac: number; sockets: number; start: number; minSockets: number; phase: number; angleSearch: number; padDepth: number; lanesBeforeCore2: number; firstTowerScale: number; earlyWaves: number; earlyDrops: number };
   /** Batch 3: the padded defend map and the socket-lined roads; see generator.json. */
   defendRoad: { pad: number; maxPairs: number; first: number; step: number; towerU: number; towerUEW: number; endGap: number; priceGrowth: number };
   conveyorGoals: string[];

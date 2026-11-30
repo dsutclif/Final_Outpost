@@ -203,6 +203,8 @@ export interface RunStats {
   salvage: number;
   /** Highest tier any ranged defense reached (0 without one). */
   turretMax: number;
+  /** Attack waves cleared when the run ended. */
+  wavesCleared: number;
 }
 
 /** What the run used, for the generator's "every element is used" rule. */
@@ -520,7 +522,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     barriersLost: s.barriersLost, overload, tripBest: s.tripBest, tripBestClean: s.tripBestClean, podsLost: s.podsLost,
     podsLeft: st.captures.filter((c) => cp.lassoables[c.type]?.result === "recruit" && c.state !== "hidden").length, rescued: s.rescued,
     streakMax: s.streakMax, hired: s.hired, heatMean: heatSum / Math.max(1, heatN),
-    admitted: s.admitted, kills: s.kills, salvage: s.salvage,
+    admitted: s.admitted, kills: s.kills, salvage: s.salvage, wavesCleared: s.wavesCleared,
     turretMax: st.structures.reduce((a, x) => (cp.structures[x.type]?.tiers ? Math.max(a, x.level) : a), 0),
   };
   const usedEl: ElementUse = {

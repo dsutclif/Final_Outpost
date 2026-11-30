@@ -1,5 +1,5 @@
 # Reflection: generator
-Source: 57d8835a
+Source: 33f72460
 Covers: packages/generator/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -20,6 +20,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `build.ts`: `applyLookScale` and `applyPlotLayout` resize footprints from look and plot data.
 - `build.ts`: `checkPadView` and `wavefrontPins` connect layout to visibility checks.
 - `wavefront.ts`: `placeWavefront`, `WfState`, `wavefronts`, `fitWalls`, `placeGateRock`, `placeMedic`, `scatterScrap`.
+- `index.ts`: `settleObjectives` puts a survive star (`defendFree.surviveStars`) first on wall-free defend levels and drops wall stars.
 - `band.ts`: `bandHalf`, `inDifficultyBand` (the accept rule).
 - `padRepair.ts`: `repairPads`, `padTimeline`, `hiddenStacks` move hidden pads. `viewVisibility.ts`: `hides`, `viewOf`.
 - `record.ts`: `CandidateRecord` and `candidateSettings` log each search iteration.

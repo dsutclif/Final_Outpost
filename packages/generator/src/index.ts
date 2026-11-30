@@ -321,6 +321,7 @@ function earned(o: Obj, r: BotResult): boolean {
     case "rescue": return s.rescued >= Number(o.params["n"]);
     case "admit": return s.admitted >= Number(o.params["n"]);
     case "kills": return s.kills >= Number(o.params["n"]);
+    case "waves_survived": return s.wavesCleared >= Number(o.params["n"]);
     case "salvage": return s.salvage >= Number(o.params["n"]);
     case "turret_level": return s.turretMax >= Number(o.params["n"]);
     default: return false;
@@ -355,6 +356,7 @@ function challengeCandidates(fam: Family, goodRuns: BotResult[], allowed: readon
         if (n >= 2) add(k, { n });
         break;
       }
+      case "waves_survived": { const n = Math.floor(pctile(S.map((s) => s.wavesCleared), 0.3)); if (n >= 2) add(k, { n }); break; }
       case "rescue": { const n = Math.floor(pctile(S.map((s) => s.rescued), 0.3)); if (n >= 2) add(k, { n }); break; }
       case "streak": { const n = Math.floor(pctile(S.map((s) => s.streakMax), 0.3) * 0.9); if (n >= 4) add(k, { n: Math.min(STAR_CAPS.streak, n) }); break; }
       case "hire": { const n = Math.floor(pctile(S.map((s) => s.hired), 0.3)); if (n >= 2) add(k, { n }); break; }
@@ -388,7 +390,13 @@ export function settleObjectives(m: Manifest, ms: Measurement, allowed: readonly
   // With the human-view bot, challenges are sized from its runs and kept only when it earns them on
   // minEarned of its seeds: the omniscient good bot no longer decides what a person can do.
   const humanOk = (o: Obj) => human!.filter((r) => earned(o, r)).length >= HUMAN_STARS.minEarned;
-  const sized = challengeCandidates(fam, human ? [...human] : good, allowed, kind);
+  // Wall-free defend levels (outpost-ops#209): the first star is a survive star (waves cleared or attackers defeated), and no
+  // star depends on walls. Walled levels keep today's stars.
+  const wallFree = fam === "defend" && !m.entities.some((e) => e.type === "barrier.line");
+  const starKinds = wallFree
+    ? [...GEN.defendFree.surviveStars, ...allowed.filter((k) => !GEN.defendFree.surviveStars.includes(k) && !GEN.defendFree.wallDependentStars.includes(k))]
+    : allowed;
+  const sized = challengeCandidates(fam, human ? [...human] : good, starKinds, kind);
   const all = sized.filter(human ? humanOk : (o) => goodShare(o) >= 0.6);
   log(`challenges: ${sized.map((o) => `${o.kind}${Object.keys(o.params).length ? JSON.stringify(o.params) : ""} good ${good.filter((r) => earned(o, r)).length}/${good.length}${human ? ` human ${human.filter((r) => earned(o, r)).length}/${human.length}` : ""}${all.includes(o) ? "" : " dropped"}`).join("; ")}`);
   // #251: the numbers behind a failure, for the candidate log only (the same checks, read twice; nothing here decides anything)
@@ -398,7 +406,10 @@ export function settleObjectives(m: Manifest, ms: Measurement, allowed: readonly
   const cands = strict.length > 0 || !teach ? strict : all;
   const rot = (xs: Obj[]) => xs.map((o, i) => ({ o, k: (i + seed) % Math.max(1, xs.length) })).sort((a, b) => a.k - b.k).map((x) => x.o);
   // The family's own challenges first (the first three listed), fallbacks sized from the runs after.
-  const ordered = [...rot(cands.filter((o) => allowed.indexOf(o.kind) < 3)), ...rot(cands.filter((o) => allowed.indexOf(o.kind) >= 3))];
+  const ordered0 = [...rot(cands.filter((o) => starKinds.indexOf(o.kind) < 3)), ...rot(cands.filter((o) => starKinds.indexOf(o.kind) >= 3))];
+  // wall-free defend: a survive star always comes first (the rotation only orders the rest)
+  const surviveFirst = (o: Obj) => (wallFree && GEN.defendFree.surviveStars.includes(o.kind) ? 0 : 1);
+  const ordered = [...ordered0].sort((a, b) => surviveFirst(a) - surviveFirst(b));
   if (ordered.length === 0) return `no family challenge the ${human ? "human-view" : "good"} bot earns that the ladder can miss`;
   let second: Obj;
   if (fam === "defend") {
