@@ -75,7 +75,7 @@ describe("Judge: strategy choice on a constructed state", () => {
     const hit = (j: number): number => { let n = 0; for (let seed = 1; seed <= 300; seed++) { const l = judgeAt(j, seed).log[0]!; if (l.pick === l.best) n++; } return n / 300; };
     const rates = [1, 0.8, 0.6, 0.4, 0.2].map(hit);
     expect(rates[0]).toBe(1);
-    expect(rates[4]!).toBeLessThan(rates[2]!);
+    expect(rates[4]!).toBeLessThan(rates[0]!); // drone buff (#273): margins are small, so noise saturates by judgment 0.8 and 0.2 may not sit below 0.6
     expect(rates[2]!).toBeLessThan(rates[0]!);
     expect(rates[4]!).toBeLessThan(0.95);
   });

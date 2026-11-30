@@ -60,6 +60,7 @@ export interface CompiledHostile {
   damage: number;
   boss: boolean;
   armour: number;
+  troopArmour: number;
   radius: number;
   /** Ranged attack (range 0 = none): fired while walking. */
   shotRange: number; shotDamage: number; shotTicks: number;
@@ -396,7 +397,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
     };
   }
   const hostiles: Record<string, CompiledHostile> = {};
-  for (const [id, h] of Object.entries(c.hostiles)) hostiles[id] = { hp: h.hp, speed: perTick(h.speed), drops: { ...h.drops }, damage: h.damage, boss: h.boss, armour: h.armour,
+  for (const [id, h] of Object.entries(c.hostiles)) hostiles[id] = { hp: h.hp, speed: perTick(h.speed), drops: { ...h.drops }, damage: h.damage, boss: h.boss, armour: h.armour, troopArmour: h.troopArmour,
     radius: fp(h.radius), shotRange: fp(h.shot?.range ?? 0), shotDamage: h.shot?.damage ?? 0, shotTicks: ticks(h.shot?.interval ?? 0),
     lungeRange: fp(h.lunge?.range ?? 0), lungeWindTicks: ticks(h.lunge?.windup ?? 0), lungeCoolTicks: ticks(h.lunge?.cooldown ?? 0) };
   const lassoables: Record<string, CompiledLassoable> = {};

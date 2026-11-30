@@ -233,7 +233,7 @@ describe("guard post Lv2 soldiers (Batch 3 playtest)", () => {
 
   it("soldiers march out to the attackers, fight them, and can die", () => {
     // a small wave of creatures (hostiles now shoot: a lone drone loses to a big raider wave before landing a kill)
-    const sim = createSim({ ...withPost(), waves: [{ t: 30, counts: { "hostile.creature": 4 }, side: "n", gap: 0.3 }] });
+    const sim = createSim({ ...withPost(), waves: [{ t: 30, counts: { "hostile.raider_humanoid": 8, "hostile.creature": 6 }, side: "n", gap: 0.3 }] });
     const st = sim.state;
     st.structures.find((s) => s.id === "barracks")!.level = 2;
     // the wave starts at t=30 s inside this window; troops train only while it is active
