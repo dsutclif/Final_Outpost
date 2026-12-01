@@ -1,6 +1,6 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, onlyProfile, LADDER } from "@fo/bots";
+import { playBot, onlyProfile, FULL_BOT } from "@fo/bots";
 import { GAP_STRATEGIES, countsHp, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
@@ -32,7 +32,11 @@ export interface TuneOptions {
   reshape?: boolean;
   /** Also find the full planner bot's hold (LADDER[0], buys everything); the wave is sized by that hold (winnable), the choice check uses only the only-X holds. Default: on unless playFn is given. */
   full?: boolean;
+  /** Size each shaped wave to its counter (see tuneDefend). Default on; false = the older ramp x margin x best-hold rule. */
+  counterSize?: boolean;
 }
+
+const COUNTER_OF: Record<string, ModelStrategy> = { swarm: "drones_first", raider: "turrets_first", warlord: "guards_first" };
 
 /** Scripted shape sequence for a tuned defend level: wave 0 swarm (mites), then raider / swarm / warlord cycle. No LLM, no per-level edit. */
 export function tuneShapes(n: number): WaveShape[] {
@@ -44,6 +48,19 @@ export function tuneShapes(n: number): WaveShape[] {
 export function reshapeWaves(m: Json, c: Content): void {
   const ws = m["waves"] as any[];
   shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: tuneShapes(ws.length) });
+}
+
+/**
+ * Opening rule (outpost-ops#273, Doug 2026-11-30): no wave arrives before a defence can be afforded, so the first wave is never earlier than `minFirst` s
+ * (20 s: the earliest first wave of the levels where every strategy gets scored waves). A level whose first wave is earlier has the whole wave list moved
+ * later by the shortfall (spacing between waves unchanged). Returns the shift in seconds.
+ */
+export function shiftOpening(m: Json, minFirst = 20): number {
+  const ws = m["waves"] as Json[];
+  const t0 = Math.min(Infinity, ...ws.map((w) => Number(w["t"] ?? 0)));
+  const d = Number.isFinite(t0) && t0 < minFirst ? minFirst - t0 : 0;
+  if (d > 0) for (const w of ws) w["t"] = Number(w["t"] ?? 0) + d;
+  return d;
 }
 
 /** scaleWave with the warlord group capped at generator.json warlord.max: hp beyond the cap becomes creatures (filler). */
@@ -113,12 +130,15 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const tail = o.tailSeconds ?? 900;
   const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
     const last = Math.max(0, ...(m["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
-    return playBot(m, s === ("full" as string) ? LADDER[0]! : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
+    return playBot(m, s === ("full" as string) ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
   });
   const m = JSON.parse(JSON.stringify(o.playFn ? manifest : repin(manifest))) as Json;
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1 };
-  if (o.reshape) reshapeWaves(m, c);
+  if (o.reshape) { reshapeWaves(m, c); shiftOpening(m); }
   const waves = m["waves"] as Json[];
+  // probe history (counter sizing): a strategy's hold on wave k is measured with the earlier waves at a size every only-X bot survives (0.8 x the weakest only-X hold),
+  // so a wave sized to its counter (the others lose it, on purpose) does not zero the others' holds on every later wave. The level itself keeps the final sizes.
+  const probe = JSON.parse(JSON.stringify(m)) as Json;
   const out: TuneWave[] = [];
   let prevHp = 0;
   for (let k = 0; k < waves.length; k++) {
@@ -127,8 +147,14 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     // B5 floor: the bot prepares for the last wave of the manifest, so a last wave much smaller than the one before makes it lose that one (tested on Level 10: wave 4 at 1x lost wave 3, at 1.5x won). A wave is never searched or sized below the biggest earlier wave (by HP).
     const hp1 = countsHp(scaleShaped(tpl, 1, c), c);
     // a warlord wave is small by hp (a few armoured warlords, only guards hurt them), so the never-below-the-biggest-earlier-wave floor does not apply to it
-    const lo = waves[k]!["shape"] === "warlord" ? lo0 : Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
-    const cut = cutToWave(m, k);
+    // the scrap dropped by the earlier waves (at their final size) decides whether every strategy can afford its first purchase before wave k
+    const budget = budgetBefore(m, k, c);
+    const fb = firstBuys(m, k);
+    const scored = ss.every((s) => budget >= fb[s]);
+    // counter sizing applies to scored waves only: before the first defence is affordable the old, safe rule sizes the wave
+    const counter = o.counterSize !== false && scored ? COUNTER_OF[String(waves[k]!["shape"] ?? "")] : undefined;
+    const lo = counter || waves[k]!["shape"] === "warlord" ? lo0 : Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
+    const cut = cutToWave(o.counterSize === false ? m : probe, k);
     const share = (s: ModelStrategy, g: number): number => {
       const x = JSON.parse(JSON.stringify(cut)) as Json;
       x["waves"][k]["counts"] = scaleShaped(tpl, g, c);
@@ -179,17 +205,29 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     // growth limit: a wave is at most 2x the biggest earlier wave by HP (swarm holds run away, 100x+, and would pin every later wave to that size); never below the floor
     const growCap = prevHp > 0 && hp1 > 0 ? (2 * prevHp) / hp1 : Infinity;
     const want = ramp * margin * best;
-    const final = Math.max(lo, Math.min(growCap, want));
-    if (growCap < want) notes.push(`growth-limited: ${want.toFixed(2)} -> ${growCap.toFixed(2)}`);
-    notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
+    let final = Math.max(lo, Math.min(growCap, want));
+    if (counter && holds[counter]) {
+      // Doug 2026-11-30: size each wave to its counter. Its only-X counter holds it (ramp x 0.8 x counter hold, at most 0.9 x), the other two only-X bots lose it
+      // (at least 1.1 x the best of them, when the counter's hold is far enough above); the full planner bot must still hold it (0.8 x its hold). No growth cap, no floor.
+      const cH = holds[counter]!.hold, nb = Math.max(0, ...ss.filter((s) => s !== counter).map((s) => holds[s]!.hold));
+      let w = Math.min(0.9 * cH, Math.max(ramp * margin * cH, 1.1 * nb));
+      if (fullHold && w > margin * fullHold.hold) { notes.push(`full-bot-limited: ${w.toFixed(2)} -> ${(margin * fullHold.hold).toFixed(2)}`); w = margin * fullHold.hold; }
+      final = Math.max(lo0, w);
+      notes.push(`counter ${counter.split("_")[0]} ${cH.toFixed(2)} next ${nb.toFixed(2)} -> ${final.toFixed(2)}${final <= nb ? " NOT-SEPARATED" : ""}`);
+    } else {
+      if (growCap < want) notes.push(`growth-limited: ${want.toFixed(2)} -> ${growCap.toFixed(2)}`);
+      notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
+    }
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
     const counts = scaleShaped(tpl, final, c);
     waves[k]!["counts"] = counts;
     prevHp = Math.max(prevHp, countsHp(counts, c));
     if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
-    const budget = budgetBefore(m, k, c);
-    const fb = firstBuys(m, k);
-    const scored = ss.every((s) => budget >= fb[s]);
+    {
+      const safe = o.counterSize === false ? final : Math.max(lo0, Math.min(final, margin * Math.min(...ss.map((s) => holds[s]!.hold))));
+      probe["waves"][k]["counts"] = scaleShaped(tpl, safe, c);
+      if (gap0 !== undefined) probe["waves"][k]["gap"] = scaleGap(gap0, safe);
+    }
     if (!scored) notes.push(`not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
     const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);

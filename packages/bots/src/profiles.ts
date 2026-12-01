@@ -26,6 +26,10 @@ export interface BotProfile {
   strategy?: Strategy;
   /** Counter gate (outpost-ops#273): with a strategy, buy ONLY this defence class (no other tower/guard/drone purchases). */
   only?: "turrets" | "guards" | "drones";
+  /** Drop-one test (outpost-ops#273): buy everything EXCEPT this defence class (tower pads, guard hires or the drone barracks). */
+  without?: "turrets" | "guards" | "drones";
+  /** Reads the incoming wave and buys its counter first (mites: drones, raiders: towers, armoured warlords: guards); the defend tuner's full bot (outpost-ops#273). */
+  counterAware?: boolean;
   /**
    * Defend S3 (outpost-ops#273): 0..1 quality of the bot's defence choices (strategy, site, coins on towers; carry hook for S6). At each decision point it
    * picks argmax(model margin + noise, sigma 0.5(1-j)) over a horizon of 1+round(2j) waves, from its own seeded noise. Absent (a fixed `strategy`
@@ -42,6 +46,12 @@ export const strategyProfile = (s: Strategy): BotProfile => { const { judgment: 
 
 /** The same bot buying only one defence class: tower pads only, guard hires only, or the drone barracks only. */
 export const onlyProfile = (o: "turrets" | "guards" | "drones"): BotProfile => ({ ...strategyProfile(o === "turrets" ? "turrets_first" : o === "guards" ? "guards_first" : "drones_first"), name: `good:only-${o}`, only: o });
+
+/** The full planner bot with one defence class removed (drop-one test). */
+export const withoutProfile = (o: "turrets" | "guards" | "drones"): BotProfile => ({ ...FULL_BOT, name: `good:without-${o}`, without: o });
+
+/** The full planner bot the defend tuner plays: the good bot, counter-aware. */
+export const FULL_BOT: BotProfile = { name: "good:full", reactionTicks: 3, routeNoise: 0, priorityErr: 0, multitask: true, learn: 0.3, evalTicks: 4, judgment: 1, counterAware: true };
 
 export const LADDER: readonly BotProfile[] = [
   { name: "good", reactionTicks: 3, routeNoise: 0, priorityErr: 0, multitask: true, learn: 0.3, evalTicks: 4, judgment: 1 },

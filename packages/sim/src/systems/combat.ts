@@ -48,8 +48,14 @@ export function shotEvent(out: SimEvent[], from: Vec, to: Vec, id: number, by: "
   out.push(e);
 }
 
+/** Hostile hp removed per attacker kind for a run (outpost-ops#273); kept beside the state, not in it, so state hashes are unchanged. */
+export const DAMAGE_BY = new WeakMap<object, Record<string, number>>();
+
 export function hitHostile(st: State, cp: Compiled, h: HostileState, dmg: number, by: Attacker, out: SimEvent[]): void {
+  const before = h.hp;
   h.hp -= Math.max(0, dmg - (cp.hostiles[h.type]?.armour ?? 0) - (by === "troop" ? cp.hostiles[h.type]?.troopArmour ?? 0 : 0));
+  const dealt = before - Math.max(0, h.hp);
+  if (dealt > 0) { let d = DAMAGE_BY.get(st); if (!d) DAMAGE_BY.set(st, (d = {})); d[by] = (d[by] ?? 0) + dealt; }
   out.push({ t: "hit", target: "hostile", id: h.id, at: { ...h.pos }, by });
   if (h.hp > 0 && h.retreatHp !== undefined && h.hp <= h.retreatHp) {
     // A boss breaking off leaves the fight at once (counts as beaten) and drops its loot as it turns.

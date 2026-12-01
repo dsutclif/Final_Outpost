@@ -38,22 +38,23 @@ if (sv("json")) writeFileSync(sv("json")!, JSON.stringify({ ...line, result: r.w
 if (sv("out")) writeFileSync(sv("out")!, JSON.stringify(r.manifest, null, 1) + "\n");
 
 // B5: replay the tuned level whole. The full planner bot ("good", no strategy) must win it; the only-X bots show the choice; kill shares per defence.
-import { playBot, onlyProfile, LADDER } from "../packages/bots/src/index.js";
+import { playBot, onlyProfile, withoutProfile, FULL_BOT } from "../packages/bots/src/index.js";
 import { TPS } from "../packages/sim/src/index.js";
 {
   const lastT = Math.max(0, ...(r.manifest["waves"] as any[]).map((w) => Number(w["t"] ?? 0)));
-  const rep: Record<string, { won: number; runs: number; kills: number; by: Record<string, number> }> = {};
-  const bots: [string, any][] = [["full", LADDER[0]!], ["only-turrets", onlyProfile("turrets")], ["only-guards", onlyProfile("guards")], ["only-drones", onlyProfile("drones")]];
+  const rep: Record<string, { won: number; runs: number; kills: number; by: Record<string, number>; dmg: Record<string, number> }> = {};
+  const bots: [string, any][] = [["full", FULL_BOT], ["only-turrets", onlyProfile("turrets")], ["only-guards", onlyProfile("guards")], ["only-drones", onlyProfile("drones")], ["without-turrets", withoutProfile("turrets")], ["without-guards", withoutProfile("guards")], ["without-drones", withoutProfile("drones")]];
   for (const [s, prof] of bots) {
-    const a = (rep[s] = { won: 0, runs: 0, kills: 0, by: {} });
+    const a = (rep[s] = { won: 0, runs: 0, kills: 0, by: {}, dmg: {} });
     for (let sd = 1; sd <= seeds; sd++) {
       const x = playBot(r.manifest, prof, sd, { maxTicks: Math.round((lastT + 900) * TPS) });
       a.runs++; if (x.won) a.won++;
       a.kills += x.runStats.kills ?? 0;
+      for (const [k, n] of Object.entries(x.dmgBy ?? {})) a.dmg[k] = (a.dmg[k] ?? 0) + n;
       for (const [k, n] of Object.entries(x.trace.killsBy ?? {})) a.by[k] = (a.by[k] ?? 0) + (n as number);
     }
   }
   console.log("\nreplay of the tuned level (whole level, same seeds):");
-  for (const [s, a] of Object.entries(rep)) console.log(`  ${s}: won ${a.won}/${a.runs}; kills ${a.kills}; by ${Object.entries(a.by).map(([k, n]) => `${k} ${(100 * n / Math.max(1, a.kills)).toFixed(1)}%`).join(", ")}`);
+  for (const [s, a] of Object.entries(rep)) console.log(`  ${s}: won ${a.won}/${a.runs}; kills ${a.kills}; kills ${Object.entries(a.by).map(([k, n]) => `${k} ${(100 * n / Math.max(1, a.kills)).toFixed(0)}%`).join(" ")}; damage (player=hero, structure=towers, resident=guards, troop=drones) ${Object.entries(a.dmg).map(([k, n]) => `${k} ${(100 * n / Math.max(1, Object.values(a.dmg).reduce((p, q) => p + q, 0))).toFixed(0)}%`).join(" ")}`);
   if (sv("json")) writeFileSync(sv("json")!.replace(/\.json$/, "-replay.json"), JSON.stringify(rep, null, 1) + "\n");
 }

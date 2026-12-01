@@ -1,5 +1,5 @@
 import { content as defaultContent, type Content } from "@fo/content";
-import { FP, defendWarn, METER_MAX, REWARD_EVENTS, REWARD_GAP_EDGES, TPS, attackedSide, createSim, guardPost, seedRng, starsOf, type Compiled, type Input, type SimEvent, type State, type Vec } from "@fo/sim";
+import { DAMAGE_BY, FP, defendWarn, METER_MAX, REWARD_EVENTS, REWARD_GAP_EDGES, TPS, attackedSide, createSim, guardPost, seedRng, starsOf, type Compiled, type Input, type SimEvent, type State, type Vec } from "@fo/sim";
 import { Brain } from "./brain.js";
 import { TIME_FIXED_GOALS, planBot, type Plan } from "./plan.js";
 import { withLearning, type BotProfile } from "./profiles.js";
@@ -242,6 +242,8 @@ export interface BotResult {
   stalls: number;
   stallStates: StallState[];
   trace: BotTrace;
+  /** Hostile hp removed by who dealt the hit (player, resident, structure, troop): damage share per defence (outpost-ops#273). */
+  dmgBy: Record<string, number>;
   /** Star objectives done at the end (sim `starsOf`), and each objective's outcome in manifest order. */
   stars: number;
   objectives: { kind: string; done: boolean }[];
@@ -308,7 +310,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const cp = sim.compiled, st = sim.state;
   // level.budgetSeconds is a rating input only (DECISIONS 9b); the sim never fails on it.
   const budgetS = opts.timeBudgetSeconds ?? cp.level.budgetSeconds;
-  const plan = opts.plan ?? planBot(manifest, content, profileIn.only !== undefined);
+  const plan = opts.plan ?? planBot(manifest, content, profileIn.only !== undefined || profileIn.counterAware === true);
   const profile = withLearning(profileIn, opts.attempt ?? 0);
   const rng = seedRng((seed * 2654435761 + hashName(profile.name)) >>> 0);
   const brain = new Brain(cp, plan, profile, rng, content);
@@ -552,7 +554,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     };
   }
   const res: BotResult = {
-    profile: profile.name, seed, won, reason, ticks, goalTicks, margin, stalls, stallStates, trace,
+    profile: profile.name, seed, won, reason, ticks, goalTicks, margin, stalls, stallStates, trace, dmgBy: { ...(DAMAGE_BY.get(st) ?? {}) },
     stars: st.over ? starsOf(st) : 0, objectives: st.objectives.map((o) => ({ kind: o.kind, done: o.done })),
     runStats, used: usedEl, hash: sim.hash(),
   };

@@ -24,3 +24,4 @@ export { forceBuildPad } from "./systems/pads.js";
 export { downLeft, lyingDown } from "./systems/guards.js";
 export { commanderDownLeft, isDown as commanderIsDown } from "./systems/commander.js";
 export { defendWarn, type DefendWarn } from "./defendWarn.js";
+export { DAMAGE_BY } from "./systems/combat.js";

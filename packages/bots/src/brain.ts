@@ -77,6 +77,7 @@ export class Brain {
     private readonly rng: Rng,
     content?: Content,
   ) {
+    this.hostileHp = (t) => content?.hostiles[t]?.hp ?? 1;
     // defend S3: a profile with judgment (and no fixed strategy) chooses its strategy by the defend model; needs the content tables
     this.judge = content && prof.judgment !== undefined && prof.strategy === undefined && cp.waves.length > 0 ? new Judge(cp, content, prof.judgment, rng.state) : null;
     this.nav = new Nav(cp);
@@ -88,6 +89,23 @@ export class Brain {
 
   readonly judge: Judge | null;
   /** The strategy in force: a fixed profile strategy, else the judgment bot's current pick, else none (today's order). */
+  private hostileHp: (t: string) => number;
+  /**
+   * Counter-aware bots (outpost-ops#273, profile.counterAware): the defence class that counters the incoming wave by hp (mites -> drones, raiders -> towers,
+   * armoured warlords -> guards), like a player reading the incoming-wave hint; undefined when no wave is left or none of them dominates.
+   */
+  private counterNow(st: State): Strategy | undefined {
+    if (!this.prof.counterAware) return undefined;
+    const w = this.cp.waves[st.waves.idx];
+    if (!w) return undefined;
+    const by: Record<string, number> = {};
+    for (const t of w.types) by[t] = (by[t] ?? 0) + this.hostileHp(t);
+    const hp = (t: string): number => by[t] ?? 0;
+    const cand: [Strategy, number][] = [["drones_first", hp("hostile.swarmling")], ["turrets_first", hp("hostile.raider_humanoid")], ["guards_first", hp("hostile.boss_armoured")]];
+    cand.sort((a, b) => b[1] - a[1]);
+    return cand[0]![1] > 0 ? cand[0]![0] : undefined;
+  }
+
   private strat(): Strategy | undefined { return this.prof.strategy ?? this.judge?.chosen; }
 
   private readonly pol: Policies;
@@ -121,14 +139,15 @@ export class Brain {
 
   /** `only` profiles (counter gate) never buy a defence of another class. */
   private excludedByOnly(s: PlanStep): boolean {
-    const only = this.prof.only;
-    if (!only) return false;
+    const only = this.prof.only, without = this.prof.without;
+    if (!only && !without) return false;
     const e = this.cp.entityById[s.pad];
     if (!e) return false;
-    if (e.type === "pad.hire") return this.cp.roles[e.role.role]?.behavior === "guard" && only !== "guards";
+    const bad = (cls: "turrets" | "guards" | "drones"): boolean => (only ? only !== cls : without === cls);
+    if (e.type === "pad.hire") return this.cp.roles[e.role.role]?.behavior === "guard" && bad("guards");
     if (e.type !== "pad.build") return false;
-    if (e.build.startsWith("struct.ranged_defense")) return only !== "turrets";
-    if (e.build === "struct.barracks.t2") return only !== "drones";
+    if (e.build.startsWith("struct.ranged_defense")) return bad("turrets");
+    if (e.build === "struct.barracks.t2") return bad("drones");
     return false;
   }
 
@@ -144,7 +163,7 @@ export class Brain {
       // Help for the hurt jumps the defence ladder (R5 #26): a medic or med bay after every tower would never come.
       if (s.reason === "medical") return { step: s, pad };
       first ??= { step: s, pad };
-      if (this.ladderRank(s) < 0) { if (first.step === s) return first; continue; }
+      if (this.ladderRank(s, st) < 0) { if (first.step === s) return first; continue; }
       const k = this.ladderKey(st, s, pad);
       if (k < bk) { bk = k; best = { step: s, pad }; }
     }
@@ -158,10 +177,10 @@ export class Brain {
    * next wave comes from, then the cheapest.
    * -1 for steps that are not defence purchases (plan order holds for those).
    */
-  private ladderRank(s: PlanStep): number {
+  private ladderRank(s: PlanStep, st?: State): number {
     const e = this.cp.entityById[s.pad];
     if (!e) return -1;
-    const strat = this.strat();
+    const strat = (st ? this.counterNow(st) : undefined) ?? this.strat();
     if (e.type === "pad.hire") {
       if (this.cp.roles[e.role.role]?.behavior !== "guard") return -1;
       if ((this.hiresByPad[s.pad] ?? 0) < FIRST_GUARDS && strat !== undefined) return 0;
@@ -201,7 +220,7 @@ export class Brain {
     const per = e2.build === "struct.ranged_defense.t2" ? 2 : e2.build === "struct.ranged_defense.t3" ? 3 : e2.build === "struct.barracks.t2" ? 5 : 1;
     const cost = Object.values(this.remaining(st, pad, s)).reduce((a, n) => a + n, 0) / per;
     // a goal on the ladder (a tower level, N guards) is bought toward first
-    const rank = this.ladderRank(s);
+    const rank = this.ladderRank(s, st);
     // the first guards come first of all (the guard post stands: hiring is the first purchase)
     // a strategy bot follows its own order even where the goal path names a purchase: the probe measures defence, not goal speed
     const sides = this.stackedSides(st, next);
