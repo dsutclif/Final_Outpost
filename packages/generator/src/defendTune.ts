@@ -24,6 +24,8 @@ export interface TuneOptions {
   separation?: number;
   /** Affordability gate on by default (sets the pile stock); false = leave the level's pile stock alone. */
   gate?: boolean;
+  /** pads.defenceGrowth for this run (default: the content value). */
+  growth?: number;
   /** Run the success-grid check (Cadet weak, Pilot average, Captain human) on the tuned level. */
   modes?: boolean;
   modeMinRuns?: number;
@@ -246,7 +248,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const lo0 = o.lo ?? 1 / 16, searchSeeds = Math.max(1, o.searchSeeds ?? 1), margin = o.holdMargin ?? 0.8;
   const stop = o.bracket ?? BRACKET_STOP, sep = o.separation ?? SEPARATION, tail = o.tailSeconds ?? 900;
   const m = JSON.parse(JSON.stringify(o.playFn ? manifest : repin(manifest))) as Json;
-  m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1 };
+  m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1, "pads.defenceGrowth": o.growth ?? Number(c.defaults?.["pads.defenceGrowth"] ?? 1) };
   if (o.reshape) reshapeWaves(m, c);
   const waves = m["waves"] as Json[];
   // affordability gate, before the difficulty dial: pile stock

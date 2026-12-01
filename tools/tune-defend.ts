@@ -25,7 +25,7 @@ mkdirSync(outdir, { recursive: true });
 const tag = sv("tag") ?? `L${sv("level") ?? "x"}`;
 const holdLog = `${outdir}/${tag}-holds.jsonl`;
 const r = tuneDefend(m, content, {
-  searchSeeds: val("search-seeds", 1), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), gate: !args.includes("--no-gate"),
+  searchSeeds: val("search-seeds", 1), ...(sv("growth") ? { growth: Number(sv("growth")) } : {}), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), gate: !args.includes("--no-gate"),
   log: (x) => appendFileSync(holdLog, JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  full ${w.full ? w.full.hold.toFixed(2) : "-"}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });

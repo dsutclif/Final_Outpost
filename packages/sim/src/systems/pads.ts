@@ -5,7 +5,7 @@ import type { PadState, State, StructureState } from "../state.js";
 import { hint, idleResidents, take } from "./common.js";
 import { coreFuelCap } from "./core.js";
 import { placeConverter } from "./converters.js";
-import { isAutomation, isDefence, jobDone, jobOf, padCost } from "./economy.js";
+import { isAutomation, isDefence, isDroneBarracks, jobDone, jobOf, padCost } from "./economy.js";
 import { wallsChanged } from "./wallgrid.js";
 
 type HireEnt = Extract<Compiled["entityById"][string], { type: "pad.hire" }>;
@@ -117,7 +117,7 @@ function build(st: State, cp: Compiled, pad: PadState, e: HireEnt | BuildEnt, ou
         r.mode = "gather"; r.n = 0; r.carry = null; r.acc = 0; r.target = null;
       }
     }
-    if (isAutomation(cp, e)) st.automation = (st.automation ?? 0) + 1;
+    if (isAutomation(cp, e) && !isDroneBarracks(e)) st.automation = (st.automation ?? 0) + 1;
     if (!st.built.includes(pad.id)) st.built.push(pad.id);
   }
   if (isDefence(cp, e)) st.defenceBought = (st.defenceBought ?? 0) + 1;

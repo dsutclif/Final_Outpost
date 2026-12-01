@@ -35,10 +35,13 @@ export function isAutomation(cp: Compiled, e: PadEnt): boolean {
   return b === "struct.conveyor" || b === "conv.level" || b === "sink.core.level" || !!cp.upgrades[b];
 }
 
-/** A defence purchase: hiring a guard, or building a tower or one of its levels. */
+/** The drone barracks and its upgrades (the drones defence). */
+export const isDroneBarracks = (e: PadEnt): boolean => e.type === "pad.build" && e.build.startsWith("struct.barracks.t");
+
+/** A defence purchase: hiring a guard, building a tower or one of its levels, or the drone barracks and its upgrades. All climb on one shared count (pads.defenceGrowth). */
 export function isDefence(cp: Compiled, e: PadEnt): boolean {
   if (e.type === "pad.hire") return cp.roles[e.role.role]?.behavior === "guard";
-  return e.build.startsWith("struct.ranged_defense");
+  return e.build.startsWith("struct.ranged_defense") || isDroneBarracks(e);
 }
 
 /** What a pad costs now: its base cost, raised by the automation tax for automation pads. */

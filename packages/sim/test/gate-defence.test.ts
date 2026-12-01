@@ -249,7 +249,7 @@ describe("no spillover between upgrades (Batch 3 playtest)", () => {
   it("after a purchase the next pad on the same spot takes nothing until the player steps off and back on", () => {
     const base = LEVEL_4 as Loose;
     const sim = createSim({
-      ...base, id: "test-spill", params: { ...base.params, "pads.automationGrowth": 1 },
+      ...base, id: "test-spill", params: { ...base.params, "pads.automationGrowth": 1, "pads.defenceGrowth": 1 },
       entities: [...base.entities.filter((e: Loose) => !e.type.startsWith("pad.")),
         { type: "pad.build", id: "t1", at: [300, 600], cost: { "res.salvage": 2 }, build: "struct.ranged_defense" },
         { type: "pad.build", id: "t1_up", at: [300, 600], cost: { "res.salvage": 2 }, build: "struct.ranged_defense.t2", target: "t1", requires: { pad: "t1" } }],
