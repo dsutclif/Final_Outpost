@@ -20,7 +20,7 @@ The tools read the packages. The packages never import the tools.
 - `eval-pack.ts` with `eval-lib.ts` (`pnpm levels:eval`): rates a pack and writes per-level files.
 - `play-trace.ts` (`pnpm trace`) and `story-trace.ts` (`pnpm story:trace`): event timelines of one bot run or one story run.
 - `start-table.ts` (`pnpm levels:start-table`): median difficulty per pressure bin from the raw log.
-- Dev helpers: `try-level.ts`, `layout-map.ts`, `layout-spread.ts`, `guide-follow.ts`, `defence-sample.ts`, `walls-sweep.ts`, `defend-model.ts`.
+- Dev helpers: `try-level.ts`, `layout-map.ts`, `layout-spread.ts`, `guide-follow.ts`, `defence-sample.ts`, `walls-sweep.ts`, `defend-model.ts`, `stress-waves.ts` (sim ms per step at 2x/5x/10x wave size, `pnpm stress:waves`).
 - `review/`: `pulse.ts`, `guide.ts`, `telemetry.ts`, `calibrate.ts`, `probe.ts`, `contexts.ts`. Each has a `*-core.ts` with the logic. `review/README.md` lists their inputs and outputs.
 - `review/lib.ts`: `Args`, `resolveIn`, `readJson`, `repoRoot`. Review limits live in `review/boredom-limits.json` and `review/probe-limits.json`.
 - `check-reflections.ts`: lists stale `docs/modules/*.md` files (`parseHeader`, `--stamp`, `--json`). It always exits 0.

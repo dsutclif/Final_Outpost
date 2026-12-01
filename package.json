@@ -16,6 +16,7 @@
     "trace": "vite-node tools/play-trace.ts --",
     "story:trace": "vite-node tools/story-trace.ts --",
     "levels:eval": "vite-node tools/eval-pack.ts --",
+    "stress:waves": "vite-node tools/stress-waves.ts --",
     "levels:check": "vite-node tools/regress-levels.ts --",
     "levels:repin": "vite-node tools/repin-levels.ts --",
     "levels:digest": "vite-node tools/candidate-digest.ts -- --digest",
