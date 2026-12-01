@@ -59,7 +59,7 @@ export async function runStress(root: HTMLElement): Promise<void> {
     st.hostiles.push(h);
   };
 
-  let last = performance.now(), step = 0, stepStart = last, frames: number[] = [];
+  let last = performance.now(), step = 0, stepStart = last, frames: number[] = [], work: number[] = [];
   const results: StepResult[] = [];
   let live = 0;
   const finish = (): void => {
@@ -77,7 +77,7 @@ export async function runStress(root: HTMLElement): Promise<void> {
     const want = STEPS[step]!;
     if (live < want) { // a new step starts: add the extra enemies, reset the clock
       while (live < want) addOne(live++);
-      stepStart = now; frames = [];
+      stepStart = now; frames = []; work = [];
     }
     const t = (now - stepStart) / 1000;
     for (const h of st.hostiles) {
@@ -86,11 +86,13 @@ export async function runStress(root: HTMLElement): Promise<void> {
       const v = (SPEED[h.type] ?? 40) * dt;
       h.pos = { x: Math.round((hx + dx / d * v) * FP), y: Math.round((hy + dy / d * v) * FP) };
     }
+    const w0 = performance.now();
     renderer.sync(st, 0, cam);
-    if (t >= SETTLE_SECONDS) frames.push(ms);
-    const r = summarise(want, frames);
-    say(`ENEMY STRESS · step ${step + 1}/${STEPS.length}\nlive ${st.hostiles.length}\navg fps ${r.avgFps.toFixed(1)}\n1% low ${r.low1Fps.toFixed(1)}\nframe ${ms.toFixed(1)} ms (avg ${r.avgMs.toFixed(1)})\nstep time ${Math.min(t, STEP_SECONDS).toFixed(0)}/${STEP_SECONDS} s`);
-    if (t >= STEP_SECONDS) { results.push(summarise(want, frames)); step++; if (step >= STEPS.length) { finish(); return; } }
+    if (t >= SETTLE_SECONDS) { frames.push(ms); work.push(performance.now() - w0); }
+    const r = summarise(want, frames, work);
+    say(`ENEMY STRESS · step ${step + 1}/${STEPS.length}\nlive ${st.hostiles.length}\navg fps ${r.avgFps.toFixed(1)}\n1% low ${r.low1Fps.toFixed(1)}\nframe ${ms.toFixed(1)} ms (avg ${r.avgMs.toFixed(1)})
+work ${r.workMs.toFixed(1)} ms/frame (CPU, not capped by vsync)\nstep time ${Math.min(t, STEP_SECONDS).toFixed(0)}/${STEP_SECONDS} s`);
+    if (t >= STEP_SECONDS) { results.push(summarise(want, frames, work)); step++; if (step >= STEPS.length) { finish(); return; } }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame((n) => { last = n; requestAnimationFrame(frame); });
