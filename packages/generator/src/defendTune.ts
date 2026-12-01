@@ -318,7 +318,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     // real history: the full bot on the level as it stands (earlier waves final, later at the template) must win; downward-only converging search, no shrink loop
     if (useFull && o.realHistory !== false && scored) {
       ctx = { phase: "real", k };
-      const r = convergeHold((g) => winsAt(setWave(JSON.parse(JSON.stringify(m)) as Json, g), "full", g), final, lo0, final, stop);
+      const r = convergeHold((g) => winsAt(cutToWave(setWave(JSON.parse(JSON.stringify(m)) as Json, g), k), "full", g), final, lo0, final, stop);
       if (r.hold < final) { notes.push(`real-history: ${final.toFixed(2)} -> ${r.hold.toFixed(2)}`); final = r.hold; }
     }
     const counts = scaleShaped(tpl, final, c);

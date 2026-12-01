@@ -186,10 +186,10 @@ function warnSide(st: State, cp: Compiled, wave: Compiled["waves"][number], live
  * until it breaks, then go on to hit the base.
  */
 /**
- * Live hostile budget (outpost-ops#273, Doug 2026-11-30: 120 until the phone limit is measured). A spawn waits in the queue while this many hostiles are
+ * Live hostile budget (outpost-ops#273, Doug 2026-11-30: 200). A spawn waits in the queue while this many hostiles are
  * alive; the wave still counts in full (same total HP, it arrives as a stream). Change here to move the limit; the defend tuner plays with it on.
  */
-export const LIVE_HOSTILE_BUDGET = 120;
+export const LIVE_HOSTILE_BUDGET = 200;
 
 export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
   const W = st.waves;
