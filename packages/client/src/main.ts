@@ -7,6 +7,7 @@ import { MirroredStore, createPlatform } from "./platform.js";
 import { setupPwa, type ReleaseInfo } from "./pwa.js";
 import { openSaves } from "./save.js";
 import { TelemetryQueue } from "./telemetry.js";
+import { stressOn } from "./stressCore.js";
 
 /** Written just before a service-worker update reloads the page; read once on the next boot. */
 const UPDATED_FLAG = "fo-updated";
@@ -23,6 +24,11 @@ function takeFlag(): boolean {
 const LAUNCH_APPLY_KEY = "fo-launch-apply";
 
 async function boot(): Promise<void> {
+  // hidden enemy stress page (?stress=1): its own scene, no saves or service worker; the code is a separate chunk normal play never loads
+  if (stressOn(location.search)) {
+    const el = document.getElementById("root");
+    if (el) { const { runStress } = await import("./dev/stress.js"); await runStress(el); return; }
+  }
   // N16: a new build that downloaded in the background is applied before anything paints, so the
   // returning player never sees the old title first. Only here at launch (no level can be running);
   // mid-level the Update now / Later prompt still rules.
