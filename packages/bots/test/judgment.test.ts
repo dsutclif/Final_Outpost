@@ -87,3 +87,29 @@ describe("Judge: strategy choice on a constructed state", () => {
     expect(new Brain(sim.compiled, planBot(lv), PROFILES["good"]!, seedRng(1)).judge).toBeNull();
   });
 });
+
+describe("Judge: armour (outpost-ops#273)", () => {
+  const warlords = (): Loose => ({ ...level(), id: "test-judgment-warlord", waves: [8, 50, 90].map((t, k) => ({ t, counts: { "hostile.boss_armoured": 1 + k, "hostile.swarmling": 4 }, side: "n", gap: 2 })) });
+  const pickFor = (j: number, seed: number) => {
+    const sim = createSim(warlords(), { content });
+    for (let i = 0; i < 10; i++) sim.state.player.stack.push("res.salvage");
+    const jd = new Judge(sim.compiled, content, j, seed);
+    jd.refresh(sim.state);
+    return jd.log[0]!;
+  };
+
+  it("a full-judgment bot picks guards_first against a warlord-heavy next wave, and its towers and drones barely scratch it", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const l = pickFor(1, seed);
+      expect(l.best, JSON.stringify(l.margins)).toBe("guards_first");
+      expect(l.pick).toBe("guards_first");
+    }
+  });
+
+  it("the weak bot still misjudges sometimes (its noise is kept)", () => {
+    let hits = 0;
+    for (let seed = 1; seed <= 200; seed++) if (pickFor(0.2, seed).pick === "guards_first") hits++;
+    expect(hits).toBeGreaterThan(60);
+    expect(hits).toBeLessThan(200);
+  });
+});

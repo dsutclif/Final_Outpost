@@ -30,10 +30,12 @@ export const DEFEND_FIT: DefendFit = {
 
 type Json = Record<string, any>;
 interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number }
-interface Body { hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number }
+interface Body { hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number }
 
 export interface DefendInput {
-  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number }[] }[];
+  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number }[] }[];
+  /** Damage per hit of each defence class; the sim takes armour (and, for troops, troopArmour) off every hit (combat.ts hitHostile). */
+  hit: { tower: number; guard: number; drone: number; player: number };
   buys: Buy[];
   /** Guard price list entry (repeatable). */
   guard: { cost: number; growth: number; dps: number } | null;
@@ -112,12 +114,14 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
     bodies: Object.entries(w["counts"] as Record<string, number>).flatMap(([k, n]) => {
       const h = c.hostiles[k] as Json;
       const drop = Number(h["drops"]?.["res.salvage"] ?? 0);
-      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop }));
+      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0) }));
     }),
   }));
   const pr = D("player.rangedInterval", 0.6);
   return {
-    waves, buys, guard, start: D("start.currency", 0),
+    waves, buys, guard,
+    hit: { tower: Number((c.structures["struct.ranged_defense"] as Json | undefined)?.["damage"] ?? 1), guard: Number(hunt?.["damage"] ?? 1), drone: Number(((c.structures["struct.barracks"] as Json | undefined)?.["troops"] as Json | undefined)?.["damage"] ?? 1), player: Number(c.defaults["player.attackDamage"] ?? 1) },
+    start: D("start.currency", 0),
     gateHp: gates.length ? Number((c.structures["struct.gate"] as Json)["hp"]) * 1 : 0,
     baseHp: D("meters.baseHealth", 15), baseHit: D("defense.baseHitInterval", 1.6), gateHit: D("defense.barrierHitInterval", 1),
     quiet: D("defense.waveQuiet", 8), reach: 100, laneLen: Object.keys(laneLen).length ? laneLen : { n: core ? Number(core["at"][1]) : 600 },
@@ -142,7 +146,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
   const budget = inp.gateHp + inp.baseHp;
   let scrap = inp.start, t = 0, damage = 0, gate = inp.gateHp, base = inp.baseHp, hpDealt = 0, hpTotal = 0;
   const bought = new Set<number>();
-  let towersDps = 0, guards = 0, waveIdx = 0, active = false, quietUntil = 0, lastStart = -1e9, droneAt = -1;
+  let towerDpsSum = 0, guardDpsSum = 0, guards = 0, waveIdx = 0, active = false, quietUntil = 0, lastStart = -1e9, droneAt = -1;
   const pending: (Body & { at: number; lane: string; w: number })[] = [];
   const live: (Body & { lane: string; w: number })[] = [];
   const perWave: DefendResult["perWave"] = [];
@@ -156,6 +160,19 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     return strategy === "turrets_first" ? (cls === "tower" ? 1 : cls === "guard" ? 2 : 3)
       : strategy === "guards_first" ? (cls === "guard" ? 1 : cls === "tower" ? 2 : 3)
       : cls === "drone" ? 1 : cls === "guard" ? 2 : 3;
+  };
+  // dps standing at a wave start, after armour: the wave's hit points over the time the whole defence needs to kill its bodies one after another
+  // (a body's time = its hp / the dps that still lands on it), so a mixed wave is only as fast as its armoured part
+  const waveDps = (w: DefendInput["waves"][number]): number => {
+    const H = inp.hit, hp = w.bodies.reduce((a, x) => a + x.hp, 0);
+    if (hp <= 0) return 0;
+    let time = 0;
+    for (const x of w.bodies) {
+      const land = (hit: number, troop: boolean): number => Math.max(0, hit - x.armour - (troop ? x.troopArmour : 0)) / Math.max(hit, 1e-9);
+      const d = ((towerDpsSum * land(H.tower, false) + guardDpsSum * land(H.guard, false)) * eta + droneDps() * land(H.drone, true)) * skill;
+      time += x.hp / Math.max(d, 1e-6);
+    }
+    return hp / time;
   };
   const buyNext = () => {
     for (;;) {
@@ -178,15 +195,15 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
       }
       if (best === -1 || (strategy && blocked < br)) return;
       if (bd) { scrap -= inp.drone!.cost; droneAt = t; }
-      else if (bg) { scrap -= Math.ceil(inp.guard!.cost * inp.guard!.growth ** guards); guards++; towersDps += inp.guard!.dps; }
-      else { const b = inp.buys[best]!; scrap -= b.cost; bought.add(best); towersDps += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); }
+      else if (bg) { scrap -= Math.ceil(inp.guard!.cost * inp.guard!.growth ** guards); guards++; guardDpsSum += inp.guard!.dps; }
+      else { const b = inp.buys[best]!; scrap -= b.cost; bought.add(best); towerDpsSum += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); }
     }
   };
   let stopAt = Infinity;
   if (o.from) {
     const f = o.from;
-    t = f.t; scrap = f.scrap; waveIdx = f.waveIdx; guards = f.guards; towersDps += guards * (inp.guard?.dps ?? 0);
-    inp.buys.forEach((b, i) => { if (f.bought.has(b.id)) { bought.add(i); towersDps += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); } });
+    t = f.t; scrap = f.scrap; waveIdx = f.waveIdx; guards = f.guards; guardDpsSum += guards * (inp.guard?.dps ?? 0);
+    inp.buys.forEach((b, i) => { if (f.bought.has(b.id)) { bought.add(i); towerDpsSum += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); } });
     if (f.drone && inp.drone) droneAt = t;
     if (f.waves !== undefined) stopAt = f.waveIdx + f.waves;
   }
@@ -202,7 +219,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     const startOk = inp.maxLive > 1 && liveWaves.size > 0 ? liveWaves.size < inp.maxLive && t >= lastStart + inp.overlapMin : !active && t >= quietUntil;
     if (w && t >= w.t && startOk) {
       active = true; waveIdx++; lastStart = t; liveWaves.add(waveIdx);
-      perWave.push({ start: t, leak: 0, dps: (towersDps * eta + droneDps()) * skill });
+      perWave.push({ start: t, leak: 0, dps: waveDps(w) });
       const walkLen = inp.laneLen[w.side] ?? 600;
       const vol = o.volumes?.[waveIdx - 1] ?? o.volume ?? 1;
       // volume probe: vol sends floor(vol) copies of every body, plus one more for the fraction of them (evenly spread)
@@ -220,14 +237,24 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     }
     for (let i = pending.length - 1; i >= 0; i--) if (t >= pending[i]!.at) { live.push(pending[i]!); pending.splice(i, 1); }
     // defender damage this step, spread over the lanes; first in, first killed
-    const dps = ((towersDps * eta + inp.playerDps * fit.presence) * skill + droneDps()) / lanes;
+    // per class: raw dps (before armour) and the per-hit damage the sim takes armour off
+    const H = inp.hit;
+    const raw = [towerDpsSum * eta * skill, guardDpsSum * eta * skill, inp.playerDps * fit.presence * skill, droneDps()].map((x) => x / lanes);
+    const hits = [H.tower, H.guard, H.player, H.drone];
     for (const lane of sides.length ? sides : ["n"]) {
-      let cap = dps * dt;
-      for (let i = 0; i < live.length && cap > 0; i++) {
+      const cap = raw.map((x) => x * dt);
+      for (let i = 0; i < live.length; i++) {
+        if (cap.every((c) => c <= 0)) break;
         const b = live[i]!;
         if (b.lane !== lane || t < b.enter) continue;
-        const take = Math.min(cap, b.hp);
-        b.hp -= take; cap -= take; hpDealt += take;
+        for (let c = 0; c < 4 && b.hp > 1e-9; c++) {
+          if (cap[c]! <= 0) continue;
+          // share of each hit that lands: max(0, hit - armour - troopArmour for drone troops) / hit
+          const ratio = Math.max(0, hits[c]! - b.armour - (c === 3 ? b.troopArmour : 0)) / Math.max(hits[c]!, 1e-9);
+          if (ratio <= 0) continue;
+          const take = Math.min(cap[c]! * ratio, b.hp);
+          b.hp -= take; cap[c]! -= take / ratio; hpDealt += take;
+        }
         if (b.hp <= 1e-9) { scrap += b.drop; live.splice(i, 1); i--; }
       }
     }
