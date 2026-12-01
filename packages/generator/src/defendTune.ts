@@ -225,7 +225,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     // stands (earlier waves at their final size), must win through wave k on every seed; else the wave shrinks (x0.85) until it does.
     if (useFull && o.realHistory !== false && scored) {
       const winsFull = (g: number): boolean => {
-        const x = cutToWave(m, k);
+        const x = JSON.parse(JSON.stringify(m)) as Json; // the whole level, later waves still at the template: the bot plans for the waves to come, as in the real level
         (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c);
         if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
         for (let sd = 1; sd <= seeds; sd++) if (!play(x, "full" as ModelStrategy, sd)) return false;

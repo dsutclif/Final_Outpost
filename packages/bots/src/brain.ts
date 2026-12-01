@@ -106,6 +106,12 @@ export class Brain {
     return cand[0]![1] > 0 ? cand[0]![0] : undefined;
   }
 
+  private counterOwned(st: State, c: Strategy): boolean {
+    if (c === "guards_first") return st.residents.some((r) => this.cp.roles[r.role]?.behavior === "guard");
+    const want = (b: string): boolean => c === "turrets_first" ? b.startsWith("struct.ranged_defense") : b === "struct.barracks.t2";
+    return st.pads.some((p) => p.done && want((this.cp.entityById[p.id] as { build?: string } | undefined)?.build ?? ""));
+  }
+
   private strat(): Strategy | undefined { return this.prof.strategy ?? this.judge?.chosen; }
 
   private readonly pol: Policies;
@@ -180,7 +186,15 @@ export class Brain {
   private ladderRank(s: PlanStep, st?: State): number {
     const e = this.cp.entityById[s.pad];
     if (!e) return -1;
-    const strat = (st ? this.counterNow(st) : undefined) ?? this.strat();
+    const cn = st ? this.counterNow(st) : undefined;
+    const strat = cn ?? this.strat();
+    // tuner full bot only (#273 option A): while the incoming wave's counter is not yet owned, its purchase comes before every other buy (so it is paid at base price)
+    if (cn !== undefined && st && !this.counterOwned(st, cn)) {
+      const guardHire = e.type === "pad.hire" && this.cp.roles[e.role.role]?.behavior === "guard";
+      const tow = e.type === "pad.build" && e.build.startsWith("struct.ranged_defense"), dr = e.type === "pad.build" && e.build === "struct.barracks.t2";
+      if ((cn === "guards_first" && guardHire) || (cn === "turrets_first" && tow) || (cn === "drones_first" && dr)) return 0;
+      if (guardHire || tow || dr) return 2;
+    }
     if (e.type === "pad.hire") {
       if (this.cp.roles[e.role.role]?.behavior !== "guard") return -1;
       if ((this.hiresByPad[s.pad] ?? 0) < FIRST_GUARDS && strat !== undefined) return 0;
