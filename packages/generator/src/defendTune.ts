@@ -34,6 +34,8 @@ export interface TuneOptions {
   full?: boolean;
   /** Size each shaped wave to its counter (see tuneDefend). Default on; false = the older ramp x margin x best-hold rule. */
   counterSize?: boolean;
+  /** Full-bot real-history check on every scored wave (default on). */
+  realHistory?: boolean;
 }
 
 const COUNTER_OF: Record<string, ModelStrategy> = { swarm: "drones_first", raider: "turrets_first", warlord: "guards_first" };
@@ -219,6 +221,20 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
     }
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
+    // real-history check: the probe history keeps earlier waves small for the only-X bots, but the level keeps the final sizes. The full planner bot, on the level as it
+    // stands (earlier waves at their final size), must win through wave k on every seed; else the wave shrinks (x0.85) until it does.
+    if (useFull && o.realHistory !== false && scored) {
+      const winsFull = (g: number): boolean => {
+        const x = cutToWave(m, k);
+        (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c);
+        if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
+        for (let sd = 1; sd <= seeds; sd++) if (!play(x, "full" as ModelStrategy, sd)) return false;
+        return true;
+      };
+      const f0 = final;
+      for (let i = 0; i < 12 && final > lo0 && !winsFull(final); i++) final = Math.max(lo0, final * 0.85);
+      if (final < f0) notes.push(`real-history: ${f0.toFixed(2)} -> ${final.toFixed(2)}`);
+    }
     const counts = scaleShaped(tpl, final, c);
     waves[k]!["counts"] = counts;
     prevHp = Math.max(prevHp, countsHp(counts, c));

@@ -224,7 +224,7 @@ export class Brain {
     // the first guards come first of all (the guard post stands: hiring is the first purchase)
     // a strategy bot follows its own order even where the goal path names a purchase: the probe measures defence, not goal speed
     const sides = this.stackedSides(st, next);
-    return (rank === 0 || (s.goalPath && this.strat() === undefined) ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
+    return (rank === 0 || (s.goalPath && ((this.counterNow(st) ?? this.strat()) === undefined)) ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
   }
 
   /** Remaining cost of a pad at its current (automation-taxed) price, per resource. */
