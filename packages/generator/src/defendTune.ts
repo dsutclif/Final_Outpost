@@ -1,7 +1,7 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
 import { playBot, onlyProfile, FULL_BOT } from "@fo/bots";
-import { GAP_STRATEGIES, countsHp, type ModelStrategy } from "@fo/bots";
+import { GAP_STRATEGIES, PROFILES, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
 import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scaleWave, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
@@ -14,15 +14,27 @@ import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scale
 type Json = Record<string, any>;
 
 export interface TuneOptions {
+  /** Smallest multiplier searched (a wave no bot holds at this is censored "lo"). Default 1/16. */
   lo?: number;
-  hi?: number;
-  /** Coarse grid points (geometric lo..hi). Default 6. */
-  points?: number;
-  /** Extra points inside the crossing bracket, per strategy. Default 3. */
-  fine?: number;
+  /** Seeds per search measurement (default 1: one is enough while searching; the mode grid decides its own run count). */
+  searchSeeds?: number;
+  /** Bracket ratio the search stops at (default 1.10). */
+  bracket?: number;
+  /** Counter separation floor (default 1.25). */
+  separation?: number;
+  /** Affordability gate on by default (sets the pile stock); false = leave the level's pile stock alone. */
+  gate?: boolean;
+  /** Run the success-grid check (Cadet weak, Pilot average, Captain human) on the tuned level. */
+  modes?: boolean;
+  modeMinRuns?: number;
+  modeMaxRuns?: number;
+  /** Runs per mode per dial step (default 8). */
+  dialMaxRuns?: number;
+  /** Every hold measurement is passed here (JSONL by the tool). */
+  log?: (r: HoldRecord) => void;
   seeds?: number;
+  /** Used only for unscored waves (size = margin x best hold). */
   holdMargin?: number;
-  escalate?: { last: number; step: number };
   tailSeconds?: number;
   strategies?: readonly ModelStrategy[];
   rules?: ChoiceRules;
@@ -50,19 +62,6 @@ export function tuneShapes(n: number): WaveShape[] {
 export function reshapeWaves(m: Json, c: Content): void {
   const ws = m["waves"] as any[];
   shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: tuneShapes(ws.length) });
-}
-
-/**
- * Opening rule (outpost-ops#273, Doug 2026-11-30): no wave arrives before a defence can be afforded, so the first wave is never earlier than `minFirst` s
- * (20 s: the earliest first wave of the levels where every strategy gets scored waves). A level whose first wave is earlier has the whole wave list moved
- * later by the shortfall (spacing between waves unchanged). Returns the shift in seconds.
- */
-export function shiftOpening(m: Json, minFirst = 20): number {
-  const ws = m["waves"] as Json[];
-  const t0 = Math.min(Infinity, ...ws.map((w) => Number(w["t"] ?? 0)));
-  const d = Number.isFinite(t0) && t0 < minFirst ? minFirst - t0 : 0;
-  if (d > 0) for (const w of ws) w["t"] = Number(w["t"] ?? 0) + d;
-  return d;
 }
 
 /** scaleWave with the warlord group capped at generator.json warlord.max: hp beyond the cap becomes creatures (filler). */
@@ -95,7 +94,7 @@ export interface TuneWave {
   notes: string[];
 }
 
-export interface TuneResult { id: string; waves: TuneWave[]; verdict: ChoiceVerdict; rules: ChoiceRules; manifest: Json }
+export interface TuneResult { id: string; waves: TuneWave[]; verdict: ChoiceVerdict; rules: ChoiceRules; manifest: Json; gate?: PileGate; modes?: ModeCheck[]; /** Level difficulty dial: scored waves x this after the grid search. */ dial?: number }
 
 const salvage = (e: Json): number => Number(e["cost"]?.["res.salvage"] ?? Infinity);
 const openAt = (e: Json, k: number): boolean => Number(e["requires"]?.["wave"] ?? 0) <= k;
@@ -115,8 +114,9 @@ export function firstBuys(m: Json, k: number): Record<ModelStrategy, number> {
 export function budgetBefore(m: Json, k: number, c: Content): number {
   const ws = m["waves"] as Json[];
   const tk = Number(ws[k]?.["t"] ?? 0);
-  const start = Number(m["params"]?.["start.salvage"] ?? 0);
-  return start + ws.filter((w, i) => i !== k && Number(w["t"] ?? 0) < tk).reduce((a, w) =>
+  const start = Number(m["params"]?.["start.salvage"] ?? m["params"]?.["start.currency"] ?? 0);
+  const piles = (m["entities"] as Json[]).filter((e) => e["type"] === "node.salvage_pile").reduce((a, e) => a + Number(e["stock"] ?? c.nodes["node.salvage_pile"]?.stock ?? 0), 0);
+  return start + piles + ws.filter((w, i) => i !== k && Number(w["t"] ?? 0) < tk).reduce((a, w) =>
     a + Object.entries(w["counts"] as Record<string, number>).reduce((b, [h, n]) => b + n * (c.hostiles[h]?.drops["res.salvage"] ?? 0), 0), 0);
 }
 
@@ -125,136 +125,252 @@ export function rulesFor(n: number, r: ChoiceRules = CHOICE_RULES): ChoiceRules 
   return n < 4 ? { ...r, minBestWaves: 1 } : r;
 }
 
+// ---- converging search, affordability gate, mode grid (outpost-ops#273, knob panel 2026-12-01) ----
+
+/** Search stop: the bracket between the last win and the first loss is at most this ratio (the cliff is x1.12-1.22 wide). */
+export const BRACKET_STOP = 1.10;
+/** Counter separation floor: the counter's hold must beat the next-best only-X bot by this ratio (cliff x seed noise, about 1.25). */
+export const SEPARATION = 1.25;
+/** Doubling stops when a wave would pass this many spawns: a sim-time bound for the measurement, not a design cap (the live budget is the sim's LIVE_HOSTILE_BUDGET). */
+export const MAX_SPAWNS = 3000;
+
+export type ModeName = "cadet" | "pilot" | "captain";
+/** Stand-in bots per mode (Doug 2026-11-30) and the success grid: win rate of the first try, of 2+ stars, of 3 stars. */
+export const MODE_GRID: Record<ModeName, { bot: string; clear: number; star2: number; star3: number }> = {
+  cadet: { bot: "weak", clear: 0.99, star2: 0.95, star3: 0.85 },
+  pilot: { bot: "average", clear: 0.9, star2: 0.7, star3: 0.5 },
+  captain: { bot: "human", clear: 0.8, star2: 0.5, star3: 0.3 },
+};
+/** Mode rules in code: none. The modes exist only as hand-made fixtures (tools/make-mode-fixtures.ts): defend swarmlings x0.8 Cadet, x1.2 Captain. The tuner applies the same. */
+const MODE_SWARM: Record<ModeName, number> = { cadet: 0.8, pilot: 1, captain: 1.2 };
+export function modeManifest(m: Json, mode: ModeName): Json {
+  const x = JSON.parse(JSON.stringify(m)) as Json;
+  for (const w of x["waves"] as Json[]) { const c = w["counts"] as Record<string, number>; if (c["hostile.swarmling"]) c["hostile.swarmling"] = Math.round(c["hostile.swarmling"] * MODE_SWARM[mode]); }
+  return x;
+}
+
+export interface SearchResult { hold: number; censored: "lo" | "hi" | null; points: [number, boolean][] }
+
+/** Converging search for the largest multiplier the bot still wins: double (or halve) from g0 to the first flip, then bisect geometrically to a bracket <= `stop`. win() is one measurement. */
+export function convergeHold(win: (g: number) => boolean, g0: number, gMin: number, gMax: number, stop = BRACKET_STOP): SearchResult {
+  const seen = new Map<number, boolean>();
+  const w = (g: number): boolean => { if (!seen.has(g)) seen.set(g, win(g)); return seen.get(g)!; };
+  g0 = Math.min(gMax, Math.max(gMin, g0));
+  let lastWin = 0, loss = 0, censored: SearchResult["censored"] = null;
+  if (w(g0)) {
+    lastWin = g0;
+    for (;;) {
+      if (lastWin >= gMax) { censored = "hi"; break; }
+      const g = Math.min(gMax, lastWin * 2);
+      if (w(g)) lastWin = g; else { loss = g; break; }
+    }
+  } else {
+    loss = g0;
+    for (;;) {
+      if (loss <= gMin) { censored = "lo"; break; }
+      const g = Math.max(gMin, loss / 2);
+      if (w(g)) { lastWin = g; break; } else loss = g;
+    }
+  }
+  if (censored === "hi") return { hold: lastWin, censored, points: [...seen] };
+  if (censored === "lo") return { hold: gMin, censored, points: [...seen] };
+  while (loss / lastWin > stop) {
+    const g = Math.sqrt(lastWin * loss);
+    if (w(g)) lastWin = g; else loss = g;
+  }
+  return { hold: Math.sqrt(lastWin * loss), censored: null, points: [...seen] };
+}
+
+/** Wilson score interval for k wins in n runs (z 1.645, 90%). */
+export function wilson(k: number, n: number, z = 1.645): [number, number] {
+  if (n === 0) return [0, 1];
+  const p = k / n, d = 1 + (z * z) / n, c = p + (z * z) / (2 * n), r = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
+  return [(c - r) / d, (c + r) / d];
+}
+
+/** Runs one measurement until its interval separates from the target rate, or `max` runs (seed noise decides the run count, no margin formula). */
+export function rateVs(run: (seed: number) => boolean, target: number, min = 5, max = 30): { wins: number; n: number; rate: number; pass: boolean; decided: boolean } {
+  let k = 0, n = 0;
+  while (n < max) {
+    if (run(n + 1)) k++;
+    n++;
+    if (n >= min) { const [lo, hi] = wilson(k, n); if (lo >= target || hi < target) break; }
+  }
+  const [lo, hi] = wilson(k, n);
+  return { wins: k, n, rate: k / n, pass: k / n >= target, decided: lo >= target || hi < target };
+}
+
+const DEFENCE_PADS = (m: Json): Json[] => (m["entities"] as Json[]).filter((e) => (e["type"] === "pad.hire" && e["role"]?.["role"] === "role.defender") || (e["type"] === "pad.build" && e["build"] === "struct.ranged_defense"));
+const PILE = "node.salvage_pile";
+
+/** Worst-case price of a wave's counter before wave k: its base price grown by every cheaper defence purchase open at k bought first (pads.defenceGrowth each). */
+export function counterNeed(m: Json, k: number, counter: ModelStrategy): number {
+  const fb = firstBuys(m, k);
+  const base = fb[counter];
+  if (!Number.isFinite(base)) return Infinity;
+  const growth = Number(m["params"]?.["pads.defenceGrowth"] ?? 1);
+  const n = DEFENCE_PADS(m).filter((e) => salvage(e) < base && openAt(e, k)).length;
+  return base * Math.pow(growth, n);
+}
+
+export interface PileGate { stock: number; piles: number; ok: boolean; rows: { k: number; counter: string; need: number; budget: number }[] }
+
+/**
+ * Affordability gate, by arithmetic (outpost-ops#273): the smallest salvage pile stock (content node.salvage_pile.stock, a per-level override; never below the
+ * content value) at which every scored wave's counter is affordable before the wave arrives, at its worst-case grown price. Wave 0 is the opening (never scored).
+ * Budget = start salvage + piles x stock + salvage dropped by the earlier waves (template sizes). Sets `stock` on each pile entity of m. ok=false: even `maxStock` is not enough.
+ */
+export function setPileStock(m: Json, c: Content, maxStock = 64): PileGate {
+  const piles = (m["entities"] as Json[]).filter((e) => e["type"] === PILE);
+  const def = Number(c.nodes[PILE]?.stock ?? 0);
+  const ws = m["waves"] as Json[];
+  const rowsAt = (s: number): PileGate["rows"] => {
+    for (const p of piles) p["stock"] = s;
+    return ws.flatMap((w, k) => {
+      const counter = COUNTER_OF[String(w["shape"] ?? "")];
+      return k >= 1 && counter ? [{ k, counter, need: counterNeed(m, k, counter), budget: budgetBefore(m, k, c) }] : [];
+    });
+  };
+  if (piles.length === 0) { const rows = rowsAt(def); return { stock: def, piles: 0, ok: rows.every((r) => r.budget >= r.need), rows }; }
+  for (let s = def; s <= maxStock; s++) { const rows = rowsAt(s); if (rows.every((r) => r.budget >= r.need)) return { stock: s, piles: piles.length, ok: true, rows }; }
+  return { stock: maxStock, piles: piles.length, ok: false, rows: rowsAt(maxStock) };
+}
+
+/** One logged measurement (JSONL): what was played and what happened, for a fitted hold model later. */
+export interface HoldRecord { level: string; phase: string; wave: number; bot: string; mult: number; stock: number | null; seed: number; won: boolean; ms: number }
+
+export interface ModeCheck { mode: ModeName; bot: string; wins: number; runs: number; rate: number; target: number; pass: boolean; decided: boolean; stars: { two: number; three: number; scorable: boolean } }
+
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
   const ss = o.strategies ?? GAP_STRATEGIES;
-  const lo0 = o.lo ?? 1, ceil = o.hi ?? 64, seeds = Math.max(1, o.seeds ?? 4), margin = o.holdMargin ?? 0.8;
-  const nFine = Math.max(0, o.fine ?? 3);
-  const tail = o.tailSeconds ?? 900;
-  const play = o.playFn ?? ((m: Json, s: ModelStrategy, seed: number) => {
-    const last = Math.max(0, ...(m["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
-    return playBot(m, s === ("full" as string) ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
-  });
+  const lo0 = o.lo ?? 1 / 16, searchSeeds = Math.max(1, o.searchSeeds ?? 1), margin = o.holdMargin ?? 0.8;
+  const stop = o.bracket ?? BRACKET_STOP, sep = o.separation ?? SEPARATION, tail = o.tailSeconds ?? 900;
   const m = JSON.parse(JSON.stringify(o.playFn ? manifest : repin(manifest))) as Json;
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1 };
-  if (o.reshape) { reshapeWaves(m, c); shiftOpening(m); }
+  if (o.reshape) reshapeWaves(m, c);
   const waves = m["waves"] as Json[];
-  // probe history (counter sizing): a strategy's hold on wave k is measured with the earlier waves at a size every only-X bot survives (0.8 x the weakest only-X hold),
-  // so a wave sized to its counter (the others lose it, on purpose) does not zero the others' holds on every later wave. The level itself keeps the final sizes.
-  const probe = JSON.parse(JSON.stringify(m)) as Json;
+  // affordability gate, before the difficulty dial: pile stock
+  const gate = o.gate === false ? undefined : setPileStock(m, c);
+  const stock = gate ? gate.stock : null;
+  let ctx = { phase: "", k: 0 };
+  const play = (x: Json, s: string, seed: number, mult: number): boolean => {
+    const t = Date.now();
+    const won = o.playFn ? o.playFn(x, s as ModelStrategy, seed) : (() => {
+      const last = Math.max(0, ...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
+      return playBot(x, s === "full" ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
+    })();
+    o.log?.({ level: String(m["id"] ?? ""), phase: ctx.phase, wave: ctx.k, bot: s, mult, stock, seed, won, ms: Date.now() - t });
+    return won;
+  };
+  const probe = JSON.parse(JSON.stringify(m)) as Json; // probe history: earlier waves small enough for every only-X bot, so a wave sized to its counter does not zero the others later
   const out: TuneWave[] = [];
-  let prevHp = 0;
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
     const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
-    // B5 floor: the bot prepares for the last wave of the manifest, so a last wave much smaller than the one before makes it lose that one (tested on Level 10: wave 4 at 1x lost wave 3, at 1.5x won). A wave is never searched or sized below the biggest earlier wave (by HP).
-    const hp1 = countsHp(scaleShaped(tpl, 1, c), c);
-    // a warlord wave is small by hp (a few armoured warlords, only guards hurt them), so the never-below-the-biggest-earlier-wave floor does not apply to it
-    // the scrap dropped by the earlier waves (at their final size) decides whether every strategy can afford its first purchase before wave k
+    const nSpawn = Math.max(1, Object.values(scaleShaped(tpl, 1, c)).reduce((a, x) => a + x, 0));
+    const gMax = Math.max(1, MAX_SPAWNS / nSpawn);
     const budget = budgetBefore(m, k, c);
     const fb = firstBuys(m, k);
-    const scored = ss.every((s) => budget >= fb[s]);
-    // counter sizing applies to scored waves only: before the first defence is affordable the old, safe rule sizes the wave
+    // scored: every strategy can afford its first purchase before the wave. Wave 0 is the opening and never scored.
+    const scored = k >= 1 && ss.every((s) => budget >= fb[s]);
     const counter = o.counterSize !== false && scored ? COUNTER_OF[String(waves[k]!["shape"] ?? "")] : undefined;
-    const lo = counter || waves[k]!["shape"] === "warlord" ? lo0 : Math.max(lo0, hp1 > 0 ? prevHp / hp1 : 0);
-    const cut = cutToWave(o.counterSize === false ? m : probe, k);
-    const share = (s: ModelStrategy, g: number): number => {
-      const x = JSON.parse(JSON.stringify(cut)) as Json;
-      x["waves"][k]["counts"] = scaleShaped(tpl, g, c);
-      if (gap0 !== undefined) x["waves"][k]["gap"] = scaleGap(gap0, g);
-      let w = 0;
-      for (let sd = 1; sd <= seeds; sd++) if (play(x, s, sd)) w++;
-      return w / seeds;
+    const setWave = (x: Json, g: number): Json => {
+      (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c);
+      if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
+      return x;
     };
+    const winsAt = (x: Json, s: string, g: number): boolean => {
+      let w = 0;
+      for (let sd = 1; sd <= searchSeeds; sd++) if (play(x, s, sd, g)) w++;
+      return w / searchSeeds >= 0.5;
+    };
+    ctx = { phase: "hold", k };
     const holds: TuneWave["holds"] = {};
     const useFull = o.full ?? !o.playFn;
     for (const s of (useFull ? [...ss, "full" as ModelStrategy] : ss)) {
-      // B5: search from the template size (1x) upward by doubling until the first loss (share < 1/2) or the ceiling, then fine geometric steps
-      // between the last win and the first loss, so the hold is a real number and not a grid-top tie.
-      const pts = new Map<number, number>();
-      let g = Math.min(ceil, Math.max(lo, 1)), lastWin = 0, loss = 0;
-      // start at the template size (1x): a win climbs by doubling, a loss descends by halving (bot plans differ with a tiny wave, so lo is no good start)
-      const v0 = share(s, g); pts.set(g, v0);
-      if (v0 < 0.5) {
-        loss = g;
-        for (let h = g / 2; g > lo && h >= lo / 2; h /= 2) {
-          const v = share(s, Math.max(h, lo)); pts.set(Math.max(h, lo), v);
-          if (v >= 0.5) { lastWin = Math.max(h, lo); break; }
-          loss = Math.max(h, lo);
-          if (h <= lo) break;
-        }
-      } else {
-        for (;;) {
-          if (!pts.has(g)) pts.set(g, share(s, g));
-          if (pts.get(g)! < 0.5) { loss = g; break; }
-          lastWin = g;
-          if (g >= ceil) break;
-          g = Math.min(ceil, g * 2);
-        }
-      }
-      if (loss > 0 && lastWin > 0 && nFine > 0) {
-        for (let i = 1; i <= nFine; i++) { const f = lastWin * Math.pow(loss / lastWin, i / (nFine + 1)); pts.set(f, share(s, f)); }
-      }
-      const grid = [...pts.keys()].sort((x, y) => x - y);
-      holds[s] = { ...holdFromShares(grid, grid.map((x) => pts.get(x)!)), grid };
+      // the probe history is small (every only-X bot must survive it), so its drops are fewer than the real level's: the start salvage makes up the difference, so a bot's hold reflects its counter, not a starved purchase list
+      const topUp = (x: Json): Json => { const d = budgetBefore(m, k, c) - budgetBefore(x, k, c); if (d > 0) x["params"] = { ...(x["params"] as Json), "start.currency": Number(x["params"]?.["start.currency"] ?? 0) + d }; return x; };
+      const r = convergeHold((g) => winsAt(topUp(setWave(cutToWave(probe, k), g)), s, g), 1, lo0, gMax, stop);
+      const grid = r.points.map(([g]) => g).sort((a, b) => a - b);
+      holds[s] = { hold: r.hold, censored: r.censored, shares: grid.map((g) => (r.points.find(([x]) => x === g)![1] ? 1 : 0)), grid };
     }
     const notes: string[] = [];
     const fullHold = holds["full"];
     delete holds["full"];
     const bestOnly = Math.max(...Object.values(holds).map((h) => h.hold));
-    const best = fullHold ? fullHold.hold : bestOnly;
-    // B5 growth rule: final size = ramped share of the best hold (0.5 + 0.5 x k/last) x safety margin
-    const ramp = 0.5 + 0.5 * (k / Math.max(1, waves.length - 1));
-    // growth limit: a wave is at most 2x the biggest earlier wave by HP (swarm holds run away, 100x+, and would pin every later wave to that size); never below the floor
-    const growCap = prevHp > 0 && hp1 > 0 ? (2 * prevHp) / hp1 : Infinity;
-    const want = ramp * margin * best;
-    let final = Math.max(lo, Math.min(growCap, want));
+    let final: number;
     if (counter && holds[counter]) {
-      // Doug 2026-11-30: size each wave to its counter. Its only-X counter holds it (ramp x 0.8 x counter hold, at most 0.9 x), the other two only-X bots lose it
-      // (at least 1.1 x the best of them, when the counter's hold is far enough above); the full planner bot must still hold it (0.8 x its hold). No growth cap, no floor.
+      // sized to its counter: the counter's only-X bot holds it, the next-best only-X bot loses it, at least `sep` apart; between them (geometric middle); the full bot must still hold it
       const cH = holds[counter]!.hold, nb = Math.max(0, ...ss.filter((s) => s !== counter).map((s) => holds[s]!.hold));
-      let w = Math.min(0.9 * cH, Math.max(ramp * margin * cH, 1.1 * nb));
-      if (fullHold && w > margin * fullHold.hold) { notes.push(`full-bot-limited: ${w.toFixed(2)} -> ${(margin * fullHold.hold).toFixed(2)}`); w = margin * fullHold.hold; }
-      final = Math.max(lo0, w);
-      notes.push(`counter ${counter.split("_")[0]} ${cH.toFixed(2)} next ${nb.toFixed(2)} -> ${final.toFixed(2)}${final <= nb ? " NOT-SEPARATED" : ""}`);
+      final = cH >= sep * nb ? Math.sqrt(cH * Math.max(nb, 1e-9)) : cH / stop;
+      if (cH < sep * nb) notes.push(`NOT-SEPARATED ${(cH / Math.max(nb, 1e-9)).toFixed(2)} < ${sep}`);
+      if (fullHold && fullHold.censored !== "hi" && final > fullHold.hold / stop) { notes.push(`full-bot-limited: ${final.toFixed(2)} -> ${(fullHold.hold / stop).toFixed(2)}`); final = fullHold.hold / stop; }
+      notes.push(`counter ${counter.split("_")[0]} ${cH.toFixed(2)} next ${nb.toFixed(2)} -> ${final.toFixed(2)}`);
     } else {
-      if (growCap < want) notes.push(`growth-limited: ${want.toFixed(2)} -> ${growCap.toFixed(2)}`);
-      notes.push(`size ${ramp.toFixed(2)} x ${margin} x best ${best.toFixed(2)}`);
+      const best = fullHold ? fullHold.hold : bestOnly;
+      final = Math.max(lo0, margin * best);
+      notes.push(`size ${margin} x best ${best.toFixed(2)}`);
     }
-    if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo.toFixed(2)}x (floor)`);
-    // real-history check: the probe history keeps earlier waves small for the only-X bots, but the level keeps the final sizes. The full planner bot, on the level as it
-    // stands (earlier waves at their final size), must win through wave k on every seed; else the wave shrinks (x0.85) until it does.
+    final = Math.min(final, gMax);
+    if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo0.toFixed(3)}x`);
+    // real history: the full bot on the level as it stands (earlier waves final, later at the template) must win; downward-only converging search, no shrink loop
     if (useFull && o.realHistory !== false && scored) {
-      const winsFull = (g: number): boolean => {
-        const x = JSON.parse(JSON.stringify(m)) as Json; // the whole level, later waves still at the template: the bot plans for the waves to come, as in the real level
-        (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c);
-        if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
-        for (let sd = 1; sd <= seeds; sd++) if (!play(x, "full" as ModelStrategy, sd)) return false;
-        return true;
-      };
-      const f0 = final;
-      for (let i = 0; i < 12 && final > lo0 && !winsFull(final); i++) final = Math.max(lo0, final * 0.85);
-      if (final < f0) notes.push(`real-history: ${f0.toFixed(2)} -> ${final.toFixed(2)}`);
+      ctx = { phase: "real", k };
+      const r = convergeHold((g) => winsAt(setWave(JSON.parse(JSON.stringify(m)) as Json, g), "full", g), final, lo0, final, stop);
+      if (r.hold < final) { notes.push(`real-history: ${final.toFixed(2)} -> ${r.hold.toFixed(2)}`); final = r.hold; }
     }
     const counts = scaleShaped(tpl, final, c);
     waves[k]!["counts"] = counts;
-    prevHp = Math.max(prevHp, countsHp(counts, c));
     if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
-    {
-      const safe = o.counterSize === false ? final : Math.max(lo0, Math.min(final, margin * Math.min(...ss.map((s) => holds[s]!.hold))));
-      probe["waves"][k]["counts"] = scaleShaped(tpl, safe, c);
-      if (gap0 !== undefined) probe["waves"][k]["gap"] = scaleGap(gap0, safe);
-    }
-    if (!scored) notes.push(`not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
+    const minHold = Math.min(...ss.map((s) => holds[s]!.hold));
+    setWave(probe, Math.max(lo0, Math.min(final, minHold / sep))); // one cliff x seed noise (the separation floor) under the weakest hold, so every only-X bot survives the history
+    if (!scored) notes.push(k === 0 ? "opening (not scored)" : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
     const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
     o.onWave?.(tw);
   }
+  // gate recheck at final sizes (the drops changed with the sizes)
+  const miss = out.filter((w) => w.scored).flatMap((w) => { const cn = COUNTER_OF[w.shape ?? ""]; const need = cn ? counterNeed(m, w.k, cn) : 0; return w.budget < need ? [`wave ${w.k}: budget ${w.budget} < need ${need.toFixed(1)}`] : []; });
+  if (miss.length) out[0]!.notes.push(`GATE-MISS at final sizes: ${miss.join("; ")}`);
   const sc = out.filter((w) => w.scored);
   const rules = rulesFor(sc.length, o.rules);
   const verdict = choiceMatters(sc.map((w) => Object.fromEntries(Object.entries(w.holds).map(([s, h]) => [s, h.hold]))), rules);
-  // rows carry the scored waves' own indices
   verdict.rows.forEach((r, i) => { r.k = sc[i]!.k; });
-  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m };
+  // success grid: each mode's stand-in bot on the whole tuned level, first try (no learning); runs until the rate is told apart from the target.
+  // The level difficulty dial f (<= 1, scored waves x f) is the last, finest knob: converging search for the largest f at which every mode meets its row.
+  let modes: ModeCheck[] | undefined, dial: number | undefined;
+  if (o.modes && !o.playFn) {
+    const lastT = Math.max(0, ...waves.map((w) => Number(w["t"] ?? 0)));
+    const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, gap: w["gap"] === undefined ? undefined : Number(w["gap"]) }));
+    const withDial = (f: number): Json => {
+      const x = JSON.parse(JSON.stringify(m)) as Json;
+      out.forEach((tw, k) => { if (!tw.scored) return; const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(base[k]!.counts, f, c); if (base[k]!.gap !== undefined) w["gap"] = scaleGap(base[k]!.gap!, f); });
+      return x;
+    };
+    const check = (x: Json, min: number, max: number, phase: string): ModeCheck[] => (["cadet", "pilot", "captain"] as ModeName[]).map((mode) => {
+      const g = MODE_GRID[mode], mm = modeManifest(x, mode), prof = PROFILES[g.bot]!;
+      let two = 0, three = 0, scorable = false;
+      const r = rateVs((sd) => {
+        const t = Date.now();
+        const y = playBot(mm, prof, sd, { maxTicks: Math.round((lastT + tail) * TPS) });
+        o.log?.({ level: String(m["id"] ?? ""), phase: `${phase}-${mode}`, wave: -1, bot: g.bot, mult: dialNow, stock, seed: sd, won: y.won, ms: Date.now() - t });
+        scorable = y.objectives.length > 0;
+        if (y.won && y.stars >= 2) two++;
+        if (y.won && y.stars >= 3) three++;
+        return y.won;
+      }, g.clear, min, max);
+      return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars: { two: two / r.n, three: three / r.n, scorable } };
+    });
+    let dialNow = 1;
+    const search = convergeHold((f) => { dialNow = f; return check(withDial(f), o.modeMinRuns ?? 5, o.dialMaxRuns ?? 8, "dial").every((x) => x.pass); }, 1, 1 / 16, 1, stop);
+    dial = search.censored === "lo" ? 1 : search.hold;
+    dialNow = dial;
+    if (search.censored === "lo") out[0]!.notes.push("DIAL: no level scale down to 1/16 meets every mode's row");
+    const fx = withDial(dial);
+    (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= out[k]!.scored ? (dial ?? 1) : 1; });
+    modes = check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
+  }
+  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}) };
 }
 
 /** Per-wave markdown table (every wave; unscored ones marked), then the verdict line. */

@@ -8,8 +8,10 @@ import { tuneDefend, tuneTable } from "../packages/generator/src/defendTune.js";
 // hand edit per level; see packages/generator/src/defendTune.ts). Sizes the waves in order on the whole level (maxLive 1, never
 // past 0.9 x the best strategy's hold), runs the choice check on the waves every strategy can afford its first purchase
 // before, and appends one verdict line per level to results.jsonl.
-//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--seeds 4] [--points 6] [--fine 3] [--lo 1] [--hi 256]
-//     [--margin 0.9] [--level 21] [--results C:/Users/dougl/fo-tune-data/defend/results.jsonl] [--json out.json] [--out tuned.json]
+//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--level 21] [--search-seeds 1] [--seeds 4] [--no-modes] [--no-gate]
+//     [--outdir C:/Users/dougl/fo-tune-data/defend/ladder] [--tag name] [--results results.jsonl] [--json out.json] [--out tuned.json]
+// Ladder (outpost-ops#273): pile stock by arithmetic, then per wave a converging hold search (double to the first loss, bisect to x1.10), counter separation >= 1.25,
+// every measurement logged to <outdir>/<tag>-holds.jsonl, then the success grid (Cadet weak, Pilot average, Captain human) and the drop-one test.
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const sv = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const val = (n: string, d: number): number => (sv(n) === undefined ? d : Number(sv(n)));
@@ -18,20 +20,29 @@ const file = args.find((a, i) => a.endsWith(".json") && !flagged.has(i))!;
 const m = JSON.parse(readFileSync(file, "utf8"));
 const seeds = val("seeds", 4);
 const t0 = Date.now();
+const outdir = sv("outdir") ?? "C:/Users/dougl/fo-tune-data/defend/ladder";
+mkdirSync(outdir, { recursive: true });
+const tag = sv("tag") ?? `L${sv("level") ?? "x"}`;
+const holdLog = `${outdir}/${tag}-holds.jsonl`;
 const r = tuneDefend(m, content, {
-  lo: val("lo", 1), hi: val("hi", 64), points: val("points", 6), fine: val("fine", 3), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"),
+  searchSeeds: val("search-seeds", 1), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), gate: !args.includes("--no-gate"),
+  log: (x) => appendFileSync(holdLog, JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  full ${w.full ? w.full.hold.toFixed(2) : "-"}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });
+console.log(`level dial ${r.dial === undefined ? "-" : r.dial.toFixed(3)}`);
+console.log(`pile stock ${r.gate ? `${r.gate.stock} (${r.gate.piles} piles, gate ${r.gate.ok ? "ok" : "FAIL"})` : "unchanged"}`);
+if (r.gate) console.log(r.gate.rows.map((x) => `  wave ${x.k} ${x.counter.split("_")[0]}: need ${x.need.toFixed(1)}, budget ${x.budget}`).join("\n"));
+for (const x of r.modes ?? []) console.log(`mode ${x.mode} (${x.bot}): clear ${x.wins}/${x.runs} = ${(100 * x.rate).toFixed(0)}% vs ${(100 * x.target).toFixed(0)}% ${x.pass ? "PASS" : "FAIL"}${x.decided ? "" : " (undecided at run cap)"}; stars 2+ ${(100 * x.stars.two).toFixed(0)}%, 3 ${(100 * x.stars.three).toFixed(0)}%${x.stars.scorable ? "" : " (not scorable)"}`);
 console.log(`\n${r.id}\n\n${tuneTable(r)}`);
 let sha = "";
 try { sha = execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim(); } catch { /* not a checkout */ }
-const res = sv("results") ?? "C:/Users/dougl/fo-tune-data/defend/results.jsonl";
+const res = sv("results") ?? `${outdir}/results.jsonl`;
 mkdirSync(dirname(res), { recursive: true });
 const line = {
   at: new Date().toISOString(), level: sv("level") ? Number(sv("level")) : null, id: r.id, file, sha, seeds,
   pass: r.verdict.pass, scored: r.waves.filter((w) => w.scored).map((w) => w.k),
-  waves: r.waves.map((w) => ({ k: w.k, shape: w.shape ?? null, holds: Object.fromEntries(Object.entries(w.holds).map(([s, h]) => [s, Math.round(h.hold * 100) / 100])), final: Math.round(w.final * 100) / 100, scored: w.scored })),
-  verdict: r.verdict.verdict, seconds: Math.round((Date.now() - t0) / 1000),
+  waves: r.waves.map((w) => ({ k: w.k, shape: w.shape ?? null, notes: w.notes, holds: Object.fromEntries(Object.entries(w.holds).map(([s, h]) => [s, Math.round(h.hold * 100) / 100])), final: Math.round(w.final * 100) / 100, scored: w.scored })),
+  verdict: r.verdict.verdict, pileStock: r.gate?.stock ?? null, gateOk: r.gate?.ok ?? null, modes: r.modes ?? null, seconds: Math.round((Date.now() - t0) / 1000),
 };
 appendFileSync(res, JSON.stringify(line) + "\n");
 if (sv("json")) writeFileSync(sv("json")!, JSON.stringify({ ...line, result: r.waves, rules: r.rules }, null, 1) + "\n");
@@ -56,5 +67,9 @@ import { TPS } from "../packages/sim/src/index.js";
   }
   console.log("\nreplay of the tuned level (whole level, same seeds):");
   for (const [s, a] of Object.entries(rep)) console.log(`  ${s}: won ${a.won}/${a.runs}; kills ${a.kills}; kills ${Object.entries(a.by).map(([k, n]) => `${k} ${(100 * n / Math.max(1, a.kills)).toFixed(0)}%`).join(" ")}; damage (player=hero, structure=towers, resident=guards, troop=drones) ${Object.entries(a.dmg).map(([k, n]) => `${k} ${(100 * n / Math.max(1, Object.values(a.dmg).reduce((p, q) => p + q, 0))).toFixed(0)}%`).join(" ")}`);
+  const won = (k: string) => rep[k]!.won, runs = rep["full"]!.runs;
+  const dropOne = won("full") === runs && ["turrets", "guards", "drones"].every((d) => won(`without-${d}`) === 0);
+  console.log(`drop-one test: ${dropOne ? "PASS" : "FAIL"} (full ${won("full")}/${runs}; without turrets ${won("without-turrets")}, guards ${won("without-guards")}, drones ${won("without-drones")})`);
+  console.log(`LEVEL ${r.verdict.pass && dropOne && (r.modes ?? []).every((x) => x.pass) ? "PASS" : "FAIL"}: choice ${r.verdict.pass ? "ok" : "FAIL"}, drop-one ${dropOne ? "ok" : "FAIL"}, modes ${(r.modes ?? []).map((x) => `${x.mode} ${x.pass ? "ok" : "FAIL"}`).join(" ")}, ${Math.round((Date.now() - t0) / 1000)} s`);
   if (sv("json")) writeFileSync(sv("json")!.replace(/\.json$/, "-replay.json"), JSON.stringify(rep, null, 1) + "\n");
 }

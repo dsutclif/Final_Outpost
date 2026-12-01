@@ -185,6 +185,12 @@ function warnSide(st: State, cp: Compiled, wave: Compiled["waves"][number], live
  * Waves spawn beyond their attack side(s); hostiles walk to their gate (or an opening), hit the gate
  * until it breaks, then go on to hit the base.
  */
+/**
+ * Live hostile budget (outpost-ops#273, Doug 2026-11-30: 120 until the phone limit is measured). A spawn waits in the queue while this many hostiles are
+ * alive; the wave still counts in full (same total HP, it arrives as a stream). Change here to move the limit; the defend tuner plays with it on.
+ */
+export const LIVE_HOSTILE_BUDGET = 120;
+
 export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
   const W = st.waves;
   const wave = cp.waves[W.idx], M = cp.defense.maxLive;
@@ -215,7 +221,7 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     hint(st, out, wave.shape ? (`wave_${wave.shape}` as const) : "wave_incoming");
   }
   stepApproach(st, cp);
-  while (W.pending.length > 0 && st.tick >= W.pending[0]!.tick) {
+  while (W.pending.length > 0 && st.tick >= W.pending[0]!.tick && st.hostiles.length < LIVE_HOSTILE_BUDGET) {
     const { type, side, retreatPct, standoff, w } = W.pending.shift()!;
     const def = cp.hostiles[type]!;
     const h: HostileState = { id: st.nextHostileId++, type, pos: spawnPoint(st, cp, side), hp: def.hp, hpMax: def.hp, side, target: "core", acc: 0, shotCd: 0, windup: 0, lungeCd: 0 };

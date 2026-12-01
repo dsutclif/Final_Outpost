@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { budgetBefore, firstBuys, rulesFor, tuneDefend } from "../src/defendTune.js";
+import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, rulesFor, setPileStock, tuneDefend, wilson } from "../src/defendTune.js";
 import { shapeSequence, shapeWaves, wavePoints } from "../src/build.js";
 
 type Loose = Record<string, any>;
@@ -45,12 +45,12 @@ describe("defend tuning (B4, outpost-ops#474/#470)", () => {
       const hold = (s === g) === raid ? 2 : 1;
       return n <= base * hold;
     };
-    const r = tuneDefend(level(), content, { seeds: 1, points: 6, fine: 2, lo: 0.4, hi: 4, playFn: play });
-    expect(r.waves.map((w) => w.scored)).toEqual([false, false, false, true]);
+    const r = tuneDefend(level(), content, { seeds: 1, lo: 0.4, playFn: play });
+    expect(r.waves.map((w) => w.scored).slice(0, 2)).toEqual([false, false]);
+    expect(r.waves[3]!.scored).toBe(true);
     expect(rulesFor(2).minBestWaves).toBe(1);
     expect(rulesFor(4).minBestWaves).toBe(2);
     expect(r.waves[3]!.holds[t]!.hold).toBeGreaterThan(r.waves[3]!.holds[g]!.hold);
-    // B5 growth rule: sized as ramp x 0.8 x best hold, then floored at the biggest earlier wave and limited to 2x it
     for (const w of r.waves) expect(w.notes.some((n) => n.startsWith("size "))).toBe(true);
   });
 });
@@ -76,5 +76,38 @@ describe("waves by shape (outpost-ops#474)", () => {
     expect(ws[0]!.counts["hostile.creature"]).toBeUndefined();
     expect(ws[1]!.gap).toBeGreaterThan(0.45);
     expect(ws[3]!.counts["hostile.boss"]).toBe(1);
+  });
+});
+
+describe("converging ladder (outpost-ops#273)", () => {
+  it("doubles to the first loss then bisects to a bracket of x1.10, with no ceiling or shrink loop", () => {
+    const calls: number[] = [];
+    const r = convergeHold((x) => { calls.push(x); return x <= 37; }, 1, 1 / 16, 1e6);
+    expect(r.censored).toBeNull();
+    expect(r.hold).toBeGreaterThan(37 / BRACKET_STOP);
+    expect(r.hold).toBeLessThan(37 * BRACKET_STOP);
+    expect(calls.length).toBeLessThan(14);
+    expect(convergeHold((x) => x <= 0.3, 1, 1 / 16, 64).hold).toBeLessThan(0.33);
+    expect(convergeHold(() => true, 1, 1 / 16, 64).censored).toBe("hi");
+    expect(convergeHold(() => false, 1, 1 / 16, 64).censored).toBe("lo");
+  });
+
+  it("takes its run count from seed noise", () => {
+    expect(rateVs(() => true, 0.8).n).toBeLessThan(24);
+    expect(rateVs((sd) => sd % 2 === 0, 0.9).pass).toBe(false);
+    expect(wilson(5, 5)[0]).toBeLessThan(1);
+  });
+
+  it("sets the smallest pile stock that makes each scored wave counter affordable at its grown price", () => {
+    const m = level();
+    m.params = { "start.currency": 2, "pads.defenceGrowth": 1.1 };
+    m.entities.push({ type: "node.salvage_pile", at: [1, 1] }, { type: "node.salvage_pile", at: [2, 2] });
+    m.waves.forEach((w: Loose, k: number) => { w.shape = k === 1 ? "swarm" : "raider"; });
+    expect(counterNeed(m, 1, d)).toBeGreaterThan(30);
+    const gate = setPileStock(m, content);
+    expect(gate.ok).toBe(true);
+    expect(gate.stock).toBeGreaterThanOrEqual(content.nodes["node.salvage_pile"]!.stock as number);
+    for (const r of gate.rows) expect(r.budget).toBeGreaterThanOrEqual(r.need);
+    expect(m.entities.filter((e: Loose) => e.type === "node.salvage_pile").every((e: Loose) => e.stock === gate.stock)).toBe(true);
   });
 });
