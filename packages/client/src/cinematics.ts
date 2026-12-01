@@ -3,6 +3,7 @@ import crashOpenVideo from "./cinematics/crash_open.mp4";
 import helmetRevealPoster from "./cinematics/helmet_reveal.poster.png";
 import helmetRevealVideo from "./cinematics/helmet_reveal.mp4";
 import titleLoopVideo from "./cinematics/title_loop.mp4";
+import titleLoopHevc from "./cinematics/title_loop_hevc.mp4";
 import type { LiveLook } from "@fo/render-3d";
 import titleLoopPoster from "./cinematics/title_loop.poster.jpg";
 
@@ -49,6 +50,9 @@ export function filmDue(id: string, seen: Readonly<Record<string, number>>, repl
 
 /** The landing screen's muted loop (title.ts); the canvas backdrop stays as its fallback. */
 export const TITLE_LOOP_VIDEO: string = titleLoopVideo;
+/** Same loop in HEVC, smaller for the same look; Safari plays it, other browsers take the H.264 file above. */
+export const TITLE_LOOP_HEVC: string = titleLoopHevc;
+export const TITLE_LOOP_HEVC_TYPE = 'video/mp4; codecs="hvc1"';
 export const TITLE_LOOP_POSTER: string = titleLoopPoster;
 
 /**

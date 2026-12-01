@@ -40,3 +40,14 @@ const fresh = existsSync(built) && statSync(built).mtimeMs > Math.max(statSync(n
     expect(links.findIndex((l) => /as="video"/.test(l))).toBe(0);
   });
 });
+
+describe("title loop files", () => {
+  it("each file is 800 KB or less", () => {
+    for (const f of ["title_loop.mp4", "title_loop_hevc.mp4"]) expect(statSync(new URL(`../src/cinematics/${f}`, import.meta.url)).size).toBeLessThanOrEqual(800_000);
+  });
+  it("prefers the HEVC file for the preload, with a codec type", () => {
+    const names = ["assets/title_loop-a.mp4", "assets/title_loop_hevc-b.mp4"];
+    expect(findTitleVideo(names)).toBe("assets/title_loop_hevc-b.mp4");
+    expect(titleVideoPreloadTag("/", "assets/title_loop_hevc-b.mp4").attrs["type"]).toContain("hvc1");
+  });
+});
