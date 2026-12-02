@@ -986,7 +986,19 @@ export class Brain {
         // just bought something here: step off the pad first (the sim takes no payment until then)
         if (p.padLeave && near(p.pos, pad.pos, cp.pads.range + 6 * U)) {
           const dx = p.pos.x - pad.pos.x, dy = p.pos.y - pad.pos.y, d = Math.hypot(dx, dy) || 1, k = (cp.pads.range + 20 * U) / d;
-          return { pos: { x: Math.round(pad.pos.x + (d < U ? cp.pads.range + 20 * U : dx * k)), y: Math.round(pad.pos.y + (d < U ? 0 : dy * k)) }, r: 4 * U };
+          const off = { x: Math.round(pad.pos.x + (d < U ? cp.pads.range + 20 * U : dx * k)), y: Math.round(pad.pos.y + (d < U ? 0 : dy * k)) };
+          // the sim clears padLeave only off every pad: if that spot sits on a neighbour pad (the hire pad just used), take the nearest clear one
+          const live = st.pads.filter((q) => !q.done && q.visible), clearR = cp.pads.bigRange + 8 * U;
+          if (live.some((q) => near(off, q.pos, clearR))) {
+            let best: Vec | null = null, bd = Infinity;
+            for (let ring = 1; ring <= 4 && !best; ring++) for (let a = 0; a < 16; a++) {
+              const c = { x: Math.round(p.pos.x + Math.cos((a * Math.PI) / 8) * ring * 20 * U), y: Math.round(p.pos.y + Math.sin((a * Math.PI) / 8) * ring * 20 * U) };
+              if (live.some((q) => near(c, q.pos, clearR)) || !this.nav.reachable(p.pos, c)) continue;
+              if (d2(c, pad.pos) < bd) { bd = d2(c, pad.pos); best = c; }
+            }
+            if (best) return { pos: best, r: 4 * U };
+          }
+          return { pos: off, r: 4 * U };
         }
         return { pos: pad.pos, r: 14 * U };
       }
