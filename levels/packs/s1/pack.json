@@ -318,7 +318,7 @@
         "salvage_upgrades",
         "workers"
       ],
-      "goal": "waves_survived",
+      "goal": "boss",
       "rating": 0.315,
       "fun": 0.069,
       "target": 0.4
