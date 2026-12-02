@@ -777,7 +777,7 @@
     "lots.block": 60,
     "lots.street": 0,
     "meters.baseHealth": 12,
-    "pads.defenceGrowth": 1,
+    "pads.defenceGrowth": 1.15,
     "level.budgetSeconds": 480
   },
   "goal": {
