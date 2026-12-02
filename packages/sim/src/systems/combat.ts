@@ -7,10 +7,21 @@ import { spawnDrops } from "./common.js";
 
 export type Attacker = "player" | "resident" | "structure" | "troop";
 
-/** Nearest living hostile strictly within r of p, or null. */
-export function nearestHostile(st: State, p: Vec, r: number): HostileState | null {
+/** Damage a hit of dmg by this attacker does to a hostile of type t: armour off (none for a piercing guard under traits bit 2), troop armour off drone hits. */
+export function landed(cp: Compiled, t: string, dmg: number, by: Attacker): number {
+  const d = cp.hostiles[t];
+  const pierce = by === "resident" && (cp.defense.traits & 2) !== 0;
+  return Math.max(0, dmg - (pierce ? 0 : d?.armour ?? 0) - (by === "troop" ? d?.troopArmour ?? 0 : 0));
+}
+
+/** Under traits bit 1 a unit only engages (targets, chases) attackers its hit can hurt; otherwise every attacker. */
+export const engages = (cp: Compiled, h: HostileState, dmg: number, by: Attacker): boolean => (cp.defense.traits & 1) === 0 || landed(cp, h.type, dmg, by) > 0;
+
+/** Nearest living hostile strictly within r of p, or null; with `hit`, only one that hit can hurt (traits bit 1). */
+export function nearestHostile(st: State, p: Vec, r: number, hit?: { cp: Compiled; dmg: number; by: Attacker }): HostileState | null {
   let best: HostileState | null = null, bd = r * r;
   for (const h of st.hostiles) {
+    if (hit && !engages(hit.cp, h, hit.dmg, hit.by)) continue;
     const dx = h.pos.x - p.x, dy = h.pos.y - p.y, d2 = dx * dx + dy * dy;
     if (d2 < bd) { bd = d2; best = h; }
   }
@@ -53,7 +64,7 @@ export const DAMAGE_BY = new WeakMap<object, Record<string, number>>();
 
 export function hitHostile(st: State, cp: Compiled, h: HostileState, dmg: number, by: Attacker, out: SimEvent[]): void {
   const before = h.hp;
-  h.hp -= Math.max(0, dmg - (cp.hostiles[h.type]?.armour ?? 0) - (by === "troop" ? cp.hostiles[h.type]?.troopArmour ?? 0 : 0));
+  h.hp -= landed(cp, h.type, dmg, by);
   const dealt = before - Math.max(0, h.hp);
   if (dealt > 0) { let d = DAMAGE_BY.get(st); if (!d) DAMAGE_BY.set(st, (d = {})); d[by] = (d[by] ?? 0) + dealt; }
   out.push({ t: "hit", target: "hostile", id: h.id, at: { ...h.pos }, by });

@@ -36,6 +36,8 @@ export interface DefendInput {
   waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number; /** its shot alone (damage per second at a gate or the base; no lunge), fight model */ gun?: number }[] }[];
   /** Damage per hit of each defence class; the sim takes armour (and, for troops, troopArmour) off every hit (combat.ts hitHostile). */
   hit: { tower: number; guard: number; drone: number; player: number };
+  /** Counter traits under test (sim compile.ts defense.traits): 1 = units ignore attackers they cannot hurt, 2 = guards pierce armour. */
+  traits?: number;
   buys: Buy[];
   /** Guard price list entry (repeatable). */
   guard: { cost: number; growth: number; dps: number } | null;
@@ -157,6 +159,7 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
   const pr = D("player.rangedInterval", 0.6);
   return {
     waves, buys, guard,
+    traits: Math.round(Number(c.defaults["combat.traits"] ?? 0)),
     hit: { tower: Number((c.structures["struct.ranged_defense"] as Json | undefined)?.["damage"] ?? 1), guard: Number(hunt?.["damage"] ?? 1), drone: Number(((c.structures["struct.barracks"] as Json | undefined)?.["troops"] as Json | undefined)?.["damage"] ?? 1), player: Number(c.defaults["player.attackDamage"] ?? 1) },
     start: D("start.currency", 0),
     gateHp: gates.length ? Number((c.structures["struct.gate"] as Json)["hp"]) * 1 : 0,
@@ -207,8 +210,9 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
   const FIRST = 2;
   const droneDps = (): number => (droneAt < 0 || !inp.drone ? 0 : fight ? troops * inp.drone.dps : Math.min(inp.drone.max, Math.floor((t - droneAt) / inp.drone.every)) * inp.drone.dps);
   // share of a hit that lands: armour (and troop armour); in the fight model also overkill (a 3-damage hit on a 1-hp body lands 1/3)
-  const land = (hit: number, x: { hp: number; hp0?: number; armour: number; troopArmour: number }, troop: boolean): number => {
-    const eff = hit - x.armour - (troop ? x.troopArmour : 0);
+  const pierce = ((inp.traits ?? 0) & 2) !== 0;
+  const land = (hit: number, x: { hp: number; hp0?: number; armour: number; troopArmour: number }, troop: boolean, guard = false): number => {
+    const eff = hit - (guard && pierce ? 0 : x.armour) - (troop ? x.troopArmour : 0);
     if (eff <= 0) return 0;
     if (!fight) return eff / Math.max(hit, 1e-9);
     const hp0 = x.hp0 ?? x.hp;
@@ -229,7 +233,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     if (hp <= 0) return 0;
     let time = 0;
     for (const x of w.bodies) {
-      const d = ((towerDpsSum * land(H.tower, x, false) + guardDpsSum * land(H.guard, x, false)) * eta + droneDps() * land(H.drone, x, true)) * skill;
+      const d = ((towerDpsSum * land(H.tower, x, false) + guardDpsSum * land(H.guard, x, false, true)) * eta + droneDps() * land(H.drone, x, true)) * skill;
       time += x.hp / Math.max(d, 1e-6);
     }
     return hp / time;
@@ -316,7 +320,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
       if (geo) cap[0] = 0;
       // fight model: a troop shoots the nearest attacker in reach even when its hits do nothing (sim stepTroops: nearestHostile, then stay), so
       // bodies the troops cannot hurt (raiders' troop armour) soak the drones' fire by head count
-      if (fight && cap[3]! > 0) {
+      if (fight && cap[3]! > 0 && ((inp.traits ?? 0) & 1) === 0) {
         let all = 0, soft = 0;
         for (const b of live) if (b.lane === lane && t >= b.enter) { all++; if (land(hits[3]!, b, true) > 0) soft++; }
         if (all > 0) cap[3] = cap[3]! * soft / all;
@@ -337,7 +341,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
         for (let c = 0; c < 4 && b.hp > 1e-9; c++) {
           if (cap[c]! <= 0) continue;
           // share of each hit that lands: max(0, hit - armour - troopArmour for drone troops) / hit
-          const ratio = land(hits[c]!, b, c === 3);
+          const ratio = land(hits[c]!, b, c === 3, c === 1);
           if (ratio <= 0) continue;
           const take = Math.min(cap[c]! * ratio, b.hp);
           b.hp -= take; cap[c]! -= take / ratio; hpDealt += take;

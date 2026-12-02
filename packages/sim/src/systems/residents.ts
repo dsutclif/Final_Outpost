@@ -3,7 +3,7 @@ import type { SimEvent } from "../events.js";
 import { FP, mulDiv, within, type Vec } from "../fixed.js";
 import type { ConverterState, DropState, HostileState, NodeState, PreyState, ResidentState, State } from "../state.js";
 import { attackGate, attackedSide, gatedMove, guardPost, outsideLines, sectionMid } from "./barriers.js";
-import { clearLine, hitHostile, hitPrey, nearestHostile, shotEvent } from "./combat.js";
+import { clearLine, engages, hitHostile, hitPrey, nearestHostile, shotEvent } from "./combat.js";
 import { depotPut, ringPoint, stepDown } from "./common.js";
 import { coreFuelCap, feedCoreWith } from "./core.js";
 import { boxedMove, commanderRevive, downedGuardStep, healedGuard, leashedMove, medicStep } from "./guards.js";
@@ -214,7 +214,7 @@ function pickDrop(st: State, r: ResidentState, role: CompiledRole, drop: DropSta
 }
 
 function guardStep(st: State, cp: Compiled, r: ResidentState, role: CompiledRole, out: SimEvent[]): void {
-  const foe = nearestHostile(st, r.pos, role.attackRange);
+  const foe = nearestHostile(st, r.pos, role.attackRange, { cp, dmg: role.damage, by: "resident" });
   if (foe) {
     if (ready(r, role.attackTicks)) { shotEvent(out, r.pos, foe.pos, foe.id, "resident"); hitHostile(st, cp, foe, role.damage, "resident", out); }
     return;
@@ -224,6 +224,7 @@ function guardStep(st: State, cp: Compiled, r: ResidentState, role: CompiledRole
   if (role.sortie && st.barriers.length > 0) {
     let target: HostileState | null = null, bd = 0;
     for (const h of st.hostiles) {
+      if (!engages(cp, h, role.damage, "resident")) continue;
       const dx = h.pos.x - r.pos.x, dy = h.pos.y - r.pos.y, d = dx * dx + dy * dy;
       if (!target || d < bd) { target = h; bd = d; }
     }

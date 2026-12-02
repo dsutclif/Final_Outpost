@@ -5,7 +5,7 @@ import { FP, isqrt, mulDiv, within, type Vec } from "../fixed.js";
 import { below, between } from "../rng.js";
 import type { BarrierState, HostileState, ResidentState, State, TroopState } from "../state.js";
 import { attackGate, breakSection, firstCrossing, outsideLines, sectionMid } from "./barriers.js";
-import { hitHostile, nearestHostile, shotEvent } from "./combat.js";
+import { engages, hitHostile, nearestHostile, shotEvent } from "./combat.js";
 import { blockedAt, hint, ringPoint, stepDown, walkAround } from "./common.js";
 import { openMids } from "./wallgrid.js";
 import { dropTow } from "./lasso.js";
@@ -331,7 +331,7 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     if (!def.tiers) continue;
     const tier = def.tiers[Math.min(s.level, def.tiers.length) - 1]!;
     s.acc = stepDown(s.acc);
-    const foe = nearestHostile(st, s.pos, tier.range);
+    const foe = nearestHostile(st, s.pos, tier.range, { cp, dmg: def.damage, by: "structure" });
     if (foe && s.acc <= 0) {
       s.acc = tier.rateTicks;
       shotEvent(out, s.pos, foe.pos, foe.id, "structure");
@@ -394,7 +394,7 @@ function stepTroops(st: State, cp: Compiled, out: SimEvent[]): void {
     const T = home ? cp.structures[home.type]!.troops! : null;
     if (!home || !T) continue;
     t.acc = stepDown(t.acc);
-    const foe = nearestHostile(st, t.pos, T.attackRange);
+    const foe = nearestHostile(st, t.pos, T.attackRange, { cp, dmg: T.damage, by: "troop" });
     if (foe) {
       if (t.acc <= 0) { t.acc = T.attackTicks; shotEvent(out, t.pos, foe.pos, foe.id, "troop"); hitHostile(st, cp, foe, T.damage, "troop", out); }
       continue;
@@ -407,6 +407,7 @@ function stepTroops(st: State, cp: Compiled, out: SimEvent[]): void {
     }
     let target: HostileState | null = null, bd = 0;
     for (const h of st.hostiles) {
+      if (!engages(cp, h, T.damage, "troop")) continue;
       const dx = h.pos.x - t.pos.x, dy = h.pos.y - t.pos.y, d = dx * dx + dy * dy;
       if (!target || d < bd) { target = h; bd = d; }
     }

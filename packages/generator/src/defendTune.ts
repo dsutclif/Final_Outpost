@@ -1,6 +1,6 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, onlyProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
+import { playBot, onlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
 import { GAP_STRATEGIES, PROFILES, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
@@ -52,6 +52,8 @@ export interface TuneOptions {
   counterSize?: boolean;
   /** Full-bot real-history check on every scored wave (default on). */
   realHistory?: boolean;
+  /** Measurement only (structural counter tests): per search seed, every only-X bot's hold and the "everything but the counter" bot's hold on every scored wave. Off by default; sizing ignores it. */
+  perSeed?: boolean;
   /** Stamped on every logged record (commit, content hash, ...); the tool fills it. The level id, bot and seed are on the record already. */
   fingerprint?: Record<string, string>;
 }
@@ -99,6 +101,8 @@ export interface TuneWave {
   scored: boolean;
   shape?: string;
   notes: string[];
+  /** perSeed option: per search seed, each bot's hold (only-X bots and without_<counter>). */
+  perSeed?: { seed: number; holds: Record<string, Hold> }[];
 }
 
 export interface TuneResult {
@@ -123,7 +127,9 @@ export function canHurt(c: Content, s: string, t: string): boolean {
     drones_first: Number((c.structures["struct.barracks"] as Json)?.["troops"]?.["damage"] ?? 1) - ta,
   };
   if (Number(c.defaults?.["player.attackDamage"] ?? 1) - arm > 0) return true;
-  return s === "full" ? Object.values(hit).some((x) => x - arm > 0) : (hit[s] ?? 0) - arm > 0;
+  // guards pierce armour under combat.traits bit 2 (sim combat.ts landed)
+  const armOf = (k: string): number => (k === "guards_first" && (Number(c.defaults?.["combat.traits"] ?? 0) & 2) ? 0 : arm);
+  return s === "full" ? Object.entries(hit).some(([k, x]) => x - armOf(k) > 0) : (hit[s] ?? 0) - armOf(s) > 0;
 }
 
 const salvage = (e: Json): number => Number(e["cost"]?.["res.salvage"] ?? Infinity);
@@ -320,7 +326,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const play = (x: Json, s: string, seed: number, mult: number): boolean => {
     const t = Date.now();
     if (o.playFn) { const won = o.playFn(x, s as ModelStrategy, seed); record(ctx.phase, ctx.k, s, mult, seed, won, t); return won; }
-    const y = playBot(x, s === "full" ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
+    const prof = s === "full" ? FULL_BOT : s.startsWith("without_") ? withoutProfile(s.slice(8) as "turrets" | "guards" | "drones") : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones");
+    const y = playBot(x, prof, seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
     record(ctx.phase, ctx.k, s, mult, seed, y.won, t, y.defend);
     return y.won;
   };
@@ -370,6 +377,31 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     }
     const fullHold = holds["full"];
     delete holds["full"];
+    let perSeed: TuneWave["perSeed"];
+    if (o.perSeed && scored && !o.playFn) {
+      // per seed, the same probe history: each only-X bot (history it cannot hurt dropped, as above) and the without-counter bot (no drop)
+      const bots = [...ss as string[], ...(counter ? [`without_${counter.split("_")[0]}`] : [])];
+      const prev = ctx;
+      ctx = { phase: "perseed", k };
+      perSeed = [];
+      for (let sd = 1; sd <= searchSeeds; sd++) {
+        const row: Record<string, Hold> = {};
+        for (const s of bots) {
+          const r = convergeHold((g) => {
+            const x = setWave(cutToWave(probe, k), g);
+            if (!s.startsWith("without_")) for (const w of (x["waves"] as Json[]).slice(0, k)) {
+              const cs = w["counts"] as Record<string, number>;
+              for (const t of Object.keys(cs)) if (!canHurt(c, s, t)) delete cs[t];
+              if (Object.keys(cs).length === 0) cs["hostile.creature"] = 1;
+            }
+            return play(x, s, sd, g);
+          }, o.g0 ?? 1, lo0, gMax, stop);
+          row[s] = { hold: r.hold, censored: r.censored } as Hold;
+        }
+        perSeed.push({ seed: sd, holds: row });
+      }
+      ctx = prev;
+    }
     const bestOnly = Math.max(...Object.values(holds).map((h) => h.hold));
     let final: number;
     const cens: string[] = []; // holds that set the size and were censored (a size tried, not a hold)
@@ -418,7 +450,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const minHold = Math.min(...ss.map((s) => holds[s]!.hold));
     setWave(probe, Math.max(lo0, Math.min(final, minHold / sep))); // one cliff x seed noise (the separation floor) under the weakest hold, so every only-X bot survives the history
     if (!scored) notes.push(k === 0 ? "opening (not scored)" : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
-    const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
+    const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(perSeed ? { perSeed } : {}), ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
     if (scored && cens.length) loud(k, `CENSORED: size set by a censored hold (${cens.join(", ")})`);
     if (starved.length) loud(k, `PROBE-STARVED: probe budget below the first buy (${starved.join("; ")})`);

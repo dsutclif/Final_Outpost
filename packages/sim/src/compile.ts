@@ -316,6 +316,9 @@ export interface Compiled {
   drops: { pickupRange: number; scatterX: number; scatterY: number };
   convParams: { playerOperateRange: number; operatorRange: number; pickupRange: number; hintRange: number };
   defense: {
+    /** Structural counter traits under test (panel 2026-12-02), a bit set from the optional `combat.traits` param (absent: 0, today's rules).
+     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits). */
+    traits: number;
     spawnGapTicks: number; spawnY: number; fleeSpeed: number; spawnMarginX: number; barrierStop: number; barrierHitTicks: number; barrierDamage: number;
     /**
      * #83: attackers appear spawnDist beyond the map edge (the family's defense.spawnDistance, real metres), out of the
@@ -654,6 +657,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
       pickupRange: fp(param("converters.pickupRange")), hintRange: fp(param("converters.hintRange")),
     },
     defense: {
+      traits: Math.round(Number(manifest.params["combat.traits"] ?? c.defaults["combat.traits"] ?? 0)),
       spawnGapTicks: ticks(param("defense.spawnGap")), spawnY: fp(param("defense.spawnY")), fleeSpeed: perTick(param("defense.fleeSpeed")), spawnMarginX: fp(param("defense.spawnMarginX")),
       spawnDist, approach: Math.max(0, spawnDist - Math.abs(fp(param("defense.spawnY")))),
       barrierStop: fp(param("defense.barrierStop")), barrierHitTicks: ticks(param("defense.barrierHitInterval")), barrierDamage: int("defense.barrierDamage"),

@@ -36,7 +36,7 @@ describe("armour on every damage path", () => {
     const bad: string[] = [];
     for (const f of readdirSync(dir)) {
       readFileSync(new URL(f, dir), "utf8").split("\n").forEach((line, i) => {
-        if (f === "combat.ts" && line.includes("h.hp -= Math.max(0, dmg")) return;
+        if (f === "combat.ts" && line.includes("h.hp -= landed(cp, h.type, dmg, by)")) return;
         if (/\b(h|hostile)\.hp\s*(-=|=\s*(Math\.\w+\()?[^=]*-)/.test(line) && !/troop|guard|prey/i.test(line)) bad.push(`${f}:${i + 1}: ${line.trim()}`);
       });
     }
