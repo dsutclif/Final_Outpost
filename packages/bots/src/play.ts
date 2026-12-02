@@ -203,6 +203,8 @@ export interface RunStats {
   salvage: number;
   /** Highest tier any ranged defense reached (0 without one). */
   turretMax: number;
+  /** Ranged defenses standing when the run ended (outpost-ops#209: the build-defenses star). */
+  defensesBuilt: number;
   /** Attack waves cleared when the run ended. */
   wavesCleared: number;
 }
@@ -524,6 +526,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     streakMax: s.streakMax, hired: s.hired, heatMean: heatSum / Math.max(1, heatN),
     admitted: s.admitted, kills: s.kills, salvage: s.salvage, wavesCleared: s.wavesCleared,
     turretMax: st.structures.reduce((a, x) => (cp.structures[x.type]?.tiers ? Math.max(a, x.level) : a), 0),
+    defensesBuilt: st.structures.filter((x) => cp.structures[x.type]?.tiers).length,
   };
   const usedEl: ElementUse = {
     pads: st.pads.filter((p) => p.done || builtPads.has(p.id) || (brain.hiresByPad[p.id] ?? 0) > 0).map((p) => p.id),

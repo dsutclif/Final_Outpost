@@ -324,6 +324,7 @@ function earned(o: Obj, r: BotResult): boolean {
     case "waves_survived": return s.wavesCleared >= Number(o.params["n"]);
     case "salvage": return s.salvage >= Number(o.params["n"]);
     case "turret_level": return s.turretMax >= Number(o.params["n"]);
+    case "build_count": return s.defensesBuilt >= Number(o.params["n"]);
     default: return false;
   }
 }
@@ -360,6 +361,7 @@ function challengeCandidates(fam: Family, goodRuns: BotResult[], allowed: readon
       case "rescue": { const n = Math.floor(pctile(S.map((s) => s.rescued), 0.3)); if (n >= 2) add(k, { n }); break; }
       case "streak": { const n = Math.floor(pctile(S.map((s) => s.streakMax), 0.3) * 0.9); if (n >= 4) add(k, { n: Math.min(STAR_CAPS.streak, n) }); break; }
       case "hire": { const n = Math.floor(pctile(S.map((s) => s.hired), 0.3)); if (n >= 2) add(k, { n }); break; }
+      case "build_count": { const n = Math.floor(pctile(S.map((s) => s.defensesBuilt), 0.3)); if (n >= 2) add(k, { build: "struct.ranged_defense", n }); break; }
       case "turret_level": { const n = Math.floor(pctile(S.map((s) => s.turretMax), 0.3)); if (n >= 2) add(k, { n }); break; }
       default: add(k);
     }
@@ -415,9 +417,12 @@ export function settleObjectives(m: Manifest, ms: Measurement, allowed: readonly
   if (fam === "defend") {
     // R5 #20: a defend level ends on the wave clock, so it gets no time star: a defence purchase star instead,
     // the easiest the human-view (or good) bot earns (the one the most ladder runs earn too).
-    const picks = challengeCandidates(fam, human ? [...human] : good, DEFEND_SECOND, kind)
+    // Wall-free levels (outpost-ops#209) take a build-or-upgrade-defenses star first (build_count of ranged defenses or turret_level).
+    const secondKinds = wallFree ? [...GEN.defendFree.buildStars, ...DEFEND_SECOND] : DEFEND_SECOND;
+    const picks = challengeCandidates(fam, human ? [...human] : good, secondKinds, kind)
       .filter((o) => o.kind !== ordered[0]!.kind && (human ? humanOk(o) : goodShare(o) >= 0.6));
-    const easiest = picks.map((o) => ({ o, n: ladder.filter((r) => earned(o, r)).length })).sort((a, b) => b.n - a.n)[0]?.o;
+    const easyOf = (xs: Obj[]) => xs.map((o) => ({ o, n: ladder.filter((r) => earned(o, r)).length })).sort((a, b) => b.n - a.n)[0]?.o;
+    const easiest = (wallFree ? easyOf(picks.filter((o) => GEN.defendFree.buildStars.includes(o.kind))) : undefined) ?? easyOf(picks);
     log(`defend second: ${picks.map((o) => `${o.kind}${JSON.stringify(o.params)}`).join("; ") || "none"}`);
     const pick = easiest ?? ordered[1];
     if (!pick) return "defend level needs a hire, turret level or salvage star";

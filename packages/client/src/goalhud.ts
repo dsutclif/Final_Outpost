@@ -57,7 +57,7 @@ const GLYPH_OF: Record<string, Glyph> = {
   rescue: "pod", rescue_all: "pod", rescue_before_freeze: "pod", tow_trip: "pod", tow_full_trip: "pod",
   admit: "colonist", population: "colonist", house_all: "colonist", hire: "colonist", no_injuries: "colonist",
   serve_premium: "vip", no_angry_customers: "face", streak: "chain",
-  core_level: "upgrade", converter_level: "upgrade", turret_level: "upgrade", unlock: "upgrade", clear_zones: "upgrade", build: "upgrade",
+  core_level: "upgrade", converter_level: "upgrade", turret_level: "upgrade", build_count: "upgrade", unlock: "upgrade", clear_zones: "upgrade", build: "upgrade",
   waves: "waves", waves_survived: "waves", boss: "skull", survive: "shield", hp_floor: "shield", gate_held: "gate",
   automate: "gear", converters_running: "gear",
 };
