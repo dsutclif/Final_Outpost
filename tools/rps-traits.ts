@@ -6,20 +6,11 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { content } from "../packages/content/src/index.js";
 import { tuneDefend } from "../packages/generator/src/defendTune.js";
+import { applyStep } from "./rps-steps.js";
 
-export function applyStep(c: any, step: string): void {
-  if (step === "base") return;
-  c.defaults["combat.traits"] = step === "C" ? 3 : 1;
-  if (step === "B" || step === "C") {
-    const t = c.structures["struct.ranged_defense"];
-    t.damage = 4;
-    t.tiers = t.tiers.map((x: any) => ({ ...x, rate: x.rate * 2 }));
-  }
-  if (step === "C") c.hostiles["hostile.boss_armoured"].armour = 9;
-}
 
 const [file, step, out, seeds] = process.argv.slice(2).filter((a) => a !== "--");
-if (file && step && out && /rps-traits/.test(process.argv[1] ?? "")) {
+if (file && step && out) {
   applyStep(content, step);
   const m = JSON.parse(readFileSync(file, "utf8"));
   const t0 = Date.now();

@@ -6,7 +6,7 @@
 // Usage: vite-node tools/rps-ledger.ts -- <dir> <step>
 import { readFileSync } from "node:fs";
 import { content } from "../packages/content/src/index.js";
-import { applyStep } from "./rps-traits.js";
+import { applyStep } from "./rps-steps.js";
 
 type J = any;
 const [dir, step] = process.argv.slice(2).filter((a) => a !== "--");
