@@ -550,6 +550,7 @@
   "waves": [
     {
       "t": 6,
+      "shape": "swarm",
       "counts": {
         "hostile.swarmling": 12
       },
@@ -558,6 +559,7 @@
     },
     {
       "t": 20,
+      "shape": "raider",
       "counts": {
         "hostile.swarmling": 29
       },
@@ -566,6 +568,7 @@
     },
     {
       "t": 76,
+      "shape": "swarm",
       "counts": {
         "hostile.swarmling": 49,
         "hostile.raider_humanoid": 7
@@ -575,6 +578,7 @@
     },
     {
       "t": 131,
+      "shape": "swarm",
       "counts": {
         "hostile.swarmling": 163,
         "hostile.raider_humanoid": 24
@@ -584,6 +588,7 @@
     },
     {
       "t": 187,
+      "shape": "warlord",
       "counts": {
         "hostile.swarmling": 227,
         "hostile.raider_humanoid": 37

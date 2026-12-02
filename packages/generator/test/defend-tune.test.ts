@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
 import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, setPileStock, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
@@ -91,6 +92,19 @@ describe("pure mite waves (defend framework Phase 2 recipe)", () => {
     for (const w of ws.filter((x) => x.shape === "swarm")) expect(Object.keys(w.counts)).toEqual(["hostile.swarmling"]);
     expect(ws[1]!.counts["hostile.raider_humanoid"]).toBeGreaterThan(0);
     expect(ws[3]!.counts["hostile.boss_armoured"]).toBeGreaterThan(0);
+  });
+  it("a level that names every wave's shape in its own file keeps that order (Level 15: raider, mites, mites, warlord last, 3 warlords)", () => {
+    const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L015.json", import.meta.url), "utf8")) as Loose;
+    const before = (m.waves as Loose[]).map((w) => wavePoints(w.counts, content));
+    reshapeWaves(m as any, content);
+    const ws = m.waves as Loose[];
+    expect(ws.map((w) => w.shape)).toEqual(["swarm", "raider", "swarm", "swarm", "warlord"]);
+    expect(ws.map((w) => wavePoints(w.counts, content))).toEqual(before);
+    expect(ws[4]!.counts["hostile.boss_armoured"]).toBe(3);
+    // a level without its own shapes still gets the shared sequence
+    const plain: Loose = { waves: [0, 1, 2, 3].map((k) => ({ t: k * 40, counts: { "hostile.swarmling": 300 } })) };
+    reshapeWaves(plain as any, content);
+    expect((plain.waves as Loose[]).map((w) => w.shape)).toEqual(tuneShapes(4));
   });
 });
 
