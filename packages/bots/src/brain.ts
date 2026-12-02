@@ -238,9 +238,12 @@ export class Brain {
     // a goal on the ladder (a tower level, N guards) is bought toward first
     const rank = this.ladderRank(s, st);
     // the first guards come first of all (the guard post stands: hiring is the first purchase)
-    // a strategy bot follows its own order even where the goal path names a purchase: the probe measures defence, not goal speed
+    // a fixed-strategy probe (and the tuner's counter-aware full bot) follows its own order even where the goal path names a purchase: the probe
+    // measures defence, not goal speed. A judgment bot (the mode stand-ins) is a player with the goal card: its chosen strategy orders the defence
+    // buys, but the goal path still comes first (defend Phase 1, Level 10: with the 1.15 price rise a stand-in that bought every tower and Lv2
+    // before the Lv3 goal found it at 188 salvage, 9x its base, after the last wave's drops, and timed out with the base standing).
     const sides = this.stackedSides(st, next);
-    return (rank === 0 || (s.goalPath && ((this.counterNow(st) ?? this.strat()) === undefined)) ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
+    return (rank === 0 || (s.goalPath && ((this.counterNow(st) ?? this.prof.strategy) === undefined)) ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
   }
 
   /** Remaining cost of a pad at its current (automation-taxed) price, per resource. */
