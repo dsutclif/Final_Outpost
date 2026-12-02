@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { content } from "../packages/content/src/index.js";
 import { tuneDefend, tuneTable } from "../packages/generator/src/defendTune.js";
 
@@ -24,24 +25,30 @@ const outdir = sv("outdir") ?? "C:/Users/dougl/fo-tune-data/defend/ladder";
 mkdirSync(outdir, { recursive: true });
 const tag = sv("tag") ?? `L${sv("level") ?? "x"}`;
 const holdLog = `${outdir}/${tag}-holds.jsonl`;
+let sha = "";
+try { sha = execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim() + (execSync("git status --porcelain -- packages tools", { encoding: "utf8" }).trim() ? "+dirty" : ""); } catch { /* not a checkout */ }
+// Fingerprint (Phase 1): every logged number carries the commit, the content hash, the input level file and the run settings (the bot and seed are on each record).
+const fp = { sha, content: createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 12), file: createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12), searchSeeds: String(val("search-seeds", 1)) };
 const r = tuneDefend(m, content, {
   searchSeeds: val("search-seeds", 1), ...(sv("growth") ? { growth: Number(sv("growth")) } : {}), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), gate: !args.includes("--no-gate"),
+  fingerprint: fp,
   log: (x) => appendFileSync(holdLog, JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  full ${w.full ? w.full.hold.toFixed(2) : "-"}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),
 });
 console.log(`level dial ${r.dial === undefined ? "-" : r.dial.toFixed(3)}`);
+console.log(r.warnings.length ? `LOUD WARNINGS (${r.warnings.length}):\n${r.warnings.map((w) => `  ${w}`).join("\n")}` : "loud warnings: none");
+for (const x of r.modes ?? []) console.log(`run log ${x.mode}: warlord reached ${x.warlord.reached}, 2+ guards ${x.warlord.guards2}; deaths by wave [${x.deaths.join(",")}]; peak live ${x.peakLive}; ${x.capSeconds.toFixed(1)} s/run at the live cap`);
 console.log(`pile stock ${r.gate ? `${r.gate.stock} (${r.gate.piles} piles, gate ${r.gate.ok ? "ok" : "FAIL"})` : "unchanged"}`);
 if (r.gate) console.log(r.gate.rows.map((x) => `  wave ${x.k} ${x.counter.split("_")[0]}: need ${x.need.toFixed(1)}, budget ${x.budget}`).join("\n"));
 for (const x of r.modes ?? []) console.log(`mode ${x.mode} (${x.bot}): clear ${x.wins}/${x.runs} = ${(100 * x.rate).toFixed(0)}% vs ${(100 * x.target).toFixed(0)}% ${x.pass ? "PASS" : "FAIL"}${x.decided ? "" : " (undecided at run cap)"}; stars 2+ ${(100 * x.stars.two).toFixed(0)}%, 3 ${(100 * x.stars.three).toFixed(0)}%${x.stars.scorable ? "" : " (not scorable)"}`);
 console.log(`\n${r.id}\n\n${tuneTable(r)}`);
-let sha = "";
-try { sha = execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim(); } catch { /* not a checkout */ }
 const res = sv("results") ?? `${outdir}/results.jsonl`;
 mkdirSync(dirname(res), { recursive: true });
 const line = {
   at: new Date().toISOString(), level: sv("level") ? Number(sv("level")) : null, id: r.id, file, sha, seeds,
   pass: r.verdict.pass, scored: r.waves.filter((w) => w.scored).map((w) => w.k),
   waves: r.waves.map((w) => ({ k: w.k, shape: w.shape ?? null, notes: w.notes, holds: Object.fromEntries(Object.entries(w.holds).map(([s, h]) => [s, Math.round(h.hold * 100) / 100])), final: Math.round(w.final * 100) / 100, scored: w.scored })),
+  fp, warnings: r.warnings, dial: r.dial ?? null,
   verdict: r.verdict.verdict, pileStock: r.gate?.stock ?? null, gateOk: r.gate?.ok ?? null, modes: r.modes ?? null, seconds: Math.round((Date.now() - t0) / 1000),
 };
 appendFileSync(res, JSON.stringify(line) + "\n");

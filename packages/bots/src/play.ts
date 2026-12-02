@@ -1,5 +1,5 @@
 import { content as defaultContent, type Content } from "@fo/content";
-import { DAMAGE_BY, FP, defendWarn, METER_MAX, REWARD_EVENTS, REWARD_GAP_EDGES, TPS, attackedSide, createSim, guardPost, seedRng, starsOf, type Compiled, type Input, type SimEvent, type State, type Vec } from "@fo/sim";
+import { DAMAGE_BY, FP, LIVE_HOSTILE_BUDGET, defendWarn, METER_MAX, REWARD_EVENTS, REWARD_GAP_EDGES, TPS, attackedSide, createSim, guardPost, seedRng, starsOf, type Compiled, type Input, type SimEvent, type State, type Vec } from "@fo/sim";
 import { Brain } from "./brain.js";
 import { TIME_FIXED_GOALS, planBot, type Plan } from "./plan.js";
 import { withLearning, type BotProfile } from "./profiles.js";
@@ -275,6 +275,14 @@ export interface DefendRecord {
   salvageEarned: number;
   salvageSpent: number;
   firstCoreContactS: number;
+  /** Run log (defend Phase 1): the wave the run was lost in (0-based; -1 won or never started); defences bought as "wave:family"
+   * (tower, guard, drone, other; wave -1 = before the first wave); guards standing when the first warlord was on the map (-1: none
+   * came); the most hostiles alive at once; seconds with the live cap full (spawns held back). */
+  waveOfDeath: number;
+  buys: string[];
+  guardsAtWarlord: number;
+  peakLive: number;
+  capSeconds: number;
 }
 
 /** Defend margin: core health only, so the same fight scores the same with or without walls. */
@@ -344,7 +352,8 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const waveN = cp.waves.length;
   const dBase: number[] = Array(waveN).fill(-1), dTowers: number[] = Array(waveN).fill(-1), dLeaks: number[] = Array(waveN).fill(0);
   const leaked = new Set<number>();
-  let dSpent = 0, firstContact = -1, firstWaveTick = -1;
+  let dSpent = 0, firstContact = -1, firstWaveTick = -1, peakLive = 0, capTicks = 0, guardsAtWarlord = -1;
+  const buys: string[] = [];
   let hpMin = 100, overload = false, heatSum = 0, heatN = 0, lastObj = 0;
   let rallyOn = 0, rallyN = 0;
   const loops = new LoopTracker();
@@ -404,6 +413,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       if (e.t === "deposited" && e.to === "sink.core" && e.by === undefined && fuelBefore < coreCap(st, cp) * Math.max(0.5, (plan.policies?.heatFloor ?? 0) + 0.2)) progressed = true;
       if (waveN > 0) {
         if (e.t === "pad_paid" && e.res === "res.salvage") dSpent++;
+        else if (e.t === "built" || e.t === "hired") buys.push(`${st.waves.idx - 1}:${buyFamily(e.t === "built" ? e.build : e.role, cp)}`);
         else if (e.t === "wave_started") {
           const i = e.idx - 1;
           if (i > 0 && i - 1 < waveN) dBase[i - 1] = st.meters.baseHealth / Math.max(1, st.meters.baseHealthMax);
@@ -452,6 +462,12 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     if (brain.isIdle) dead++;
     if (st.core.fuel === 0 || defendWarn(st.meters.baseHealth, st.meters.baseHealthMax) !== "none") { if (warnStart < 0) warnStart = st.tick; }
     else warnStart = -1;
+    if (waveN > 0) {
+      const live = st.hostiles.length;
+      if (live > peakLive) peakLive = live;
+      if (live >= LIVE_HOSTILE_BUDGET) capTicks++;
+      if (guardsAtWarlord < 0 && st.hostiles.some((h) => h.type === WARLORD)) guardsAtWarlord = st.residents.filter((r) => r.status === "ok" && cp.roles[r.role]?.behavior === "guard").length;
+    }
     if (waveN > 0 && st.waves.idx > 0) {
       for (const h of st.hostiles) {
         if (h.target !== "base" || leaked.has(h.id)) continue;
@@ -556,6 +572,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       win: won, stars: st.over ? starsOf(st) : 0, baseHp: dBase, towers: dTowers, leaks: dLeaks,
       salvageEarned: s.salvage, salvageSpent: dSpent,
       firstCoreContactS: firstContact >= 0 && firstWaveTick >= 0 ? (firstContact - firstWaveTick) / TPS : -1,
+      waveOfDeath: won || last < 0 ? -1 : last, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS,
     };
   }
   const res: BotResult = {
@@ -584,6 +601,16 @@ function histMedian(hist: number[] | undefined, count: number, ticks: number): n
     if (acc * 2 >= count) return REWARD_GAP_EDGES[b] ?? 120;
   }
   return 120;
+}
+
+/** The warlord (armoured boss) for the run log. */
+const WARLORD = "hostile.boss_armoured";
+/** Defence family of a built structure or a hired role, for the run log. */
+function buyFamily(id: string, cp: Compiled): string {
+  if (id.startsWith("struct.ranged_defense")) return "tower";
+  if (id.startsWith("struct.barracks")) return "drone";
+  if (cp.roles[id]?.behavior === "guard") return "guard";
+  return "other";
 }
 
 function hashName(s: string): number {

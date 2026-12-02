@@ -1,6 +1,6 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, onlyProfile, FULL_BOT } from "@fo/bots";
+import { playBot, onlyProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
 import { GAP_STRATEGIES, PROFILES, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
@@ -14,6 +14,8 @@ import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scale
 type Json = Record<string, any>;
 
 export interface TuneOptions {
+  /** Where each hold search starts (default 1). The grid-shift check moves it with `lo`. */
+  g0?: number;
   /** Smallest multiplier searched (a wave no bot holds at this is censored "lo"). Default 1/16. */
   lo?: number;
   /** Seeds per search measurement (default 1: one is enough while searching; the mode grid decides its own run count). */
@@ -50,8 +52,11 @@ export interface TuneOptions {
   counterSize?: boolean;
   /** Full-bot real-history check on every scored wave (default on). */
   realHistory?: boolean;
+  /** Stamped on every logged record (commit, content hash, ...); the tool fills it. The level id, bot and seed are on the record already. */
+  fingerprint?: Record<string, string>;
 }
 
+const WARLORD = "hostile.boss_armoured";
 const COUNTER_OF: Record<string, ModelStrategy> = { swarm: "drones_first", raider: "turrets_first", warlord: "guards_first" };
 
 /** Scripted shape sequence for a tuned defend level: wave 0 swarm (mites), then raider / swarm / warlord cycle. No LLM, no per-level edit. */
@@ -96,7 +101,28 @@ export interface TuneWave {
   notes: string[];
 }
 
-export interface TuneResult { id: string; waves: TuneWave[]; verdict: ChoiceVerdict; rules: ChoiceRules; manifest: Json; gate?: PileGate; modes?: ModeCheck[]; /** Level difficulty dial: scored waves x this after the grid search. */ dial?: number }
+export interface TuneResult {
+  id: string; waves: TuneWave[]; verdict: ChoiceVerdict; rules: ChoiceRules; manifest: Json; gate?: PileGate; modes?: ModeCheck[];
+  /** Level difficulty dial: every wave (the opening included) x this after the grid search. */
+  dial?: number;
+  /** Loud warnings (defend Phase 1): a size set by a censored hold, a starved probe, a probe verdict the real level does not replay within
+   * one step, a stand-in that does not field the warlord's counter. Each one means the measurement, not the level, is in question. */
+  warnings: string[];
+}
+
+/** Can the only-X bot for strategy s (its defence class, or the commander's own hit) damage attacker type t at all? Hit - armour > 0;
+ * drone troops also lose troopArmour. The full bot buys every class, so it can hurt anything any class can. */
+export function canHurt(c: Content, s: string, t: string): boolean {
+  const h = (c.hostiles[t] ?? {}) as Json;
+  const arm = Number(h["armour"] ?? 0), ta = Number(h["troopArmour"] ?? 0);
+  const hit: Record<string, number> = {
+    turrets_first: Number((c.structures["struct.ranged_defense"] as Json)?.["damage"] ?? 2),
+    guards_first: Number((c.roles["role.defender"] as Json)?.["damage"] ?? 3),
+    drones_first: Number((c.structures["struct.barracks"] as Json)?.["troops"]?.["damage"] ?? 1) - ta,
+  };
+  if (Number(c.defaults?.["player.attackDamage"] ?? 1) - arm > 0) return true;
+  return s === "full" ? Object.values(hit).some((x) => x - arm > 0) : (hit[s] ?? 0) - arm > 0;
+}
 
 const salvage = (e: Json): number => Number(e["cost"]?.["res.salvage"] ?? Infinity);
 const openAt = (e: Json, k: number): boolean => Number(e["requires"]?.["wave"] ?? 0) <= k;
@@ -239,33 +265,59 @@ export function setPileStock(m: Json, c: Content, maxStock = 64): PileGate {
 }
 
 /** One logged measurement (JSONL): what was played and what happened, for a fitted hold model later. */
-export interface HoldRecord { level: string; phase: string; wave: number; bot: string; mult: number; stock: number | null; seed: number; won: boolean; ms: number }
+export interface HoldRecord {
+  level: string; phase: string; wave: number; bot: string; mult: number; stock: number | null; seed: number; won: boolean; ms: number;
+  /** Run log (Phase 1): wave of death (-1 won), buys "wave:family", guards standing when the warlord came (-1 none), peak live, seconds at the live cap. */
+  death?: number; buys?: string[]; guardsAtWarlord?: number; peakLive?: number; capS?: number;
+  /** Fingerprint: commit, content hash and the like (TuneOptions.fingerprint). Numbers from another fingerprint are stale. */
+  fp?: Record<string, string>;
+}
 
-export interface ModeCheck { mode: ModeName; bot: string; wins: number; runs: number; rate: number; target: number; pass: boolean; decided: boolean; stars: { two: number; three: number; scorable: boolean } }
+export interface ModeCheck {
+  mode: ModeName; bot: string; wins: number; runs: number; rate: number; target: number; pass: boolean; decided: boolean; stars: { two: number; three: number; scorable: boolean };
+  /** Runs where a warlord came, and those that had 2+ guards standing then (Phase 1 gate: 95%). */
+  warlord: { reached: number; guards2: number };
+  /** Runs per wave of death (index = wave), losses only. */
+  deaths: number[];
+  peakLive: number; capSeconds: number;
+}
+
+/** A fingerprint mismatch: the record was measured on other code or content (stale). Keys missing on either side do not count. */
+export function staleKeys(rec: Pick<HoldRecord, "fp">, now: Record<string, string>): string[] {
+  return Object.keys(now).filter((k) => rec.fp?.[k] !== undefined && rec.fp[k] !== now[k]);
+}
 
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
   const ss = o.strategies ?? GAP_STRATEGIES;
   const lo0 = o.lo ?? 1 / 16, searchSeeds = Math.max(1, o.searchSeeds ?? 1), margin = o.holdMargin ?? 0.8;
   const stop = o.bracket ?? BRACKET_STOP, sep = o.separation ?? SEPARATION, tail = o.tailSeconds ?? 900;
   const m = JSON.parse(JSON.stringify(o.playFn ? manifest : repin(manifest))) as Json;
-  m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1, "pads.defenceGrowth": o.growth ?? Number(c.defaults?.["pads.defenceGrowth"] ?? 1) };
+  // price growth has one owner, the level (Phase 1): the tuner keeps the level's pads.defenceGrowth; o.growth overrides it for a run; content is the fallback
+  const growth = o.growth ?? Number(m["params"]?.["pads.defenceGrowth"] ?? c.defaults?.["pads.defenceGrowth"] ?? 1);
+  m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1, "pads.defenceGrowth": growth };
   if (o.reshape) reshapeWaves(m, c);
   const waves = m["waves"] as Json[];
+  const warnings: string[] = [];
+  const out: TuneWave[] = [];
+  const loud = (k: number, s: string): void => { warnings.push(`wave ${k}: ${s}`); out[k]?.notes.push(`LOUD ${s}`); };
   // affordability gate, before the difficulty dial: pile stock
   const gate = o.gate === false ? undefined : setPileStock(m, c);
   const stock = gate ? gate.stock : null;
   let ctx = { phase: "", k: 0 };
+  const lastOf = (x: Json): number => Math.max(0, ...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
+  const record = (phase: string, k: number, bot: string, mult: number, seed: number, won: boolean, t: number, d?: DefendRecord): void => {
+    o.log?.({ level: String(m["id"] ?? ""), phase, wave: k, bot, mult, stock, seed, won, ms: Date.now() - t,
+      ...(d ? { death: d.waveOfDeath, buys: d.buys, guardsAtWarlord: d.guardsAtWarlord, peakLive: d.peakLive, capS: d.capSeconds } : {}),
+      ...(o.fingerprint ? { fp: o.fingerprint } : {}) });
+  };
   const play = (x: Json, s: string, seed: number, mult: number): boolean => {
     const t = Date.now();
-    const won = o.playFn ? o.playFn(x, s as ModelStrategy, seed) : (() => {
-      const last = Math.max(0, ...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
-      return playBot(x, s === "full" ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((last + tail) * TPS) }).won;
-    })();
-    o.log?.({ level: String(m["id"] ?? ""), phase: ctx.phase, wave: ctx.k, bot: s, mult, stock, seed, won, ms: Date.now() - t });
-    return won;
+    if (o.playFn) { const won = o.playFn(x, s as ModelStrategy, seed); record(ctx.phase, ctx.k, s, mult, seed, won, t); return won; }
+    const y = playBot(x, s === "full" ? FULL_BOT : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones"), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
+    record(ctx.phase, ctx.k, s, mult, seed, y.won, t, y.defend);
+    return y.won;
   };
   const probe = JSON.parse(JSON.stringify(m)) as Json; // probe history: earlier waves small enough for every only-X bot, so a wave sized to its counter does not zero the others later
-  const out: TuneWave[] = [];
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
     const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
@@ -288,38 +340,70 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     };
     ctx = { phase: "hold", k };
     const holds: TuneWave["holds"] = {};
+    const notes: string[] = [];
+    const starved: string[] = [];
     const useFull = o.full ?? !o.playFn;
     for (const s of (useFull ? [...ss, "full" as ModelStrategy] : ss)) {
-      // the probe history is small (every only-X bot must survive it), so its drops are fewer than the real level's: the start salvage makes up the difference, so a bot's hold reflects its counter, not a starved purchase list
-      const topUp = (x: Json): Json => { const d = budgetBefore(m, k, c) - budgetBefore(x, k, c); if (d > 0) x["params"] = { ...(x["params"] as Json), "start.currency": Number(x["params"]?.["start.currency"] ?? 0) + d }; return x; };
-      const r = convergeHold((g) => winsAt(topUp(setWave(cutToWave(probe, k), g)), s, g), 1, lo0, gMax, stop);
+      // Phase 1: an only-X bot's probe history drops the attackers it cannot hurt (the warlord for only-towers and only-drones), so its hold
+      // on wave k measures wave k, not a history it could never clear. A wave left empty keeps one creature, so the wave count and times stay.
+      // The old start-coin top-up is gone: coin cannot pay salvage pads, so it never reached a bot. The probe's own budget is checked instead.
+      const prep = (x: Json): Json => {
+        if ((s as string) === "full") return x;
+        for (const w of (x["waves"] as Json[]).slice(0, k)) {
+          const cs = w["counts"] as Record<string, number>;
+          for (const t of Object.keys(cs)) if (!canHurt(c, s, t)) delete cs[t];
+          if (Object.keys(cs).length === 0) cs["hostile.creature"] = 1;
+        }
+        return x;
+      };
+      if (scored && (s as string) !== "full") { const pb = budgetBefore(prep(cutToWave(probe, k)), k, c); if (pb < fb[s]) starved.push(`${s.split("_")[0]} ${pb} < ${fb[s]}`); }
+      const r = convergeHold((g) => winsAt(prep(setWave(cutToWave(probe, k), g)), s, g), o.g0 ?? 1, lo0, gMax, stop);
       const grid = r.points.map(([g]) => g).sort((a, b) => a - b);
       holds[s] = { hold: r.hold, censored: r.censored, shares: grid.map((g) => (r.points.find(([x]) => x === g)![1] ? 1 : 0)), grid };
     }
-    const notes: string[] = [];
     const fullHold = holds["full"];
     delete holds["full"];
     const bestOnly = Math.max(...Object.values(holds).map((h) => h.hold));
     let final: number;
+    const cens: string[] = []; // holds that set the size and were censored (a size tried, not a hold)
     if (counter && holds[counter]) {
-      // sized to its counter: the counter's only-X bot holds it, the next-best only-X bot loses it, at least `sep` apart; between them (geometric middle); the full bot must still hold it
-      const cH = holds[counter]!.hold, nb = Math.max(0, ...ss.filter((s) => s !== counter).map((s) => holds[s]!.hold));
-      final = cH >= sep * nb ? Math.sqrt(cH * Math.max(nb, 1e-9)) : cH / stop;
-      if (cH < sep * nb) notes.push(`NOT-SEPARATED ${(cH / Math.max(nb, 1e-9)).toFixed(2)} < ${sep}`);
-      if (fullHold && fullHold.censored !== "hi" && final > fullHold.hold / stop) { notes.push(`full-bot-limited: ${final.toFixed(2)} -> ${(fullHold.hold / stop).toFixed(2)}`); final = fullHold.hold / stop; }
-      notes.push(`counter ${counter.split("_")[0]} ${cH.toFixed(2)} next ${nb.toFixed(2)} -> ${final.toFixed(2)}`);
+      const cH = holds[counter]!.hold, others = ss.filter((s) => s !== counter), nb = Math.max(0, ...others.map((s) => holds[s]!.hold));
+      if (holds[counter]!.censored) cens.push(`${counter.split("_")[0]} ${holds[counter]!.censored}`);
+      if (others.every((s) => holds[s]!.censored === "lo")) {
+        // Phase 1 hard counter: no other only-X bot holds even the smallest size, so there is no next-best hold to sit between; the size is
+        // one separation step under the counter's hold. (The old geometric middle with the smallest size tried followed the search grid.)
+        final = cH / sep;
+        notes.push(`hard counter ${counter.split("_")[0]} ${cH.toFixed(2)} / ${sep} -> ${final.toFixed(2)}`);
+      } else {
+        // soft: the counter's only-X bot holds it, the next-best loses it, at least `sep` apart; between them (geometric middle)
+        final = cH >= sep * nb ? Math.sqrt(cH * Math.max(nb, 1e-9)) : cH / stop;
+        if (cH < sep * nb) notes.push(`NOT-SEPARATED ${(cH / Math.max(nb, 1e-9)).toFixed(2)} < ${sep}`);
+        const nbS = others.find((s) => holds[s]!.hold === nb);
+        if (nbS && holds[nbS]!.censored && cH >= sep * nb) cens.push(`${nbS.split("_")[0]} ${holds[nbS]!.censored}`);
+        notes.push(`counter ${counter.split("_")[0]} ${cH.toFixed(2)} next ${nb.toFixed(2)} -> ${final.toFixed(2)}`);
+      }
+      if (fullHold && fullHold.censored !== "hi" && final > fullHold.hold / stop) {
+        notes.push(`full-bot-limited: ${final.toFixed(2)} -> ${(fullHold.hold / stop).toFixed(2)}`); final = fullHold.hold / stop;
+        if (fullHold.censored) cens.push(`full ${fullHold.censored}`);
+      }
     } else {
       const best = fullHold ? fullHold.hold : bestOnly;
       final = Math.max(lo0, margin * best);
       notes.push(`size ${margin} x best ${best.toFixed(2)}`);
+      if (scored && fullHold?.censored) cens.push(`full ${fullHold.censored}`);
     }
     final = Math.min(final, gMax);
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${lo0.toFixed(3)}x`);
     // real history: the full bot on the level as it stands (earlier waves final, later at the template) must win; downward-only converging search, no shrink loop
+    let replay: string | undefined;
     if (useFull && o.realHistory !== false && scored) {
       ctx = { phase: "real", k };
       const r = convergeHold((g) => winsAt(cutToWave(setWave(JSON.parse(JSON.stringify(m)) as Json, g), k), "full", g), final, lo0, final, stop);
-      if (r.hold < final) { notes.push(`real-history: ${final.toFixed(2)} -> ${r.hold.toFixed(2)}`); final = r.hold; }
+      if (r.hold < final) {
+        notes.push(`real-history: ${final.toFixed(2)} -> ${r.hold.toFixed(2)}`);
+        if (r.hold * stop < final) replay = `NO-REPLAY: probe size ${final.toFixed(2)}, the real level holds only ${r.hold.toFixed(2)} (more than one step)`;
+        final = r.hold;
+      }
     }
     const counts = scaleShaped(tpl, final, c);
     waves[k]!["counts"] = counts;
@@ -329,6 +413,9 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (!scored) notes.push(k === 0 ? "opening (not scored)" : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
     const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
+    if (scored && cens.length) loud(k, `CENSORED: size set by a censored hold (${cens.join(", ")})`);
+    if (starved.length) loud(k, `PROBE-STARVED: probe budget below the first buy (${starved.join("; ")})`);
+    if (replay) loud(k, replay);
     o.onWave?.(tw);
   }
   // gate recheck at final sizes (the drops changed with the sizes)
@@ -339,40 +426,52 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const verdict = choiceMatters(sc.map((w) => Object.fromEntries(Object.entries(w.holds).map(([s, h]) => [s, h.hold]))), rules);
   verdict.rows.forEach((r, i) => { r.k = sc[i]!.k; });
   // success grid: each mode's stand-in bot on the whole tuned level, first try (no learning); runs until the rate is told apart from the target.
-  // The level difficulty dial f (<= 1, scored waves x f) is the last, finest knob: converging search for the largest f at which every mode meets its row.
+  // The level difficulty dial f (<= 1, every wave x f, the opening included: Phase 1) is the last, finest knob: converging search for the largest f at which every mode meets its row.
   let modes: ModeCheck[] | undefined, dial: number | undefined;
   if (o.modes && !o.playFn) {
-    const lastT = Math.max(0, ...waves.map((w) => Number(w["t"] ?? 0)));
+    const lastT = lastOf(m);
     const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, gap: w["gap"] === undefined ? undefined : Number(w["gap"]) }));
     const withDial = (f: number): Json => {
       const x = JSON.parse(JSON.stringify(m)) as Json;
-      out.forEach((tw, k) => { if (!tw.scored) return; const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(base[k]!.counts, f, c); if (base[k]!.gap !== undefined) w["gap"] = scaleGap(base[k]!.gap!, f); });
+      base.forEach((b, k) => { const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(b.counts, f, c); if (b.gap !== undefined) w["gap"] = scaleGap(b.gap, f); });
       return x;
     };
+    let dialNow = 1;
     const check = (x: Json, min: number, max: number, phase: string): ModeCheck[] => (["cadet", "pilot", "captain"] as ModeName[]).map((mode) => {
       const g = MODE_GRID[mode], mm = modeManifest(x, mode), prof = PROFILES[g.bot]!;
-      let two = 0, three = 0, scorable = false;
+      let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0;
+      const deaths: number[] = [];
       const r = rateVs((sd) => {
         const t = Date.now();
         const y = playBot(mm, prof, sd, { maxTicks: Math.round((lastT + tail) * TPS) });
-        o.log?.({ level: String(m["id"] ?? ""), phase: `${phase}-${mode}`, wave: -1, bot: g.bot, mult: dialNow, stock, seed: sd, won: y.won, ms: Date.now() - t });
+        record(`${phase}-${mode}`, -1, g.bot, dialNow, sd, y.won, t, y.defend);
         scorable = y.objectives.length > 0;
         if (y.won && y.stars >= 2) two++;
         if (y.won && y.stars >= 3) three++;
+        const d = y.defend;
+        if (d) {
+          if (d.guardsAtWarlord >= 0) { reached++; if (d.guardsAtWarlord >= 2) guards2++; }
+          if (d.waveOfDeath >= 0) deaths[d.waveOfDeath] = (deaths[d.waveOfDeath] ?? 0) + 1;
+          peak = Math.max(peak, d.peakLive); capS += d.capSeconds;
+        }
         return y.won;
       }, g.clear, min, max);
-      return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars: { two: two / r.n, three: three / r.n, scorable } };
+      return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars: { two: two / r.n, three: three / r.n, scorable },
+        warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), peakLive: peak, capSeconds: capS / r.n };
     });
-    let dialNow = 1;
     const search = convergeHold((f) => { dialNow = f; return check(withDial(f), o.modeMinRuns ?? 5, o.dialMaxRuns ?? 8, "dial").every((x) => x.pass); }, 1, 1 / 16, 1, stop);
     dial = search.censored === "lo" ? 1 : search.hold;
     dialNow = dial;
     if (search.censored === "lo") out[0]!.notes.push("DIAL: no level scale down to 1/16 meets every mode's row");
     const fx = withDial(dial);
-    (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= out[k]!.scored ? (dial ?? 1) : 1; });
+    (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= dial ?? 1; });
     modes = check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
+    // loud: on a warlord level, a stand-in that does not field the warlord's counter (2+ guards when it comes) in 95% of the runs that reach it
+    if (waves.some((w) => ((w["counts"] as Record<string, number>)[WARLORD] ?? 0) > 0)) for (const x of modes) {
+      if (x.warlord.reached > 0 && x.warlord.guards2 < 0.95 * x.warlord.reached) warnings.push(`mode ${x.mode} (${x.bot}): 2+ guards in only ${x.warlord.guards2}/${x.warlord.reached} runs that reached the warlord`);
+    }
   }
-  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}) };
+  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, warnings, ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}) };
 }
 
 /** Per-wave markdown table (every wave; unscored ones marked), then the verdict line. */
