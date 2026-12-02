@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, rulesFor, setPileStock, tuneDefend, wilson } from "../src/defendTune.js";
-import { shapeSequence, shapeWaves, wavePoints } from "../src/build.js";
+import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, setPileStock, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
+import { GEN, shapeSequence, shapeWaves, wavePoints } from "../src/build.js";
 
 type Loose = Record<string, any>;
 const t = "turrets_first", g = "guards_first", d = "drones_first";
@@ -76,6 +76,21 @@ describe("waves by shape (outpost-ops#474)", () => {
     expect(ws[0]!.counts["hostile.creature"]).toBeUndefined();
     expect(ws[1]!.gap).toBeGreaterThan(0.45);
     expect(ws[3]!.counts["hostile.boss"]).toBe(1);
+  });
+});
+
+describe("pure mite waves (defend framework Phase 2 recipe)", () => {
+  it("the recipe makes every swarm wave mites only, keeping its points; raider and warlord waves are unchanged", () => {
+    expect(GEN.defendCounters.shapes.swarm.raider).toBe(0);
+    const m: Loose = { waves: [0, 1, 2, 3, 4, 5].map((k) => ({ t: k * 40, gap: 0.45, counts: { "hostile.swarmling": 400, "hostile.raider_humanoid": 60, "hostile.creature": 20, ...(k >= 3 ? { "hostile.boss_armoured": 2 } : {}) } })) };
+    const before = (m.waves as Loose[]).map((w) => wavePoints(w.counts, content));
+    reshapeWaves(m as any, content);
+    const ws = m.waves as Loose[];
+    expect(ws.map((w) => w.shape)).toEqual(tuneShapes(6));
+    expect(ws.map((w) => wavePoints(w.counts, content))).toEqual(before);
+    for (const w of ws.filter((x) => x.shape === "swarm")) expect(Object.keys(w.counts)).toEqual(["hostile.swarmling"]);
+    expect(ws[1]!.counts["hostile.raider_humanoid"]).toBeGreaterThan(0);
+    expect(ws[3]!.counts["hostile.boss_armoured"]).toBeGreaterThan(0);
   });
 });
 
