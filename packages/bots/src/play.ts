@@ -304,13 +304,18 @@ function ladderLeft(st: State, cp: Compiled): number {
   return any ? left : -1;
 }
 
+/** The plan playBot builds for a profile (`only` and counter-aware bots get guards forced into it). */
+export function planFor(manifest: unknown, content: Content, profile: BotProfile): Plan {
+  return planBot(manifest, content, profile.only !== undefined || profile.counterAware === true);
+}
+
 export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, opts: BotOptions = {}): BotResult {
   const content = opts.content ?? defaultContent;
   const sim = createSim({ ...(manifest as object), seed }, { content });
   const cp = sim.compiled, st = sim.state;
   // level.budgetSeconds is a rating input only (DECISIONS 9b); the sim never fails on it.
   const budgetS = opts.timeBudgetSeconds ?? cp.level.budgetSeconds;
-  const plan = opts.plan ?? planBot(manifest, content, profileIn.only !== undefined || profileIn.counterAware === true);
+  const plan = opts.plan ?? planFor(manifest, content, profileIn);
   const profile = withLearning(profileIn, opts.attempt ?? 0);
   const rng = seedRng((seed * 2654435761 + hashName(profile.name)) >>> 0);
   const brain = new Brain(cp, plan, profile, rng, content);
