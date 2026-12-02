@@ -57,7 +57,7 @@ describe("ruler: coverage", () => {
     const m = level();
     expect(coverage(m, c, planFor(m, c, FULL_BOT)).ok).toBe(false);
   });
-  it.fails("the stand-in bots (every rung and the human) cover every attacker, whole level and each history", () => {
+  it("the stand-in bots (every rung and the human) cover every attacker, whole level and each history", () => {
     for (const name of ["good", "average", "weak", "novice", "floor", "human"]) {
       const r = coverageHistories(level(), content, PROFILES[name]!);
       expect(r.ok, `${name}: ${JSON.stringify(r.whole.gaps)}`).toBe(true);
@@ -74,7 +74,7 @@ describe("ruler: leak", () => {
     expect(s.waves[0]).toEqual(m.waves[0]);
   });
   // money is tight (start 25): every buy is a choice, so a buy that moves with an unseen wave shows up
-  it.fails("the stand-in bots do not change a buy for a wave that is not on screen (today: they read the level file)", () => {
+  it("the stand-in bots do not change a buy for a wave that is not on screen", () => {
     const bad: string[] = [];
     for (const name of ["good", "average", "human"]) for (const seed of [1, 2, 3]) {
       const r = leak(level(), PROFILES[name]!, seed, content);

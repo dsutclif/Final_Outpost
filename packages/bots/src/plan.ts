@@ -90,7 +90,13 @@ const SIDE_DIR: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [
 /** How far a med bay pad may stand from a gate and still serve the guards who fall there (R5 #26). */
 export const MEDIC_FAR_BAY = medicData.farBay;
 
-export function planBot(manifestIn: unknown, c: Content = defaultContent, forceGuards = false): Plan {
+/** The "Defeat the warlord" goal card: a boss goal or objective, or (until levels carry the card) a boss or armoured attacker in a wave. One bit, no wave sizes. */
+export function warlordCard(m: Pick<Manifest, "goal" | "objectives" | "waves">, c: Content): boolean {
+  if (m.goal.type === "boss" || (m.objectives ?? []).some((o) => o.kind === "boss")) return true;
+  return m.waves.some((w) => Object.keys(w.counts).some((h) => { const d = c.hostiles[h] as { boss?: boolean; armour?: number } | undefined; return !!d?.boss || Number(d?.armour ?? 0) > 0; }));
+}
+
+export function planBot(manifestIn: unknown, c: Content = defaultContent, _forceGuards = false): Plan {
   const m = ManifestSchema.parse(manifestIn);
   const pads = m.entities.filter((e): e is PadEnt => e.type === "pad.hire" || e.type === "pad.build");
   const byId = new Map(pads.map((p) => [p.id, p] as const));
@@ -312,9 +318,9 @@ export function planBot(manifestIn: unknown, c: Content = defaultContent, forceG
   const towerGoal = defenseOn && !["turret_level", "hire", "build"].includes(g.type);
   if (defenseOn) {
     for (const t of buildPads("struct.ranged_defense")) add(t.id, "defense", { goalPath: towerGoal });
-    const counts = m.waves.map((w) => Object.values(w.counts).reduce((a, b) => a + b, 0));
-    const scaling = counts.length >= 2 && counts[counts.length - 1]! > counts[0]!;
-    if (scaling || forceGuards) {
+    // Guards are always on the plan of a defend level (Phase 0b: the old rule compared the first and last wave sizes, which a player cannot see; a warlord
+    // on the goal card makes them the counter, see warlordCard). Nothing here reads the waves to come.
+    {
       const trainers = hires.filter((h) => role(h.role.role)?.behavior === "guard");
       // With a med bay, two colonists stay untrained so injuries (and healing) still happen.
       const medic = (pads.some((p) => p.type === "pad.build" && p.build === "struct.medical") ? 2 : 0) + hires.filter((h) => role(h.role.role)?.behavior === "medic").length;

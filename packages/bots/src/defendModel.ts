@@ -30,10 +30,10 @@ export const DEFEND_FIT: DefendFit = {
 
 type Json = Record<string, any>;
 interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number }
-interface Body { hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number }
+interface Body { hp0?: number; shot?: number; type?: string; hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number }
 
 export interface DefendInput {
-  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number }[] }[];
+  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number }[] }[];
   /** Damage per hit of each defence class; the sim takes armour (and, for troops, troopArmour) off every hit (combat.ts hitHostile). */
   hit: { tower: number; guard: number; drone: number; player: number };
   buys: Buy[];
@@ -51,6 +51,11 @@ export interface DefendInput {
   innerWalk: number;
   /** defense.maxLive and defense.overlapMin (S1): waves on the field at once, and the least seconds between two starts. 1 = one at a time. */
   maxLive: number;
+  /** Idle colonists the level starts with: the guards a buyer can train (fight model; the fit's fixed guardsMax is the old rule). */
+  colonists?: number;
+  /** Damage a guard takes before it goes down (role hp less the down share, content guards.downPct) and the hit points of a barracks troop (fight model). */
+  guardDown?: number;
+  troopHp?: number;
   overlapMin: number;
   /** The barracks Lv2 pad (S0 "drones"): price and the troops it trains (one per `every` s, up to `max`, `dps` each). */
   drone: { id: string; cost: number; every: number; max: number; dps: number } | null;
@@ -59,8 +64,17 @@ export interface DefendInput {
 /** The fixed defence strategies the generator probes (spec section 2): the order the model buys in. */
 export type ModelStrategy = "turrets_first" | "guards_first" | "drones_first";
 /** Start the run from a live state (defend S3): time, wallet, pads already built (by pad id), guards fielded, drone upgrade built, waves already started; `waves` stops after that many more waves have cleared. */
-export interface ModelFrom { t: number; scrap: number; bought: ReadonlySet<string>; guards: number; drone: boolean; waveIdx: number; waves?: number }
-export interface PredictOptions { from?: ModelFrom; dt?: number; strategy?: ModelStrategy | undefined; /** Multiplies every wave's attacker count (breaking-volume probe). */ volume?: number; /** Per-wave multipliers (wave index from 0; missing = `volume`), the defend gap placement (S4). */ volumes?: number[]; /** Replaces fit.eta (per-strategy fit). */ eta?: number }
+export interface ModelFrom { t: number; scrap: number; bought: ReadonlySet<string>; guards: number; drone: boolean; waveIdx: number; waves?: number; /** fight model: guards hired so far (the price steps), hires left (idle colonists), live drone troops, a medic is hired */ hires?: number; hiresLeft?: number; troops?: number; medic?: boolean }
+export interface PredictOptions { from?: ModelFrom; dt?: number; strategy?: ModelStrategy | undefined; /** Multiplies every wave's attacker count (breaking-volume probe). */ volume?: number; /** Per-wave multipliers (wave index from 0; missing = `volume`), the defend gap placement (S4). */ volumes?: number[]; /** Replaces fit.eta (per-strategy fit). */ eta?: number;
+  /**
+   * The fight model (Phase 0 A, 2026-12-01; off = the fitted v0 model the generator and its fixtures use). Armour and overkill together set the share of a hit
+   * that lands (a 3-damage guard hit on a 1-hp mite lands 1/3); attackers within reach shoot the defenders' people (guards and drone troops share the fire by
+   * head count): a guard goes down after `guardDown` damage and is lost without a medic (back after 15 s with one), a troop dies at `troopHp`; guards can be
+   * hired only while colonists are left (inp.colonists, not a fixed 4); troops start from the live count and grow one per `every` s while the barracks stands.
+   */
+  fight?: boolean;
+  /** Buy only this defence class (the counter check: which class holds a wave). */
+  only?: "tower" | "guard" | "drone" }
 
 const towerDps = (c: Content, tier: number): number => {
   const t = c.structures["struct.ranged_defense"]?.tiers as { rate: number }[] | undefined;
@@ -114,7 +128,8 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
     bodies: Object.entries(w["counts"] as Record<string, number>).flatMap(([k, n]) => {
       const h = c.hostiles[k] as Json;
       const drop = Number(h["drops"]?.["res.salvage"] ?? 0);
-      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0) }));
+      const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
+      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), type: k, shot }));
     }),
   }));
   const pr = D("player.rangedInterval", 0.6);
@@ -125,7 +140,9 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
     gateHp: gates.length ? Number((c.structures["struct.gate"] as Json)["hp"]) * 1 : 0,
     baseHp: D("meters.baseHealth", 15), baseHit: D("defense.baseHitInterval", 1.6), gateHit: D("defense.barrierHitInterval", 1),
     quiet: D("defense.waveQuiet", 8), reach: 100, laneLen: Object.keys(laneLen).length ? laneLen : { n: core ? Number(core["at"][1]) : 600 },
-    playerDps: 1 / pr, innerWalk: 4, maxLive: Math.max(1, D("defense.maxLive", 1)), overlapMin: D("defense.overlapMin", 6), drone,
+    playerDps: 1 / pr, innerWalk: 4, colonists: ((mm["people"] ?? []) as Json[]).filter((p) => p["role"] === "idle").length,
+    guardDown: hunt ? Math.ceil(Number(hunt["hp"] ?? 15) * (1 - Number(c.defaults["guards.downPct"] ?? 25) / 100)) : 12, troopHp: Number(((c.structures["struct.barracks"] as Json | undefined)?.["troops"] as Json | undefined)?.["hp"] ?? 14),
+    maxLive: Math.max(1, D("defense.maxLive", 1)), overlapMin: D("defense.overlapMin", 6), drone,
   };
 }
 
@@ -140,19 +157,30 @@ export interface DefendResult { rho: number; damage: number; budget: number; per
  */
 export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOrOpts: number | PredictOptions = 0.25): DefendResult {
   const o: PredictOptions = typeof dtOrOpts === "number" ? { dt: dtOrOpts } : dtOrOpts;
-  const dt = o.dt ?? 0.25, strategy = o.strategy, eta = o.eta ?? fit.eta;
+  const dt = o.dt ?? 0.25, strategy = o.strategy, eta = o.eta ?? fit.eta, fight = !!o.fight, only = o.only;
   const sides = [...new Set(inp.waves.map((w) => w.side))];
   const lanes = Math.max(1, sides.length);
   const budget = inp.gateHp + inp.baseHp;
   let scrap = inp.start, t = 0, damage = 0, gate = inp.gateHp, base = inp.baseHp, hpDealt = 0, hpTotal = 0;
   const bought = new Set<number>();
   let towerDpsSum = 0, guardDpsSum = 0, guards = 0, waveIdx = 0, active = false, quietUntil = 0, lastStart = -1e9, droneAt = -1;
+  let hires = 0, hiresLeft = inp.colonists ?? fit.guardsMax, troops = 0, troopClock = 0, gDmg = 0, tDmg = 0, medic = false;
+  const back: number[] = [];
+  const gDown = inp.guardDown ?? 12, tHp = inp.troopHp ?? 14, gDpsOne = inp.guard?.dps ?? 0;
   const pending: (Body & { at: number; lane: string; w: number })[] = [];
   const live: (Body & { lane: string; w: number })[] = [];
   const perWave: DefendResult["perWave"] = [];
   const towerOwned = new Set<number>();
   const FIRST = 2;
-  const droneDps = (): number => (droneAt < 0 || !inp.drone ? 0 : Math.min(inp.drone.max, Math.floor((t - droneAt) / inp.drone.every)) * inp.drone.dps);
+  const droneDps = (): number => (droneAt < 0 || !inp.drone ? 0 : fight ? troops * inp.drone.dps : Math.min(inp.drone.max, Math.floor((t - droneAt) / inp.drone.every)) * inp.drone.dps);
+  // share of a hit that lands: armour (and troop armour); in the fight model also overkill (a 3-damage hit on a 1-hp body lands 1/3)
+  const land = (hit: number, x: { hp: number; hp0?: number; armour: number; troopArmour: number }, troop: boolean): number => {
+    const eff = hit - x.armour - (troop ? x.troopArmour : 0);
+    if (eff <= 0) return 0;
+    if (!fight) return eff / Math.max(hit, 1e-9);
+    const hp0 = x.hp0 ?? x.hp;
+    return hp0 / (Math.ceil(hp0 / eff - 1e-9) * hit);
+  };
   // rank of a purchase class under the strategy (lower buys first); the default has no ranks
   const rank = (cls: "tower" | "guard" | "drone"): number => {
     if (!strategy) return 0;
@@ -168,8 +196,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     if (hp <= 0) return 0;
     let time = 0;
     for (const x of w.bodies) {
-      const land = (hit: number, troop: boolean): number => Math.max(0, hit - x.armour - (troop ? x.troopArmour : 0)) / Math.max(hit, 1e-9);
-      const d = ((towerDpsSum * land(H.tower, false) + guardDpsSum * land(H.guard, false)) * eta + droneDps() * land(H.drone, true)) * skill;
+      const d = ((towerDpsSum * land(H.tower, x, false) + guardDpsSum * land(H.guard, x, false)) * eta + droneDps() * land(H.drone, x, true)) * skill;
       time += x.hp / Math.max(d, 1e-6);
     }
     return hp / time;
@@ -183,19 +210,20 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
       inp.buys.forEach((b, i) => {
         if (bought.has(i) || b.wave > waveIdx) return;
         if (b.tier! > 1 && !towerOwned.has(b.tower!)) return;
+        if (only && only !== "tower") return;
         if (b.cost > scrap) { blocked = Math.min(blocked, rank("tower")); return; }
         consider(i, b.dps / b.cost, rank("tower"), false, false);
       });
-      if (inp.guard && guards < fit.guardsMax) {
-        const gc = Math.ceil(inp.guard.cost * inp.guard.growth ** guards);
+      if (inp.guard && (!only || only === "guard") && (fight ? hiresLeft > 0 : guards < fit.guardsMax)) {
+        const gc = Math.ceil(inp.guard.cost * inp.guard.growth ** (fight ? hires : guards));
         if (gc <= scrap) consider(-2, inp.guard.dps / gc, rank("guard"), true, false); else blocked = Math.min(blocked, rank("guard"));
       }
-      if (strategy && inp.drone && droneAt < 0) {
+      if ((strategy || only) && inp.drone && droneAt < 0 && (!only || only === "drone")) {
         if (inp.drone.cost <= scrap) consider(-3, (inp.drone.dps * inp.drone.max) / inp.drone.cost, rank("drone"), false, true); else blocked = Math.min(blocked, rank("drone"));
       }
       if (best === -1 || (strategy && blocked < br)) return;
-      if (bd) { scrap -= inp.drone!.cost; droneAt = t; }
-      else if (bg) { scrap -= Math.ceil(inp.guard!.cost * inp.guard!.growth ** guards); guards++; guardDpsSum += inp.guard!.dps; }
+      if (bd) { scrap -= inp.drone!.cost; droneAt = t; troopClock = 0; }
+      else if (bg) { scrap -= Math.ceil(inp.guard!.cost * inp.guard!.growth ** (fight ? hires : guards)); guards++; hires++; hiresLeft--; guardDpsSum += inp.guard!.dps; }
       else { const b = inp.buys[best]!; scrap -= b.cost; bought.add(best); towerDpsSum += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); }
     }
   };
@@ -204,7 +232,8 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     const f = o.from;
     t = f.t; scrap = f.scrap; waveIdx = f.waveIdx; guards = f.guards; guardDpsSum += guards * (inp.guard?.dps ?? 0);
     inp.buys.forEach((b, i) => { if (f.bought.has(b.id)) { bought.add(i); towerDpsSum += b.dps; if (b.tier === 1) towerOwned.add(b.tower!); } });
-    if (f.drone && inp.drone) droneAt = t;
+    hires = f.hires ?? f.guards; hiresLeft = fight ? (f.hiresLeft ?? Math.max(0, (inp.colonists ?? fit.guardsMax) - f.guards)) : hiresLeft; medic = !!f.medic;
+    if (f.drone && inp.drone) { droneAt = t; troops = fight ? Math.min(inp.drone.max, f.troops ?? 0) : 0; }
     if (f.waves !== undefined) stopAt = f.waveIdx + f.waves;
   }
   // the run ends 600 s after the last wave starts, longer when scaled-up waves are still spawning then (breaking-volume probes)
@@ -231,11 +260,15 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
         for (let c = 0; c < copies; c++, k++) {
           const walk = Math.max(0, walkLen - fit.reach) / b.speed;
           hpTotal += b.hp;
-          pending.push({ ...b, at: t + k * w.gap, lane: w.side, w: waveIdx, enter: t + k * w.gap + walk, contactAt: t + k * w.gap + walk + fit.reach / b.speed });
+          pending.push({ ...b, hp0: b.hp, at: t + k * w.gap, lane: w.side, w: waveIdx, enter: t + k * w.gap + walk, contactAt: t + k * w.gap + walk + fit.reach / b.speed });
         }
       }
     }
     for (let i = pending.length - 1; i >= 0; i--) if (t >= pending[i]!.at) { live.push(pending[i]!); pending.splice(i, 1); }
+    if (fight) {
+      if (droneAt >= 0 && inp.drone && troops < inp.drone.max) { troopClock += dt; while (troopClock >= inp.drone.every && troops < inp.drone.max) { troops++; troopClock -= inp.drone.every; } }
+      while (back.length && back[0]! <= t) { back.shift(); guards++; guardDpsSum += gDpsOne; }
+    }
     // defender damage this step, spread over the lanes; first in, first killed
     // per class: raw dps (before armour) and the per-hit damage the sim takes armour off
     const H = inp.hit;
@@ -250,12 +283,25 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
         for (let c = 0; c < 4 && b.hp > 1e-9; c++) {
           if (cap[c]! <= 0) continue;
           // share of each hit that lands: max(0, hit - armour - troopArmour for drone troops) / hit
-          const ratio = Math.max(0, hits[c]! - b.armour - (c === 3 ? b.troopArmour : 0)) / Math.max(hits[c]!, 1e-9);
+          const ratio = land(hits[c]!, b, c === 3);
           if (ratio <= 0) continue;
           const take = Math.min(cap[c]! * ratio, b.hp);
           b.hp -= take; cap[c]! -= take / ratio; hpDealt += take;
         }
         if (b.hp <= 1e-9) { scrap += b.drop; live.splice(i, 1); i--; }
+      }
+    }
+    if (fight) {
+      // attackers within reach shoot the nearest people: guards and troops share the fire by head count (the commander is the last choice: ignored)
+      let fire = 0;
+      for (const b of live) if (t >= b.enter) fire += b.shot ?? 0;
+      const people = guards + troops;
+      if (fire > 0 && people > 0) {
+        gDmg += (fire * guards / people) * dt; tDmg += (fire * troops / people) * dt;
+        while (gDmg >= gDown && guards > 0) { guards--; guardDpsSum -= gDpsOne; gDmg -= gDown; if (medic) back.push(t + 15); }
+        while (tDmg >= tHp && troops > 0) { troops--; tDmg -= tHp; }
+        if (guards === 0) gDmg = 0;
+        if (troops === 0) tDmg = 0;
       }
     }
     // attackers in contact hit the gate, then the base
@@ -278,8 +324,8 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
 export interface ModelBreak { multiplier: number; /** Attacker hp per budget point leaked at the breaking volume (spec 3: h). */ h: number }
 
 /** Largest wave-volume multiplier the model's strategy still holds (base standing), by geometric bisection. */
-export function modelBreak(inp: DefendInput, fit: DefendFit, strategy: ModelStrategy | undefined, eta: number, lo = 0.25, hi = 60, iterations = 14): ModelBreak {
-  const run = (m: number) => predictRho(inp, fit, 1, { strategy, eta, volume: m });
+export function modelBreak(inp: DefendInput, fit: DefendFit, strategy: ModelStrategy | undefined, eta: number, lo = 0.25, hi = 60, iterations = 14, extra: Partial<PredictOptions> = {}): ModelBreak {
+  const run = (m: number) => predictRho(inp, fit, 1, { ...extra, strategy, eta, volume: m });
   if (run(lo).lost) return { multiplier: 0, h: 0 };
   if (!run(hi).lost) return { multiplier: hi, h: 0 };
   for (let i = 0; i < iterations; i++) { const mid = Math.sqrt(lo * hi); if (run(mid).lost) hi = mid; else lo = mid; }

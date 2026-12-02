@@ -79,9 +79,10 @@ export class Brain {
   ) {
     this.hostileHp = (t) => content?.hostiles[t]?.hp ?? 1;
     // defend S3: a profile with judgment (and no fixed strategy) chooses its strategy by the defend model; needs the content tables
-    this.judge = content && prof.judgment !== undefined && prof.strategy === undefined && cp.waves.length > 0 ? new Judge(cp, content, prof.judgment, rng.state) : null;
+    this.judge = content && prof.judgment !== undefined && prof.strategy === undefined && cp.waves.length > 0 ? new Judge(cp, content, prof.judgment, rng.state, prof.counterAware === true) : null;
     this.nav = new Nav(cp);
     this.pol = plan.policies ?? DEFAULT_POLICIES;
+    this.judge?.attach({ plan, hiresByPad: this.hiresByPad });
     this.usesCapped = plan.steps.some((s) => Object.keys(s.cost).some((r) => cp.resources[r]?.cap !== null))
       || plan.barriers.some((b) => cp.resources[b.res]?.cap !== null);
     this.rings = cp.manifest.entities.flatMap((e) => (e.type === "barrier.line" && e.closed ? [e.sections.map((s) => ({ x: s.a[0] * FP, y: s.a[1] * FP }))] : []));
@@ -224,8 +225,9 @@ export class Brain {
 
   private ladderKey(st: State, s: PlanStep, pad: PadState): number {
     const e = this.cp.entityById[s.pad] as { site?: readonly [number, number]; target?: string };
-    // random sides (sideMode 1): the side is known only from the warning (waves.nextSide); before it, unknown. Never the manifest's future sides.
-    const next = this.cp.defense.sideRandom ? (st.waves.nextSide?.side ?? null) : this.cp.waves[Math.min(st.waves.idx, this.cp.waves.length - 1)]?.sides[0] ?? null;
+    // The side is known only from the new-wave warning's arrow (waves.nextSide), before it unknown. Never the manifest's future sides (Phase 0b).
+    // The tuner's counter-aware full bot is no player stand-in: it keeps reading the level.
+    const next = this.prof.counterAware ? (this.cp.defense.sideRandom ? (st.waves.nextSide?.side ?? null) : this.cp.waves[Math.min(st.waves.idx, this.cp.waves.length - 1)]?.sides[0] ?? null) : st.waves.nextSide?.side ?? null;
     const site = e.site ?? (e.target ? (this.cp.entityById[e.target] as { site?: readonly [number, number] } | undefined)?.site : undefined);
     const side = site ? sideOf(st, { x: site[0] * FP, y: site[1] * FP }) : null;
     // price per level gained: a tower level (Lv2, Lv3) weighs its price by the level it brings, so upgrades mix in with new towers

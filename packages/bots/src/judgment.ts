@@ -3,12 +3,18 @@ import type { Content } from "@fo/content";
 import type { Manifest } from "@fo/content";
 import { DEFEND_FIT, defendInput, predictRho, type DefendInput } from "./defendModel.js";
 import { STRATEGIES, type Strategy } from "./profiles.js";
+import type { Plan } from "./plan.js";
+import { warlordCard } from "./plan.js";
 
 // Defend S3 (outpost-ops#273, spec section 2): the judgment dial. At level start and at each wave decision point (the
 // wave_warning, or the wave start where sides are not random) a bot scores every fixed strategy with the defend model
 // from its live state over a horizon of 1 + round(2j) waves and picks argmax(margin + noise), noise sigma = 0.5 (1 - j) on
 // margins normalised to the best. All noise comes from a hash of the bot's own seed (never the sim rng), so a choice is
 // a pure function of (seed, profile, state) and does not depend on how many draws came before.
+//
+// Phase 0b (defend framework): the judge sees only what a player sees. Waves already started are known as they were; the waves to come are a
+// belief built from the screen: the mix of the waves seen so far at the size of the latest, a warlord on the last wave when the goal card names
+// one, the next wave's side only from the new-wave warning's arrow. The manifest's future waves are never read (tools/defend-ruler.ts checks it).
 
 /** Coins -> salvage equivalent (generator.json defendCosts.currencyPerSalvage). */
 export const COIN_RATE = 1.5;
@@ -35,21 +41,31 @@ export class Judge {
   /** Hostile hit points still to come from each side, over the waves not yet started (equal split where the side is random). */
   private pool: Record<string, number> = {};
 
-  constructor(private readonly cp: Compiled, content: Content, readonly judgment: number, private readonly seed: number) {
+  constructor(private readonly cp: Compiled, content: Content, readonly judgment: number, private readonly seed: number, private readonly omniscient = false) {
     this.inp = defendInput(cp.manifest as unknown as Manifest, content, COIN_RATE);
     this.content = content;
+    this.card = warlordCard(cp.manifest as unknown as Manifest, content);
   }
   private readonly content: Content;
+  private brain: { plan: Plan; hiresByPad: Record<string, number> } | null = null;
+  private readonly card: boolean;
+  /** The brain tells its judge who it belongs to: the plan (guards it will train) and the hires made so far. */
+  attach(brain: { plan: Plan; hiresByPad: Record<string, number> }): void { this.brain = brain; }
 
   get sigma(): number { return 0.5 * (1 - this.judgment); }
   get horizon(): number { return 1 + Math.round(2 * this.judgment); }
 
   /** Re-decide when a decision point passed (level start, a new wave_warning, a wave start). */
   refresh(st: State): void {
-    const k = `${st.waves.idx}|${st.waves.nextSide?.start ?? ""}`;
+    const k = `${st.waves.idx}|${st.waves.nextSide?.start ?? ""}`; // what a player sees: waves started, and the warning's countdown
     if (k === this.key) return;
     this.key = k; this.n++;
-    this.refreshPool(st);
+    const inp = this.omniscient ? this.inp : { ...this.inp, waves: beliefWaves(this.inp.waves, st.waves.idx, Object.keys(this.inp.laneLen), st.waves.nextSide?.side ?? null, this.card, this.content) };
+    this.refreshPool(st, inp);
+    const guardPad = (p: string): boolean => { const e = this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined; return e?.type === "pad.hire" && this.cp.roles[e.role?.role ?? ""]?.behavior === "guard"; };
+    const hiresSoFar = this.brain ? Object.entries(this.brain.hiresByPad).filter(([p]) => guardPad(p)).reduce((a, [, n]) => a + n, 0) : 0;
+    const planned = this.brain ? this.brain.plan.steps.filter((x) => guardPad(x.pad)).reduce((a, x) => a + x.repeat, 0) : inp.colonists ?? DEFEND_FIT.guardsMax;
+    const idleNow = st.residents.filter((r) => r.role === "idle" && r.status === "ok").length;
     const from = {
       t: st.tick / TPS,
       scrap: count(st.player.stack, "res.salvage") + st.currency / COIN_RATE,
@@ -58,11 +74,15 @@ export class Judge {
       drone: !!this.inp.drone && st.pads.some((p) => p.id === this.inp.drone!.id && p.done),
       waveIdx: st.waves.idx,
       waves: this.horizon,
+      hires: hiresSoFar,
+      hiresLeft: Math.max(0, Math.min(planned - hiresSoFar, idleNow)),
+      troops: (st.troops ?? []).length,
+      medic: st.residents.some((r) => r.status === "ok" && this.cp.roles[r.role]?.behavior === "medic"),
     };
     // Margin = share of attacker hit points the defence kills in the horizon minus the share of the gate and base lost, plus a
     // 0.3 weight on the defender dps standing at each wave start (relative to the best strategy): on a level that every strategy
     // holds, the dps is what tells the buy orders apart, and it is what breaks the level first when the volume rises.
-    const rs = STRATEGIES.map((s) => predictRho(this.inp, DEFEND_FIT, 1, { dt: 0.5, strategy: s, from }));
+    const rs = STRATEGIES.map((s) => predictRho(inp, DEFEND_FIT, 1, { dt: 0.5, strategy: s, from, fight: true }));
     const mdps = rs.map((r) => (r.perWave.length ? r.perWave.reduce((a, p) => a + p.dps, 0) / r.perWave.length : 0));
     const topDps = Math.max(...mdps, 1e-9);
     const margins = {} as Record<Strategy, number>;
@@ -80,13 +100,15 @@ export class Judge {
     this.log.push({ tick: st.tick, wave: st.waves.idx, margins, best, pick });
   }
 
-  private refreshPool(st: State): void {
+  /** Believed hit points still to come per side: the waves from the next on, spread over the sides seen (the arrow's side for the next wave). */
+  private refreshPool(st: State, inp: DefendInput): void {
     this.pool = {};
-    for (let k = Math.min(st.waves.idx, this.cp.waves.length); k < this.cp.waves.length; k++) {
-      const w = this.cp.waves[k]!;
-      const hp = w.types.reduce((a, t) => a + Number((this.content.hostiles[t] as { hp?: number } | undefined)?.hp ?? 1), 0);
-      const sides = [...new Set(w.sides)];
-      for (const s of sides) this.pool[s] = (this.pool[s] ?? 0) + hp / sides.length;
+    const seenSides = [...new Set(this.inp.waves.slice(0, st.waves.idx).map((w) => w.side))];
+    const fallback = seenSides.length ? seenSides : Object.keys(this.inp.laneLen);
+    for (let k = Math.min(st.waves.idx, inp.waves.length); k < inp.waves.length; k++) {
+      const hp = inp.waves[k]!.bodies.reduce((a, b) => a + b.hp, 0);
+      const sides = this.omniscient ? [inp.waves[k]!.side] : k === st.waves.idx && st.waves.nextSide ? [st.waves.nextSide.side as string] : fallback;
+      for (const side of sides) this.pool[side] = (this.pool[side] ?? 0) + hp / sides.length;
     }
   }
 
@@ -113,4 +135,43 @@ export class Judge {
   report(): { n: number; hits: number; picks: Strategy[] } {
     return { n: this.log.length, hits: this.log.filter((l) => l.pick === l.best).length, picks: this.log.map((l) => l.pick) };
   }
+}
+
+/**
+ * The wave list a player can know. Waves already started are as they were. The waves to come repeat the mix (by hit points) of the waves seen,
+ * at the size of the latest one (nothing seen yet: equal thirds of mites, raiders and creatures at a nominal opening), at the rhythm seen so
+ * far, from the side of the latest wave or of the new-wave arrow for the next one; when the goal card names a warlord the last wave holds one.
+ */
+export function beliefWaves(trueWaves: DefendInput["waves"], idx: number, laneSides: string[], arrow: string | null, card: boolean, c: Content): DefendInput["waves"] {
+  const n = trueWaves.length;
+  const seen = trueWaves.slice(0, Math.min(idx, n));
+  const hpOf = (bs: { hp: number }[]): number => bs.reduce((a, b) => a + b.hp, 0);
+  const share: Record<string, number> = {};
+  let seenHp = 0;
+  for (const w of seen) for (const b of w.bodies) { const t = b.type ?? "?"; share[t] = (share[t] ?? 0) + b.hp; seenHp += b.hp; }
+  const prior = seenHp === 0;
+  if (prior) { for (const t of ["hostile.swarmling", "hostile.raider_humanoid", "hostile.creature"]) share[t] = 1; seenHp = 3; }
+  const size = prior ? 120 : hpOf(seen[seen.length - 1]!.bodies);
+  const gap = prior ? 0.3 : seen.reduce((a, w) => a + w.gap, 0) / seen.length;
+  const lastSide = prior ? (laneSides[0] ?? "n") : seen[seen.length - 1]!.side;
+  const S = seen.length >= 2 ? (seen[seen.length - 1]!.t - seen[0]!.t) / (seen.length - 1) : 56;
+  const warlord = Object.keys(c.hostiles).find((h) => Number((c.hostiles[h] as { armour?: number }).armour ?? 0) > 0) ?? Object.keys(c.hostiles).find((h) => (c.hostiles[h] as { boss?: boolean }).boss);
+  const bodiesOf = (counts: Record<string, number>): DefendInput["waves"][number]["bodies"] => Object.entries(counts).flatMap(([k, cnt]) => {
+    const h = c.hostiles[k] as Record<string, any> | undefined;
+    if (!h || !(cnt > 0)) return [];
+    const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
+    return Array.from({ length: Math.round(cnt) }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop: Number(h["drops"]?.["res.salvage"] ?? 0), armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), type: k, shot }));
+  });
+  const counts: Record<string, number> = {};
+  for (const [t, v] of Object.entries(share)) { const h = Number((c.hostiles[t] as { hp?: number } | undefined)?.hp ?? 1); const k = Math.round(((v / seenHp) * size) / h); if (k > 0) counts[t] = k; }
+  const out: DefendInput["waves"] = [];
+  for (let k = 0; k < n; k++) {
+    if (k < idx) { out.push(trueWaves[k]!); continue; }
+    // only the countdown of the next wave is on the HUD; later starts follow the rhythm seen so far
+    const t = idx === 0 ? trueWaves[0]!.t + k * S : seen[seen.length - 1]!.t + (k - idx + 1) * S;
+    const mix = { ...counts };
+    if (k === n - 1 && card && warlord && !mix[warlord]) mix[warlord] = 1;
+    out.push({ t: k === idx ? trueWaves[k]!.t : t, gap, side: k === idx && arrow ? arrow : lastSide, bodies: bodiesOf(mix) });
+  }
+  return out;
 }
