@@ -65,12 +65,10 @@ export function tuneShapes(n: number): WaveShape[] {
   return Array.from({ length: n }, (_, k) => (k === 0 ? "swarm" : cyc[(k - 1) % cyc.length]!));
 }
 
-/** Recompose the manifest's waves by tuneShapes (each wave keeps its points); warlords come in small groups (generator.json warlord.max).
- * A level that names every wave's shape in its own file keeps that order (its own entry, not the shared recipe: Level 15's wave order). */
+/** Recompose the manifest's waves by tuneShapes (each wave keeps its points); warlords come in small groups (generator.json warlord.max). */
 export function reshapeWaves(m: Json, c: Content): void {
   const ws = m["waves"] as any[];
-  const own = ws.length > 0 && ws.every((w) => typeof w["shape"] === "string") ? ws.map((w) => w["shape"] as WaveShape) : undefined;
-  shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: own ?? tuneShapes(ws.length) });
+  shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: tuneShapes(ws.length) });
 }
 
 /** scaleWave with the warlord group capped at generator.json warlord.max: hp beyond the cap becomes creatures (filler). */
