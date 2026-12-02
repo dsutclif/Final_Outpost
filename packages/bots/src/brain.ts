@@ -471,8 +471,13 @@ export class Brain {
     // Fight hostiles that threaten the base.
     // Any hostile on the map: hostiles hitting walls or the base are urgent, the rest are met at the line.
     const threat = st.hostiles.filter((h) => h.target !== "core" || near(h.pos, st.core.pos, 330 * U));
-    if (threat.length > 0) T("fight", 85);
-    else if (st.hostiles.length > 0) T("fight", 66);
+    const cmd = this.prof.commander;
+    const surgeOn = cmd !== "surge" || st.hostiles.some((h) => h.target === "base" || h.target === "barrier" || (h.target === "core" && !this.beyondLines(st, h.pos)))
+      || st.residents.some((g) => this.cp.roles[g.role]?.behavior === "guard" && downLeft(this.cp, g) !== null);
+    if (cmd !== "worker" && surgeOn) {
+      if (threat.length > 0) T("fight", 85);
+      else if (st.hostiles.length > 0) T("fight", 66);
+    }
     // random sides: after wave_warning, stand on the warned side (nothing else is urgent: no attacker is on the field yet)
     if (cp.defense.sideRandom && st.waves.nextSide && st.hostiles.length === 0) T("post", 70, st.waves.nextSide.side);
     // #92: a guard shot down has 15 s; stand beside it (no medic, or the medic will be late) while no attacker is near it

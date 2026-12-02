@@ -25,7 +25,9 @@ export interface BotProfile {
    */
   strategy?: Strategy;
   /** Counter gate (outpost-ops#273): with a strategy, buy ONLY this defence class (no other tower/guard/drone purchases). */
-  only?: "turrets" | "guards" | "drones";
+  only?: "turrets" | "guards" | "drones" | "none";
+  /** Commander policy (structural counter tests, bot-only): "worker" never fights; "surge" fights only while an attacker is past the defence line or a guard is down. Absent = fights whenever a hostile is out (today). */
+  commander?: "worker" | "surge";
   /** Drop-one test (outpost-ops#273): buy everything EXCEPT this defence class (tower pads, guard hires or the drone barracks). */
   without?: "turrets" | "guards" | "drones";
   /** Reads the incoming wave and buys its counter first (mites: drones, raiders: towers, armoured warlords: guards); the defend tuner's full bot (outpost-ops#273). */
@@ -45,6 +47,9 @@ export const STRATEGIES: readonly Strategy[] = ["turrets_first", "guards_first",
 export const strategyProfile = (s: Strategy): BotProfile => { const { judgment: _j, ...rest } = LADDER[0]!; return { ...rest, name: `good:${s}`, strategy: s }; };
 
 /** The same bot buying only one defence class: tower pads only, guard hires only, or the drone barracks only. */
+/** The commander alone: buys no defence at all. */
+export const commanderOnlyProfile = (): BotProfile => ({ ...strategyProfile("turrets_first"), name: "good:commander-only", only: "none" });
+
 export const onlyProfile = (o: "turrets" | "guards" | "drones"): BotProfile => ({ ...strategyProfile(o === "turrets" ? "turrets_first" : o === "guards" ? "guards_first" : "drones_first"), name: `good:only-${o}`, only: o });
 
 /** The full planner bot with one defence class removed (drop-one test). */

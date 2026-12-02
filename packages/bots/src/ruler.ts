@@ -29,6 +29,7 @@ export function plannedDefences(m: Json, c: Content, plan: Plan, allow: readonly
 const allowOf = (p?: BotProfile): DefenceClass[] => {
   const all: DefenceClass[] = ["tower", "guard", "drone"];
   const cls = (o: string): DefenceClass => (o === "turrets" ? "tower" : o === "guards" ? "guard" : "drone");
+  if (p?.only === "none") return [];
   if (p?.only) return [cls(p.only)];
   if (p?.without) return all.filter((x) => x !== cls(p.without!));
   return all;

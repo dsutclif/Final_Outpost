@@ -1,6 +1,6 @@
 import type { Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, onlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
+import { playBot, onlyProfile, commanderOnlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
 import { GAP_STRATEGIES, PROFILES, type ModelStrategy } from "@fo/bots";
 import { TPS } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
@@ -54,6 +54,10 @@ export interface TuneOptions {
   realHistory?: boolean;
   /** Measurement only (structural counter tests): per search seed, every only-X bot's hold and the "everything but the counter" bot's hold on every scored wave. Off by default; sizing ignores it. */
   perSeed?: boolean;
+  /** Measurement only: commander policy for the only-X, without-counter and full bots ("worker" never fights, "surge" fights past the line). Absent = today. */
+  commanderPolicy?: "worker" | "surge";
+  /** Measurement only, with perSeed: extra per-seed bots: "commander" (buys no defence), "full_worker", "full_surge". */
+  extraBots?: string[];
   /** Stamped on every logged record (commit, content hash, ...); the tool fills it. The level id, bot and seed are on the record already. */
   fingerprint?: Record<string, string>;
 }
@@ -326,7 +330,9 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const play = (x: Json, s: string, seed: number, mult: number): boolean => {
     const t = Date.now();
     if (o.playFn) { const won = o.playFn(x, s as ModelStrategy, seed); record(ctx.phase, ctx.k, s, mult, seed, won, t); return won; }
-    const prof = s === "full" ? FULL_BOT : s.startsWith("without_") ? withoutProfile(s.slice(8) as "turrets" | "guards" | "drones") : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones");
+    const base = s === "full" ? FULL_BOT : s === "full_worker" ? { ...FULL_BOT, commander: "worker" as const } : s === "full_surge" ? { ...FULL_BOT, commander: "surge" as const }
+      : s === "commander" ? commanderOnlyProfile() : s.startsWith("without_") ? withoutProfile(s.slice(8) as "turrets" | "guards" | "drones") : onlyProfile(s.replace("_first", "") as "turrets" | "guards" | "drones");
+    const prof = o.commanderPolicy && !base.commander ? { ...base, commander: o.commanderPolicy } : base;
     const y = playBot(x, prof, seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
     record(ctx.phase, ctx.k, s, mult, seed, y.won, t, y.defend);
     return y.won;
@@ -380,7 +386,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     let perSeed: TuneWave["perSeed"];
     if (o.perSeed && scored && !o.playFn) {
       // per seed, the same probe history: each only-X bot (history it cannot hurt dropped, as above) and the without-counter bot (no drop)
-      const bots = [...ss as string[], ...(counter ? [`without_${counter.split("_")[0]}`] : [])];
+      const bots = [...ss as string[], ...(counter ? [`without_${counter.split("_")[0]}`] : []), ...(o.extraBots ?? [])];
       const prev = ctx;
       ctx = { phase: "perseed", k };
       perSeed = [];
@@ -389,7 +395,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         for (const s of bots) {
           const r = convergeHold((g) => {
             const x = setWave(cutToWave(probe, k), g);
-            if (!s.startsWith("without_")) for (const w of (x["waves"] as Json[]).slice(0, k)) {
+            if (!s.startsWith("without_") && !s.startsWith("full")) for (const w of (x["waves"] as Json[]).slice(0, k)) {
               const cs = w["counts"] as Record<string, number>;
               for (const t of Object.keys(cs)) if (!canHurt(c, s, t)) delete cs[t];
               if (Object.keys(cs).length === 0) cs["hostile.creature"] = 1;

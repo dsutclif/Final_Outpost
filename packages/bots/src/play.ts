@@ -287,6 +287,9 @@ export interface DefendRecord {
   guardsAtWarlord: number;
   peakLive: number;
   capSeconds: number;
+  /** Seconds with any hostile alive after the first wave, and of those the seconds the commander was on a fight task (structural counter tests). */
+  liveSeconds: number;
+  fightSeconds: number;
 }
 
 /** Defend margin: core health only, so the same fight scores the same with or without walls. */
@@ -357,7 +360,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const econ: { earned: number; spent: number; bank: number }[] = Array.from({ length: waveN }, () => ({ earned: -1, spent: -1, bank: -1 }));
   const dBase: number[] = Array(waveN).fill(-1), dTowers: number[] = Array(waveN).fill(-1), dLeaks: number[] = Array(waveN).fill(0);
   const leaked = new Set<number>();
-  let dSpent = 0, firstContact = -1, firstWaveTick = -1, peakLive = 0, capTicks = 0, guardsAtWarlord = -1;
+  let dSpent = 0, firstContact = -1, firstWaveTick = -1, peakLive = 0, capTicks = 0, guardsAtWarlord = -1, liveTicks = 0, fightTicks = 0;
   const buys: string[] = [];
   let hpMin = 100, overload = false, heatSum = 0, heatN = 0, lastObj = 0;
   let rallyOn = 0, rallyN = 0;
@@ -472,6 +475,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       const live = st.hostiles.length;
       if (live > peakLive) peakLive = live;
       if (live >= LIVE_HOSTILE_BUDGET) capTicks++;
+      if (live > 0) { liveTicks++; if (brain.current.kind === "fight") fightTicks++; }
       if (guardsAtWarlord < 0 && st.hostiles.some((h) => h.type === WARLORD)) guardsAtWarlord = st.residents.filter((r) => r.status === "ok" && cp.roles[r.role]?.behavior === "guard").length;
     }
     if (waveN > 0 && st.waves.idx > 0) {
@@ -579,7 +583,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       win: won, stars: st.over ? starsOf(st) : 0, baseHp: dBase, towers: dTowers, leaks: dLeaks,
       salvageEarned: s.salvage, salvageSpent: dSpent,
       firstCoreContactS: firstContact >= 0 && firstWaveTick >= 0 ? (firstContact - firstWaveTick) / TPS : -1,
-      waveOfDeath: won || last < 0 || goalUnmet ? -1 : last, goalUnmet, econ, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS,
+      waveOfDeath: won || last < 0 || goalUnmet ? -1 : last, goalUnmet, econ, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS, liveSeconds: liveTicks / TPS, fightSeconds: fightTicks / TPS,
     };
   }
   const res: BotResult = {
