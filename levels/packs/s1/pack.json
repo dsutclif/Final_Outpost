@@ -95,7 +95,7 @@
         "salvage_upgrades",
         "workers"
       ],
-      "goal": "turret_level",
+      "goal": "boss",
       "rating": 0.23,
       "fun": 0.142,
       "target": 0.219

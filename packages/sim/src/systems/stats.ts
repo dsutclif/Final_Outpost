@@ -5,6 +5,10 @@ import type { State } from "../state.js";
 import { coreFuelCap } from "./core.js";
 import { converterRunnable, operated } from "./converters.js";
 
+/** Counts toward a boss goal ("Defeat the warlord"): a boss, or an armoured attacker (the warlord). The warlord is not flagged boss, so it keeps
+ *  no boss behaviour (retreat, carried captures); same rule as the planner's warlordCard (defend Phase 2). */
+const goalBoss = (cp: Compiled, kind: string): boolean => { const h = cp.hostiles[kind]; return !!h && (h.boss || h.armour > 0); };
+
 /** How many recent reward ticks `stats.rewardTicks` keeps. */
 export const REWARD_RING = 64;
 /** Upper edges (seconds) of the reward-gap histogram buckets; the last bucket is open-ended. */
@@ -59,7 +63,7 @@ export function stepStats(st: State, cp: Compiled, out: readonly SimEvent[]): vo
       case "died":
         if (cp.hostiles[e.kind]) {
           s.kills++;
-          if (cp.hostiles[e.kind]!.boss) s.bossKills++;
+          if (goalBoss(cp, e.kind)) s.bossKills++;
           if (e.by) { const k = (s.killsBy ??= {}); k[e.by] = (k[e.by] ?? 0) + 1; }
         } else if (cp.animals[e.kind]) s.preyKilled++;
         break;
@@ -79,7 +83,7 @@ export function stepStats(st: State, cp: Compiled, out: readonly SimEvent[]): vo
       case "retreated":
         // A boss that breaks off is beaten as far as goals go.
         s.kills++;
-        if (cp.hostiles[e.kind]?.boss) s.bossKills++;
+        if (goalBoss(cp, e.kind)) s.bossKills++;
         s.retreats = (s.retreats ?? 0) + 1;
         break;
       default: break;

@@ -559,7 +559,7 @@ export function checkManifest(m: Manifest, c: Content): void {
   // Main goals that count something only a hazard or a wave produces need one scheduled.
   if (m.goal.type === "hazard_survive" && m.events.length === 0) fail(`hazard_survive goal needs events`);
   if (["waves_survived", "kills", "boss", "perimeter_before_wave1"].includes(m.goal.type) && m.waves.length === 0) fail(`${m.goal.type} goal needs waves`);
-  if (m.goal.type === "boss" && !m.waves.some((w) => Object.keys(w.counts).some((h) => c.hostiles[h]?.boss))) fail(`boss goal needs a boss in a wave`);
+  if (m.goal.type === "boss" && !m.waves.some((w) => Object.keys(w.counts).some((h) => c.hostiles[h]?.boss || (c.hostiles[h]?.armour ?? 0) > 0))) fail(`boss goal needs a boss or warlord in a wave`);
   if (m.objectives !== undefined) {
     // Generated levels have exactly three; story levels get one star per goal (outpost-ops#123), up to eight.
     const most = m.id.startsWith("story-") ? 8 : 3;

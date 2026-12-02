@@ -727,9 +727,6 @@
     },
     {
       "role": "idle"
-    },
-    {
-      "role": "idle"
     }
   ],
   "waves": [
@@ -739,34 +736,38 @@
         "hostile.swarmling": 19
       },
       "side": "w",
-      "gap": 0.7
+      "gap": 0.7,
+      "shape": "swarm"
     },
     {
       "t": 80,
       "counts": {
-        "hostile.swarmling": 31,
-        "hostile.raider_humanoid": 5
+        "hostile.raider_humanoid": 10,
+        "hostile.creature": 3,
+        "hostile.swarmling": 2
       },
       "side": "n",
-      "gap": 0.7
+      "gap": 0.7,
+      "shape": "raider"
     },
     {
       "t": 140,
       "counts": {
-        "hostile.swarmling": 203,
-        "hostile.raider_humanoid": 15
+        "hostile.swarmling": 263
       },
       "side": "w",
-      "gap": 0.34
+      "gap": 0.28,
+      "shape": "swarm"
     },
     {
       "t": 200,
       "counts": {
-        "hostile.swarmling": 283,
-        "hostile.raider_humanoid": 23
+        "hostile.boss_armoured": 3,
+        "hostile.creature": 113
       },
       "side": "n",
-      "gap": 0.24
+      "gap": 0.24,
+      "shape": "warlord"
     }
   ],
   "events": [],
@@ -781,16 +782,16 @@
     "level.budgetSeconds": 480
   },
   "goal": {
-    "type": "turret_level",
-    "n": 3
+    "type": "boss",
+    "n": 1
   },
   "family": "defend",
   "objectives": [
     {
       "id": "main",
-      "kind": "turret_level",
+      "kind": "boss",
       "params": {
-        "n": 3
+        "n": 1
       }
     },
     {
@@ -813,7 +814,7 @@
   "text": {
     "mars_greenhouse": {
       "title": "Gun Line",
-      "goal": "turret_level",
+      "goal": "boss",
       "tips": [
         "Defeated raiders drop scrap. Spend it on turret upgrades and stronger walls."
       ]
