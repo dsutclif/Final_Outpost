@@ -19,7 +19,7 @@ export function applyStep(c: any, step: string): void {
 }
 
 const [file, step, out, seeds] = process.argv.slice(2).filter((a) => a !== "--");
-if (file && step && out) {
+if (file && step && out && /rps-traits/.test(process.argv[1] ?? "")) {
   applyStep(content, step);
   const m = JSON.parse(readFileSync(file, "utf8"));
   const t0 = Date.now();
