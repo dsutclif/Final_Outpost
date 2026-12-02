@@ -277,8 +277,10 @@ export interface DefendRecord {
   firstCoreContactS: number;
   /** Run log (defend Phase 1): the wave the run was lost in (0-based; -1 won or never started); defences bought as "wave:family"
    * (tower, guard, drone, other; wave -1 = before the first wave); guards standing when the first warlord was on the map (-1: none
-   * came); the most hostiles alive at once; seconds with the live cap full (spawns held back). */
+   * came); the most hostiles alive at once; seconds with the live cap full (spawns held back). A goal-unmet run is not a death
+   * (waveOfDeath -1): every wave cleared, the base standing, the goal never finished (economy or bot, not the fight). */
   waveOfDeath: number;
+  goalUnmet: boolean;
   buys: string[];
   guardsAtWarlord: number;
   peakLive: number;
@@ -568,11 +570,12 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   if (waveN > 0) {
     const last = Math.min(waveN, st.waves.idx) - 1;
     if (last >= 0) dBase[last] = st.meters.baseHealth / Math.max(1, st.meters.baseHealthMax);
+    const goalUnmet = !won && !(st.over && String(st.reason ?? "").startsWith("meter.")) && st.waves.idx >= waveN && st.hostiles.length === 0 && st.meters.baseHealth > 0;
     defend = {
       win: won, stars: st.over ? starsOf(st) : 0, baseHp: dBase, towers: dTowers, leaks: dLeaks,
       salvageEarned: s.salvage, salvageSpent: dSpent,
       firstCoreContactS: firstContact >= 0 && firstWaveTick >= 0 ? (firstContact - firstWaveTick) / TPS : -1,
-      waveOfDeath: won || last < 0 ? -1 : last, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS,
+      waveOfDeath: won || last < 0 || goalUnmet ? -1 : last, goalUnmet, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS,
     };
   }
   const res: BotResult = {

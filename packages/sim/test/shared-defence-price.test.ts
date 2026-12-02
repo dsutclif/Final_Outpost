@@ -16,4 +16,17 @@ describe("shared defence price rise", () => {
     st.automation = 3;
     expect(padCost(st, cp, drone)["res.salvage"]).toBe(46); // the automation tax no longer applies to it
   });
+  // Defend Phase 1 (Level 10): growth exactly 1 used to drop defence pads onto the 1.2 automation tax (a level-3 turret at 52, not 20, after nine hires).
+  it("pads.defenceGrowth 1 is flat: tower levels and guard hires never take the automation tax", () => {
+    const sim = createSim({ ...(LEVEL_4 as Record<string, any>), params: { ...(LEVEL_4 as any).params, "pads.defenceGrowth": 1 } });
+    const cp = sim.compiled, st = sim.state;
+    const level3: any = { type: "pad.build", build: "struct.ranged_defense.t3", cost: { "res.salvage": 20 } };
+    const role = Object.keys(cp.roles).find((r) => cp.roles[r]!.behavior === "guard")!;
+    const guard: any = { type: "pad.hire", role: { role }, cost: { "res.salvage": 3 } };
+    const worker: any = { type: "pad.hire", role: { role: "role.supplier" }, cost: { "res.salvage": 3 } };
+    st.automation = 9; st.defenceBought = 16;
+    expect(padCost(st, cp, level3)["res.salvage"]).toBe(20);
+    expect(padCost(st, cp, guard)["res.salvage"]).toBe(3);
+    expect(padCost(st, cp, worker)["res.salvage"]).toBeGreaterThan(3); // workers still pay the automation tax
+  });
 });

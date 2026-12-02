@@ -268,7 +268,7 @@ export function setPileStock(m: Json, c: Content, maxStock = 64): PileGate {
 export interface HoldRecord {
   level: string; phase: string; wave: number; bot: string; mult: number; stock: number | null; seed: number; won: boolean; ms: number;
   /** Run log (Phase 1): wave of death (-1 won), buys "wave:family", guards standing when the warlord came (-1 none), peak live, seconds at the live cap. */
-  death?: number; buys?: string[]; guardsAtWarlord?: number; peakLive?: number; capS?: number;
+  death?: number; goalUnmet?: boolean; buys?: string[]; guardsAtWarlord?: number; peakLive?: number; capS?: number;
   /** Fingerprint: commit, content hash and the like (TuneOptions.fingerprint). Numbers from another fingerprint are stale. */
   fp?: Record<string, string>;
 }
@@ -277,8 +277,10 @@ export interface ModeCheck {
   mode: ModeName; bot: string; wins: number; runs: number; rate: number; target: number; pass: boolean; decided: boolean; stars: { two: number; three: number; scorable: boolean };
   /** Runs where a warlord came, and those that had 2+ guards standing then (Phase 1 gate: 95%). */
   warlord: { reached: number; guards2: number };
-  /** Runs per wave of death (index = wave), losses only. */
+  /** Runs per wave of death (index = wave), losses in the fight only. */
   deaths: number[];
+  /** Lost runs that cleared every wave with the base standing but never finished the goal (not a death; loud warning). */
+  goalUnmet: number;
   peakLive: number; capSeconds: number;
 }
 
@@ -307,7 +309,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const lastOf = (x: Json): number => Math.max(0, ...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
   const record = (phase: string, k: number, bot: string, mult: number, seed: number, won: boolean, t: number, d?: DefendRecord): void => {
     o.log?.({ level: String(m["id"] ?? ""), phase, wave: k, bot, mult, stock, seed, won, ms: Date.now() - t,
-      ...(d ? { death: d.waveOfDeath, buys: d.buys, guardsAtWarlord: d.guardsAtWarlord, peakLive: d.peakLive, capS: d.capSeconds } : {}),
+      ...(d ? { death: d.waveOfDeath, goalUnmet: d.goalUnmet, buys: d.buys, guardsAtWarlord: d.guardsAtWarlord, peakLive: d.peakLive, capS: d.capSeconds } : {}),
       ...(o.fingerprint ? { fp: o.fingerprint } : {}) });
   };
   const play = (x: Json, s: string, seed: number, mult: number): boolean => {
@@ -439,7 +441,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     let dialNow = 1;
     const check = (x: Json, min: number, max: number, phase: string): ModeCheck[] => (["cadet", "pilot", "captain"] as ModeName[]).map((mode) => {
       const g = MODE_GRID[mode], mm = modeManifest(x, mode), prof = PROFILES[g.bot]!;
-      let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0;
+      let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0, goalUnmet = 0;
       const deaths: number[] = [];
       const r = rateVs((sd) => {
         const t = Date.now();
@@ -452,12 +454,13 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         if (d) {
           if (d.guardsAtWarlord >= 0) { reached++; if (d.guardsAtWarlord >= 2) guards2++; }
           if (d.waveOfDeath >= 0) deaths[d.waveOfDeath] = (deaths[d.waveOfDeath] ?? 0) + 1;
+          if (d.goalUnmet) goalUnmet++;
           peak = Math.max(peak, d.peakLive); capS += d.capSeconds;
         }
         return y.won;
       }, g.clear, min, max);
       return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars: { two: two / r.n, three: three / r.n, scorable },
-        warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), peakLive: peak, capSeconds: capS / r.n };
+        warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, peakLive: peak, capSeconds: capS / r.n };
     });
     const search = convergeHold((f) => { dialNow = f; return check(withDial(f), o.modeMinRuns ?? 5, o.dialMaxRuns ?? 8, "dial").every((x) => x.pass); }, 1, 1 / 16, 1, stop);
     dial = search.censored === "lo" ? 1 : search.hold;
@@ -467,6 +470,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= dial ?? 1; });
     modes = check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
     // loud: on a warlord level, a stand-in that does not field the warlord's counter (2+ guards when it comes) in 95% of the runs that reach it
+    // loud: a lost run that cleared every wave with the base standing lost on the goal, not the fight (Phase 1, Level 10: a price rule, not the waves)
+    for (const x of modes) if (x.goalUnmet > 0) warnings.push(`GOAL-UNMET: mode ${x.mode} (${x.bot}): ${x.goalUnmet}/${x.runs} runs cleared every wave with the base standing but never finished the goal`);
     if (waves.some((w) => ((w["counts"] as Record<string, number>)[WARLORD] ?? 0) > 0)) for (const x of modes) {
       if (x.warlord.reached > 0 && x.warlord.guards2 < 0.95 * x.warlord.reached) warnings.push(`mode ${x.mode} (${x.bot}): 2+ guards in only ${x.warlord.guards2}/${x.warlord.reached} runs that reached the warlord`);
     }

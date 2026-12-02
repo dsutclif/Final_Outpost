@@ -37,7 +37,7 @@ const r = tuneDefend(m, content, {
 });
 console.log(`level dial ${r.dial === undefined ? "-" : r.dial.toFixed(3)}`);
 console.log(r.warnings.length ? `LOUD WARNINGS (${r.warnings.length}):\n${r.warnings.map((w) => `  ${w}`).join("\n")}` : "loud warnings: none");
-for (const x of r.modes ?? []) console.log(`run log ${x.mode}: warlord reached ${x.warlord.reached}, 2+ guards ${x.warlord.guards2}; deaths by wave [${x.deaths.join(",")}]; peak live ${x.peakLive}; ${x.capSeconds.toFixed(1)} s/run at the live cap`);
+for (const x of r.modes ?? []) console.log(`run log ${x.mode}: warlord reached ${x.warlord.reached}, 2+ guards ${x.warlord.guards2}; deaths by wave [${x.deaths.join(",")}]; goal unmet ${x.goalUnmet}; peak live ${x.peakLive}; ${x.capSeconds.toFixed(1)} s/run at the live cap`);
 console.log(`pile stock ${r.gate ? `${r.gate.stock} (${r.gate.piles} piles, gate ${r.gate.ok ? "ok" : "FAIL"})` : "unchanged"}`);
 if (r.gate) console.log(r.gate.rows.map((x) => `  wave ${x.k} ${x.counter.split("_")[0]}: need ${x.need.toFixed(1)}, budget ${x.budget}`).join("\n"));
 for (const x of r.modes ?? []) console.log(`mode ${x.mode} (${x.bot}): clear ${x.wins}/${x.runs} = ${(100 * x.rate).toFixed(0)}% vs ${(100 * x.target).toFixed(0)}% ${x.pass ? "PASS" : "FAIL"}${x.decided ? "" : " (undecided at run cap)"}; stars 2+ ${(100 * x.stars.two).toFixed(0)}%, 3 ${(100 * x.stars.three).toFixed(0)}%${x.stars.scorable ? "" : " (not scorable)"}`);

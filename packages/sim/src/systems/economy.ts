@@ -46,8 +46,10 @@ export function isDefence(cp: Compiled, e: PadEnt): boolean {
 
 /** What a pad costs now: its base cost, raised by the automation tax for automation pads. */
 export function padCost(st: State, cp: Compiled, e: PadEnt): Record<string, number> {
-  // Defence purchases climb on their own count (Batch 3: each tower, level or guard costs more than the last).
-  const def = isDefence(cp, e) && cp.pads.defenceGrowthPm > 1000;
+  // Defence purchases climb on their own count (Batch 3: each tower, level or guard costs more than the last), never on the
+  // automation tax: pads.defenceGrowth 1 is flat prices, as the generator budgets them (defend Phase 1, Level 10: a growth of
+  // exactly 1 used to fall through to the 1.2 automation tax, so a level-3 turret cost 52 instead of 20 after nine hires).
+  const def = isDefence(cp, e);
   const n = def ? st.defenceBought ?? 0 : isAutomation(cp, e) ? st.automation ?? 0 : 0;
   const growth = def ? cp.pads.defenceGrowthPm : cp.pads.automationGrowthPm;
   if (n === 0 || growth <= 1000) return e.cost;
