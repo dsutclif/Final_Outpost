@@ -32,7 +32,7 @@ export interface TuneOptions {
   modes?: boolean;
   modeMinRuns?: number;
   modeMaxRuns?: number;
-  /** Runs per mode per dial step (default 8). */
+  /** Runs per mode per dial step (default: modeMaxRuns, so the mode check at the chosen dial is the same runs, same seeds). */
   dialMaxRuns?: number;
   /** Every hold measurement is passed here (JSONL by the tool). */
   log?: (r: HoldRecord) => void;
@@ -105,6 +105,8 @@ export interface TuneResult {
   id: string; waves: TuneWave[]; verdict: ChoiceVerdict; rules: ChoiceRules; manifest: Json; gate?: PileGate; modes?: ModeCheck[];
   /** Level difficulty dial: every wave (the opening included) x this after the grid search. */
   dial?: number;
+  /** The core level: every wave at its tuned size before the dial (Phase 1: the drop-one gate runs here, the framework's core gate). */
+  core?: Json;
   /** Loud warnings (defend Phase 1): a size set by a censored hold, a starved probe, a probe verdict the real level does not replay within
    * one step, a stand-in that does not field the warlord's counter. Each one means the measurement, not the level, is in question. */
   warnings: string[];
@@ -177,7 +179,8 @@ export function modeManifest(m: Json, mode: ModeName): Json {
   return x;
 }
 
-export interface SearchResult { hold: number; censored: "lo" | "hi" | null; points: [number, boolean][] }
+/** hold: the bracket middle (a hold estimate); lastWin: the largest size actually measured as a win (0 if none). */
+export interface SearchResult { hold: number; lastWin: number; censored: "lo" | "hi" | null; points: [number, boolean][] }
 
 /** Converging search for the largest multiplier the bot still wins: double (or halve) from g0 to the first flip, then bisect geometrically to a bracket <= `stop`. win() is one measurement. */
 export function convergeHold(win: (g: number) => boolean, g0: number, gMin: number, gMax: number, stop = BRACKET_STOP): SearchResult {
@@ -200,13 +203,13 @@ export function convergeHold(win: (g: number) => boolean, g0: number, gMin: numb
       if (w(g)) { lastWin = g; break; } else loss = g;
     }
   }
-  if (censored === "hi") return { hold: lastWin, censored, points: [...seen] };
-  if (censored === "lo") return { hold: gMin, censored, points: [...seen] };
+  if (censored === "hi") return { hold: lastWin, lastWin, censored, points: [...seen] };
+  if (censored === "lo") return { hold: gMin, lastWin: 0, censored, points: [...seen] };
   while (loss / lastWin > stop) {
     const g = Math.sqrt(lastWin * loss);
     if (w(g)) lastWin = g; else loss = g;
   }
-  return { hold: Math.sqrt(lastWin * loss), censored: null, points: [...seen] };
+  return { hold: Math.sqrt(lastWin * loss), lastWin, censored: null, points: [...seen] };
 }
 
 /** Wilson score interval for k wins in n runs (z 1.645, 90%). */
@@ -431,7 +434,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   verdict.rows.forEach((r, i) => { r.k = sc[i]!.k; });
   // success grid: each mode's stand-in bot on the whole tuned level, first try (no learning); runs until the rate is told apart from the target.
   // The level difficulty dial f (<= 1, every wave x f, the opening included: Phase 1) is the last, finest knob: converging search for the largest f at which every mode meets its row.
-  let modes: ModeCheck[] | undefined, dial: number | undefined;
+  let modes: ModeCheck[] | undefined, dial: number | undefined, coreOut: Json | undefined;
   if (o.modes && !o.playFn) {
     const lastT = lastOf(m);
     const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, gap: w["gap"] === undefined ? undefined : Number(w["gap"]) }));
@@ -469,13 +472,20 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars: { two: two / r.n, three: three / r.n, scorable },
         warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, guardsUnaffordable, peakLive: peak, capSeconds: capS / r.n };
     });
-    const search = convergeHold((f) => { dialNow = f; return check(withDial(f), o.modeMinRuns ?? 5, o.dialMaxRuns ?? 8, "dial").every((x) => x.pass); }, 1, 1 / 16, 1, stop);
-    dial = search.censored === "lo" ? 1 : search.hold;
+    // Phase 1: each dial step runs as many seeds as the mode check (Cadet's 99% row fails on any one loss: an 8-seed step passed a size
+    // that seed 9 then lost), and the dial keeps the largest size that passed, not the bracket middle (Level 21 passed 8/8 at 0.648, took 0.677).
+    const core = JSON.parse(JSON.stringify(m)) as Json;
+    const maxR = o.dialMaxRuns ?? o.modeMaxRuns ?? 30, sameRuns = maxR === (o.modeMaxRuns ?? 30);
+    const tried = new Map<number, ModeCheck[]>();
+    const search = convergeHold((f) => { dialNow = f; const r = check(withDial(f), o.modeMinRuns ?? 5, maxR, "dial"); tried.set(f, r); return r.every((x) => x.pass); }, 1, 1 / 16, 1, stop);
+    dial = search.censored === "lo" ? 1 : search.lastWin;
+    coreOut = core;
     dialNow = dial;
     if (search.censored === "lo") out[0]!.notes.push("DIAL: no level scale down to 1/16 meets every mode's row");
     const fx = withDial(dial);
     (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= dial ?? 1; });
-    modes = check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
+    // same seeds, same run cap: the dial step's result is the mode check (the sim is deterministic per seed)
+    modes = sameRuns && tried.has(dial) ? tried.get(dial)! : check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
     // loud: on a warlord level, a stand-in that does not field the warlord's counter (2+ guards when it comes) in 95% of the runs that reach it
     // loud: a lost run that cleared every wave with the base standing lost on the goal, not the fight (Phase 1, Level 10: a price rule, not the waves)
     for (const x of modes) if (x.guardsUnaffordable > 0) warnings.push(`INCOME: mode ${x.mode} (${x.bot}): ${x.guardsUnaffordable}/${x.runs} runs earned less salvage before the warlord wave than two guards cost (${guardNeed.toFixed(0)})`);
@@ -484,7 +494,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       if (x.warlord.reached > 0 && x.warlord.guards2 < 0.95 * x.warlord.reached) warnings.push(`mode ${x.mode} (${x.bot}): 2+ guards in only ${x.warlord.guards2}/${x.warlord.reached} runs that reached the warlord`);
     }
   }
-  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, warnings, ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}) };
+  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, warnings, ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}), ...(coreOut ? { core: coreOut } : {}) };
 }
 
 /** Per-wave markdown table (every wave; unscored ones marked), then the verdict line. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { BRACKET_STOP, SEPARATION, canHurt, staleKeys, tuneDefend } from "../src/defendTune.js";
+import { BRACKET_STOP, SEPARATION, canHurt, convergeHold, staleKeys, tuneDefend } from "../src/defendTune.js";
 
 // Defend framework Phase 1 (outpost-ops#273): the ruler fixes. Stub play functions with known answers, so each test checks the tuner's
 // arithmetic, not the sim: hard-counter sizing, the grid-shift check, the probe history, the price-growth owner, fingerprints.
@@ -90,5 +90,15 @@ describe("defend Phase 1: probe history and money (outpost-ops#273)", () => {
     expect(recs.every((x) => x["fp"]?.sha === "abc" && typeof x["seed"] === "number" && x["level"] === "p1")).toBe(true);
     expect(staleKeys(recs[0]!, { sha: "abc", content: "c2" })).toEqual(["content"]);
     expect(staleKeys(recs[0]!, { sha: "abc", content: "c1" })).toEqual([]);
+  });
+
+  it("the dial keeps the largest size that passed, not the bracket middle (Level 21: passed 0.648, the middle 0.677 lost)", () => {
+    // wins up to 0.65; the search halves from 1, then bisects; lastWin must be a size that won, hold may not be
+    const r = convergeHold((f) => f <= 0.65, 1, 1 / 16, 1, BRACKET_STOP);
+    expect(r.lastWin).toBeGreaterThan(0.65 / BRACKET_STOP);
+    expect(r.lastWin).toBeLessThanOrEqual(0.65);
+    expect(r.points.find(([g]) => g === r.lastWin)?.[1]).toBe(true);
+    expect(convergeHold(() => false, 1, 1 / 16, 1).lastWin).toBe(0);
+    expect(convergeHold(() => true, 1, 1 / 16, 1).lastWin).toBe(1);
   });
 });

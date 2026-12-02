@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { playBot, PROFILES } from "../packages/bots/src/index.js";
+import { TPS } from "../packages/sim/src/index.js";
+import { modeManifest, type ModeName } from "../packages/generator/src/defendTune.js";
+
+// Defend Phase 1: one mode's stand-in on a tuned manifest, seeds a..b; prints per run the result, wave of death, base hp and towers per wave, buys.
+//   pnpm exec vite-node tools/defend-mode-runs.ts -- manifest.json --mode cadet --bot weak --from 1 --to 30
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const sv = (n: string, d: string): string => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1]! : d; };
+const file = args.find((a) => a.endsWith(".json"))!;
+const mode = sv("mode", "cadet") as ModeName, bot = sv("bot", "weak");
+const m = modeManifest(JSON.parse(readFileSync(file, "utf8")), mode);
+const last = Math.max(...(m["waves"] as { t?: number }[]).map((w) => Number(w.t ?? 0)));
+let wins = 0, n = 0;
+for (let s = Number(sv("from", "1")); s <= Number(sv("to", "30")); s++) {
+  const y = playBot(m, PROFILES[bot]!, s, { maxTicks: Math.round((last + 900) * TPS) });
+  const d = y.defend!;
+  n++; if (y.won) wins++;
+  console.log(`${y.won ? "W" : "L"} s${s} death ${d.waveOfDeath} baseHp ${JSON.stringify(d.baseHp)} towers ${JSON.stringify(d.towers)} leaks ${JSON.stringify(d.leaks)} buys ${d.buys.filter((b) => /^-?[012]:/.test(b)).map((b) => b.replace(/:(\w)\w+/, ":$1")).join(" ")}`);
+}
+console.log(`${mode} ${bot}: ${wins}/${n}`);
