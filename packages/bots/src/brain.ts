@@ -45,6 +45,8 @@ const sideOf = (st: State, p: Vec): "n" | "e" | "s" | "w" => {
 };
 /** Guards bought before any tower (Batch 3: the guard post stands, hiring is the first purchase). */
 const FIRST_GUARDS = 2;
+/** Main goals that name a purchase (the plan marks its goal pad and chain as the goal path): a judgment bot buys toward them first. */
+const PURCHASE_GOALS: ReadonlySet<string> = new Set(["turret_level", "hire", "build"]);
 const count = (stack: readonly string[], res: string): number => { let n = 0; for (const s of stack) if (s === res) n++; return n; };
 
 interface LassoMem { capture: number; loop: Vec[]; idx: number; phase: "loop" | "return"; flip: number }
@@ -242,8 +244,12 @@ export class Brain {
     // measures defence, not goal speed. A judgment bot (the mode stand-ins) is a player with the goal card: its chosen strategy orders the defence
     // buys, but the goal path still comes first (defend Phase 1, Level 10: with the 1.15 price rise a stand-in that bought every tower and Lv2
     // before the Lv3 goal found it at 188 salvage, 9x its base, after the last wave's drops, and timed out with the base standing).
+    // Only a purchase goal (a tower level, N guards, a building) counts here: on a survive goal every tower is the goal path as the plan's anchor,
+    // not a goal pad, and putting all of them first would starve the guards (Level 21, waves_survived: 2+ guards at the warlord fell to 24/30).
+    const cn = this.counterNow(st);
+    const goalFirst = s.goalPath && ((cn ?? this.strat()) === undefined || (PURCHASE_GOALS.has(this.cp.manifest.goal.type) && (cn ?? this.prof.strategy) === undefined));
     const sides = this.stackedSides(st, next);
-    return (rank === 0 || (s.goalPath && ((this.counterNow(st) ?? this.prof.strategy) === undefined)) ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
+    return (rank === 0 || goalFirst ? 0 : 1e7) + rank * 1e6 + (sides !== null && side !== null && !sides.has(side) ? 1e5 : 0) + (this.judge ? this.judge.siteKey(s.pad, side, cost) : cost);
   }
 
   /** Remaining cost of a pad at its current (automation-taxed) price, per resource. */
