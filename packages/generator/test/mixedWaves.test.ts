@@ -58,9 +58,12 @@ describe("defend waves: mixed attackers", () => {
       }
       for (const w of reg.slice(1).filter((x) => x.gap !== DW.gap)) {
         late++;
-        // waves by shape (outpost-ops#474): a swarm or raider wave is two types by design; a long (or unshaped) one stays mixed
-        const shape = (w as { shape?: string }).shape;
-        expect(types(w), `${tag} wave at ${w.t}: ${JSON.stringify(w.counts)}`).toBeGreaterThanOrEqual(shape === "swarm" || shape === "raider" || shape === "warlord" ? 2 : 3);
+        // waves by shape (outpost-ops#474): a raider or warlord wave is two types by design; a swarm wave is mites only (defend framework
+        // Phase 2 recipe: shapes.swarm.raider 0; a wave's own warlords stay where they are, their placement is a later step); a long
+        // (or unshaped) one stays mixed
+        const shape = (w as { shape?: string }).shape, msg = `${tag} wave at ${w.t}: ${JSON.stringify(w.counts)}`;
+        if (shape === "swarm") expect(Object.keys(w.counts).filter((h) => h !== "hostile.boss"), msg).toEqual(["hostile.swarmling"]);
+        else expect(types(w), msg).toBeGreaterThanOrEqual(shape === "raider" || shape === "warlord" ? 2 : 3);
       }
     }
     expect(built).toBeGreaterThanOrEqual(36);
