@@ -160,7 +160,7 @@ export function beliefWaves(trueWaves: DefendInput["waves"], idx: number, laneSi
     const h = c.hostiles[k] as Record<string, any> | undefined;
     if (!h || !(cnt > 0)) return [];
     const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
-    return Array.from({ length: Math.round(cnt) }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop: Number(h["drops"]?.["res.salvage"] ?? 0), armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), type: k, shot }));
+    return Array.from({ length: Math.round(cnt) }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop: Number(h["drops"]?.["res.salvage"] ?? 0), armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), guardArmour: Number(h["guardArmour"] ?? 0), type: k, shot }));
   });
   const counts: Record<string, number> = {};
   for (const [t, v] of Object.entries(share)) { const h = Number((c.hostiles[t] as { hp?: number } | undefined)?.hp ?? 1); const k = Math.round(((v / seenHp) * size) / h); if (k > 0) counts[t] = k; }

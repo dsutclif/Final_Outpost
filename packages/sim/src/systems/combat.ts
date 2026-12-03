@@ -11,7 +11,8 @@ export type Attacker = "player" | "resident" | "structure" | "troop";
 export function landed(cp: Compiled, t: string, dmg: number, by: Attacker): number {
   const d = cp.hostiles[t];
   const pierce = by === "resident" && (cp.defense.traits & 2) !== 0;
-  return Math.max(0, dmg - (pierce ? 0 : d?.armour ?? 0) - (by === "troop" ? d?.troopArmour ?? 0 : 0));
+  const gA = by === "resident" && (cp.defense.traits & 4) !== 0 ? d?.guardArmour ?? 0 : 0;
+  return Math.max(0, dmg - (pierce ? 0 : d?.armour ?? 0) - (by === "troop" ? d?.troopArmour ?? 0 : 0) - gA);
 }
 
 /** Under traits bit 1 a unit only engages (targets, chases) attackers its hit can hurt; otherwise every attacker. */

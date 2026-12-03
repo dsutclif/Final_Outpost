@@ -30,10 +30,10 @@ export const DEFEND_FIT: DefendFit = {
 
 type Json = Record<string, any>;
 interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number }
-interface Body { hp0?: number; shot?: number; gun?: number; type?: string; hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number }
+interface Body { hp0?: number; shot?: number; gun?: number; type?: string; hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number; guardArmour?: number }
 
 export interface DefendInput {
-  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number; /** its shot alone (damage per second at a gate or the base; no lunge), fight model */ gun?: number }[] }[];
+  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; guardArmour?: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number; /** its shot alone (damage per second at a gate or the base; no lunge), fight model */ gun?: number }[] }[];
   /** Damage per hit of each defence class; the sim takes armour (and, for troops, troopArmour) off every hit (combat.ts hitHostile). */
   hit: { tower: number; guard: number; drone: number; player: number };
   /** Counter traits under test (sim compile.ts defense.traits): 1 = units ignore attackers they cannot hurt, 2 = guards pierce armour. */
@@ -153,7 +153,7 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
       const drop = Number(h["drops"]?.["res.salvage"] ?? 0);
       const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
       const gun = h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : undefined;
-      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), type: k, shot, ...(gun !== undefined ? { gun } : {}) }));
+      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), guardArmour: Number(h["guardArmour"] ?? 0), type: k, shot, ...(gun !== undefined ? { gun } : {}) }));
     }),
   }));
   const pr = D("player.rangedInterval", 0.6);
@@ -211,8 +211,9 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
   const droneDps = (): number => (droneAt < 0 || !inp.drone ? 0 : fight ? troops * inp.drone.dps : Math.min(inp.drone.max, Math.floor((t - droneAt) / inp.drone.every)) * inp.drone.dps);
   // share of a hit that lands: armour (and troop armour); in the fight model also overkill (a 3-damage hit on a 1-hp body lands 1/3)
   const pierce = ((inp.traits ?? 0) & 2) !== 0;
-  const land = (hit: number, x: { hp: number; hp0?: number; armour: number; troopArmour: number }, troop: boolean, guard = false): number => {
-    const eff = hit - (guard && pierce ? 0 : x.armour) - (troop ? x.troopArmour : 0);
+  const gArm = ((inp.traits ?? 0) & 4) !== 0; // Test A: a hostile's guardArmour comes off guard hits
+  const land = (hit: number, x: { hp: number; hp0?: number; armour: number; troopArmour: number; guardArmour?: number }, troop: boolean, guard = false): number => {
+    const eff = hit - (guard && pierce ? 0 : x.armour) - (troop ? x.troopArmour : 0) - (guard && gArm ? x.guardArmour ?? 0 : 0);
     if (eff <= 0) return 0;
     if (!fight) return eff / Math.max(hit, 1e-9);
     const hp0 = x.hp0 ?? x.hp;

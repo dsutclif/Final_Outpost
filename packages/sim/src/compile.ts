@@ -61,6 +61,8 @@ export interface CompiledHostile {
   boss: boolean;
   armour: number;
   troopArmour: number;
+  /** Test only (traits bit 4): taken off every guard (resident) hit on this hostile; set at run time by tools/rps-testa.ts, 0 = none. */
+  guardArmour: number;
   radius: number;
   /** Ranged attack (range 0 = none): fired while walking. */
   shotRange: number; shotDamage: number; shotTicks: number;
@@ -317,7 +319,7 @@ export interface Compiled {
   convParams: { playerOperateRange: number; operatorRange: number; pickupRange: number; hintRange: number };
   defense: {
     /** Structural counter traits under test (panel 2026-12-02), a bit set from the optional `combat.traits` param (absent: 0, today's rules).
-     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits). */
+     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A). */
     traits: number;
     spawnGapTicks: number; spawnY: number; fleeSpeed: number; spawnMarginX: number; barrierStop: number; barrierHitTicks: number; barrierDamage: number;
     /**
@@ -400,7 +402,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
     };
   }
   const hostiles: Record<string, CompiledHostile> = {};
-  for (const [id, h] of Object.entries(c.hostiles)) hostiles[id] = { hp: h.hp, speed: perTick(h.speed), drops: { ...h.drops }, damage: h.damage, boss: h.boss, armour: h.armour, troopArmour: h.troopArmour,
+  for (const [id, h] of Object.entries(c.hostiles)) hostiles[id] = { hp: h.hp, speed: perTick(h.speed), drops: { ...h.drops }, damage: h.damage, boss: h.boss, armour: h.armour, troopArmour: h.troopArmour, guardArmour: Number((h as { guardArmour?: number }).guardArmour ?? 0),
     radius: fp(h.radius), shotRange: fp(h.shot?.range ?? 0), shotDamage: h.shot?.damage ?? 0, shotTicks: ticks(h.shot?.interval ?? 0),
     lungeRange: fp(h.lunge?.range ?? 0), lungeWindTicks: ticks(h.lunge?.windup ?? 0), lungeCoolTicks: ticks(h.lunge?.cooldown ?? 0) };
   const lassoables: Record<string, CompiledLassoable> = {};
