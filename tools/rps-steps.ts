@@ -1,7 +1,12 @@
 // Structural counter test steps (panel 2026-12-02), applied to the content at run time; see tools/rps-traits.ts.
 // A step may carry a commander slow factor: "D@2" = step D with the commander's swing and gun intervals x2 (damage stays 1).
 // D = C (traits 3, warlord plating 9) + towers damage 4 at their normal tier rates (Doug 2026-12-02); raider salvage and knock-down untouched.
+let orig: string | undefined;
+/** Patches the shared content in place; every call starts again from the content as first seen, so steps do not stack. */
 export function applyStep(c: any, stepIn: string): void {
+  const snap = (): string => JSON.stringify({ d: c.defaults, s: c.structures["struct.ranged_defense"], h: c.hostiles["hostile.boss_armoured"] });
+  if (orig === undefined) orig = snap();
+  else { const o = JSON.parse(orig); Object.assign(c.defaults, o.d); Object.assign(c.structures["struct.ranged_defense"], o.s); Object.assign(c.hostiles["hostile.boss_armoured"], o.h); for (const k of Object.keys(c.defaults)) if (!(k in o.d)) delete c.defaults[k]; }
   const [step, slow] = stepIn.split("@");
   if (step !== "base") {
     c.defaults["combat.traits"] = step === "C" || step === "D" ? 3 : 1;

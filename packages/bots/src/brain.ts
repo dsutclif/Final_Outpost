@@ -474,7 +474,9 @@ export class Brain {
     const cmd = this.prof.commander;
     const surgeOn = cmd !== "surge" || st.hostiles.some((h) => h.target === "base" || h.target === "barrier" || (h.target === "core" && !this.beyondLines(st, h.pos)))
       || st.residents.some((g) => this.cp.roles[g.role]?.behavior === "guard" && downLeft(this.cp, g) !== null);
-    if (cmd !== "worker" && surgeOn) {
+    // worker: fights only until the first defence is owned (a tower, a guard or the drone bay), then never; surge: see surgeOn
+    const owned = cmd === "worker" && (st.structures.some((x) => x.type.startsWith("struct.ranged_defense") || x.type === "struct.barracks.t2") || st.residents.some((g) => g.status === "ok" && this.cp.roles[g.role]?.behavior === "guard"));
+    if (!owned && surgeOn) {
       if (threat.length > 0) T("fight", 85);
       else if (st.hostiles.length > 0) T("fight", 66);
     }
