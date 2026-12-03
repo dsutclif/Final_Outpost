@@ -1,5 +1,5 @@
 # Reflection: bots
-Source: 39a192fb
+Source: 08f5be03
 Covers: packages/bots/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -16,7 +16,7 @@ Bots are not part of the sim. They may use floats and `Math.sqrt`. They do not u
 - `play.ts`: `playBot` runs one seed. `goalProgress` measures progress. `defendMargin` scores defend levels.
 - `play.ts`: `BotTrace`, `RunStats` and `StallState` hold the measures the rater reads. `STALL_SECONDS` sets the stall limit.
 - `profiles.ts`: `LADDER`, `HUMAN`, `PROFILES` and `withLearning` define skill levels as noise terms.
-- `nav.ts`: `Nav` does straight steering and coarse grid A* around blocked zones and walls.
+- `nav.ts`: `Nav` does straight steering and coarse grid A* around blocked zones and walls. A* reuses its scratch arrays (stamped per call); `test/nav-reference.ts` is the frozen old Nav the route test compares against.
 - `view.ts`: `Perception` and `viewFor` limit a bot to the visible screen when a profile sets `view`.
 - `shape.ts`: `createShape`, `shapeTick`, `createBeats` and `loopRepeats` record the play shape and story beats.
 

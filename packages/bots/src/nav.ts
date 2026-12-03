@@ -191,45 +191,66 @@ export class Nav {
     return false;
   }
 
+  // Scratch for astar, reused across calls: a call stamps the cells it touches with `gen`, so nothing is refilled.
+  private gen = 0;
+  private seen = new Int32Array(0);
+  private closed = new Int32Array(0);
+  private g = new Float64Array(0);
+  private prev = new Int32Array(0);
+  private readonly heap = new Heap();
+
   private astar(from: Vec, goal: Vec, avoid: readonly Circle[]): Vec[] {
-    const W = this.w, N = W * this.h;
+    const W = this.w, H = this.h, N = W * H;
+    if (this.seen.length !== N) {
+      this.seen = new Int32Array(N); this.closed = new Int32Array(N);
+      this.g = new Float64Array(N); this.prev = new Int32Array(N); this.gen = 0;
+    }
+    const gen = ++this.gen, seen = this.seen, closed = this.closed, g = this.g, prev = this.prev, blocked = this.blocked;
     const start = this.cellOf(this.free(from)), end = this.cellOf(goal);
-    const g = new Float64Array(N).fill(Infinity);
-    const prev = new Int32Array(N).fill(-1);
-    const closed = new Uint8Array(N);
-    const heap = new Heap();
-    const ei = end % W, ej = Math.floor(end / W);
-    const hcost = (c: number) => {
-      const di = Math.abs((c % W) - ei), dj = Math.abs(Math.floor(c / W) - ej);
-      return 10 * Math.max(di, dj) + 4 * Math.min(di, dj);
-    };
-    const softCost = (c: number) => {
-      if (avoid.length === 0) return 0;
-      const p = this.center(c);
-      for (const a of avoid) if (inCircle(p, a)) return AVOID_COST;
-      return 0;
-    };
-    g[start] = 0;
-    heap.push(start, hcost(start));
+    const heap = this.heap;
+    heap.clear();
+    const ei = end % W, ej = (end - ei) / W;
+    const na = avoid.length;
+    seen[start] = gen; g[start] = 0; prev[start] = -1;
+    heap.push(start, 10 * Math.max(Math.abs((start % W) - ei), Math.abs(Math.floor(start / W) - ej))
+      + 4 * Math.min(Math.abs((start % W) - ei), Math.abs(Math.floor(start / W) - ej)));
     while (heap.size > 0) {
       const c = heap.pop();
-      if (closed[c]) continue;
-      closed[c] = 1;
+      if (closed[c] === gen) continue;
+      closed[c] = gen;
       if (c === end) break;
-      const ci = c % W, cj = Math.floor(c / W);
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        if (di === 0 && dj === 0) continue;
-        const i = ci + di, j = cj + dj;
-        if (i < 0 || j < 0 || i >= W || j >= this.h) continue;
-        const n = j * W + i;
-        if (this.blocked[n] || closed[n]) continue;
-        // No corner cutting past a blocked cell.
-        if (di !== 0 && dj !== 0 && (this.blocked[cj * W + i] || this.blocked[j * W + ci])) continue;
-        const ng = g[c]! + (di !== 0 && dj !== 0 ? 14 : 10) + softCost(n);
-        if (ng < g[n]!) { g[n] = ng; prev[n] = c; heap.push(n, ng + hcost(n)); }
+      const ci = c % W, cj = (c - ci) / W;
+      const gc = g[c]!;
+      for (let dj = -1; dj <= 1; dj++) {
+        const j = cj + dj;
+        if (j < 0 || j >= H) continue;
+        for (let di = -1; di <= 1; di++) {
+          if (di === 0 && dj === 0) continue;
+          const i = ci + di;
+          if (i < 0 || i >= W) continue;
+          const n = j * W + i;
+          if (blocked[n] || closed[n] === gen) continue;
+          const diag = di !== 0 && dj !== 0;
+          // No corner cutting past a blocked cell.
+          if (diag && (blocked[cj * W + i] || blocked[j * W + ci])) continue;
+          let soft = 0;
+          if (na > 0) {
+            const px = i * CELL + CELL / 2, py = j * CELL + CELL / 2;
+            for (let k = 0; k < na; k++) {
+              const a = avoid[k]!, dx = px - a.x, dy = py - a.y;
+              if (dx * dx + dy * dy < a.r * a.r) { soft = AVOID_COST; break; }
+            }
+          }
+          const ng = gc + (diag ? 14 : 10) + soft;
+          if (seen[n] !== gen || ng < g[n]!) {
+            seen[n] = gen; g[n] = ng; prev[n] = c;
+            const hi = Math.abs(i - ei), hj = Math.abs(j - ej);
+            heap.push(n, ng + 10 * Math.max(hi, hj) + 4 * Math.min(hi, hj));
+          }
+        }
       }
     }
-    if (prev[end] === -1 && end !== start) return [];
+    if ((seen[end] !== gen || prev[end] === -1) && end !== start) return [];
     const out: Vec[] = [];
     for (let c = end; c !== -1 && c !== start; c = prev[c]!) out.push(this.center(c));
     out.reverse();
@@ -257,15 +278,20 @@ function segCircle(a: Vec, b: Vec, c: Circle): boolean {
   return px * px + py * py < c.r * c.r;
 }
 
-/** Binary min-heap of (cell, priority); ties break on insertion order so A* is deterministic. */
+/** Binary min-heap of (cell, priority) on reused typed arrays; the sift rules are fixed so A* is deterministic. */
 class Heap {
-  private c: number[] = [];
-  private p: number[] = [];
-  get size(): number { return this.c.length; }
+  private c = new Int32Array(256);
+  private p = new Float64Array(256);
+  private n = 0;
+  get size(): number { return this.n; }
+  clear(): void { this.n = 0; }
   push(cell: number, pr: number): void {
+    if (this.n === this.c.length) {
+      const c2 = new Int32Array(this.n * 2), p2 = new Float64Array(this.n * 2);
+      c2.set(this.c); p2.set(this.p); this.c = c2; this.p = p2;
+    }
     const c = this.c, p = this.p;
-    c.push(cell); p.push(pr);
-    let i = c.length - 1;
+    let i = this.n++;
     while (i > 0) {
       const up = (i - 1) >> 1;
       if (p[up]! <= pr) break;
@@ -276,10 +302,10 @@ class Heap {
   pop(): number {
     const c = this.c, p = this.p;
     const top = c[0]!;
-    const lc = c.pop()!, lp = p.pop()!;
-    if (c.length > 0) {
+    const n = --this.n;
+    const lc = c[n]!, lp = p[n]!;
+    if (n > 0) {
       let i = 0;
-      const n = c.length;
       for (;;) {
         const l = 2 * i + 1, r = l + 1;
         let m = i, mp = lp;
