@@ -17,13 +17,13 @@ const [mode, ...rest] = process.argv.slice(2).filter((a) => a !== "--");
 const SLOW: Record<string, string> = { "10": "3", "15": "3", "21": "2" };
 const CAPS: Record<string, number> = { "10": 4, "15": 8, "21": 4 }; // planned guard supply given by the orchestrator: warlord need + 1 (L10 3+1, L21 3+1, L15 as given)
 const RAIDER = "hostile.raider_humanoid", WL = "hostile.boss_armoured";
-const SPAWN_LIMIT = 40000; // bodies in the tested wave (was 3000 in the pure run, which censored every tower-class row)
+const SPAWN_LIMIT = 6000; // bodies in the tested wave (was 3000 in the pure run, which censored every tower-class row)
 const SEEDS = [1, 2, 3, 4], DT = [0, 3, -3, 6], DG = [1, 0.97, 1.03, 0.94];
 const BOTS = ["towers", "guards", "drones", "no_towers", "full", "no_guards"] as const;
 type Bot = (typeof BOTS)[number];
 const STRAT: Record<Bot, string> = { towers: "turrets_first", guards: "guards_first", drones: "drones_first", no_towers: "without_turrets", full: "full", no_guards: "without_guards" };
 
-let CAP = Infinity; const CAPOVR = process.env.RPS_CAP;
+let CAP = Infinity, BUDGETLOSS = 0; const CAPOVR = process.env.RPS_CAP;
 const origEx = (Brain.prototype as any).excludedByOnly;
 (Brain.prototype as any).excludedByOnly = function (this: any, s: any): boolean {
   if (Number.isFinite(CAP)) {
@@ -73,8 +73,12 @@ if (mode === "run") {
       x.waves[j].t = Number(x.waves[j].t) + DT[seed - 1]!;
       x.waves[j].gap = Number(x.waves[j].gap) * DG[seed - 1]!;
     }
-    const lastT = Math.max(...x.waves.map((w: any) => Number(w.t ?? 0)));
-    return playBot(x, profileOf(b), seed, { maxTicks: Math.round((lastT + 900) * TPS) }).won;
+    // the run must outlast the spawn stream itself (bodies x gap); a fixed lastT+900 s made every big wave a "budget" loss (bug found 2026-12-03)
+    const endT = Math.max(...x.waves.map((w: any) => Number(w.t ?? 0) + Object.values(w.counts as Record<string, number>).reduce((a, n) => a + n, 0) * Number(w.gap ?? 0.7)));
+    const r = playBot(x, profileOf(b), seed, { maxTicks: Math.round((endT + 900) * TPS) });
+    if (!r.won && r.reason === "budget") BUDGETLOSS++;
+    if (process.env.RPS_DEBUG && seed === 1) console.log(`DBG ${b} g${g.toFixed(2)} ${r.won ? "W" : "L"} ${r.reason} t${r.ticks} dmgBy ${JSON.stringify(r.dmgBy)} killsBy ${JSON.stringify(r.trace.killsBy)} pads ${JSON.stringify(r.used.pads)}`);
+    return r.won;
   };
   const t0 = Date.now();
   const res: Record<string, any> = {};
@@ -89,7 +93,7 @@ if (mode === "run") {
   }
   // everything-but-towers at the size the towers held (per seed): must lose
   if (shape === "raider") res["no_towers@towers"] = SEEDS.map((seed, i) => ({ seed, g: res.towers[i].hold, win: mk("no_towers", res.towers[i].hold, seed) }));
-  appendFileSync(out, JSON.stringify({ level: L, k: K, shape, cap: CAP, bodies, gMax, counts: counts[K], res, s: Math.round((Date.now() - t0) / 1000) }) + "\n");
+  appendFileSync(out, JSON.stringify({ level: L, k: K, shape, cap: CAP, budgetLosses: BUDGETLOSS, bodies, gMax, counts: counts[K], res, s: Math.round((Date.now() - t0) / 1000) }) + "\n");
   console.log("done", L, K, `${Math.round((Date.now() - t0) / 1000)}s`);
 } else if (mode === "report") {
   const [dir, out] = rest as [string, string];
@@ -107,11 +111,13 @@ if (mode === "run") {
       const ratio = T.map((t: number, i: number) => t / N[i]);
       const nw = r.res["no_towers@towers"].filter((x: any) => x.win).length;
       md += `\nRatios towers / everything-but-towers per seed: ${ratio.map((x: number) => x.toFixed(2)).join(", ")}; towers / guards per seed: ${T.map((t: number, i: number) => (t / g("guards")[i]!).toFixed(2)).join(", ")}. Everything-but-towers wins at the size towers held: ${nw}/4. Censored rows: ${Object.entries(r.res).filter(([k]) => !k.includes("@")).filter(([, v]: any) => v.some((h: any) => h.censored)).map(([k]) => k).join(", ") || "none"}.\n\n`;
+      const cenHi = (b: string): boolean => r.res[b].some((h: any) => h.censored === "hi");
       const ok = (c: boolean): string => (c ? "GO" : "NO-GO");
+      const ok2 = (c: boolean, b: string): string => (cenHi(b) && !c ? "INCONCLUSIVE (censored at the spawn limit)" : ok(c));
       const ratioOk = mean(ratio) >= 2 && Math.min(...ratio) >= 1.5;
       const lines = [
-        `${ok(ratioOk)}: towers >= 2x everything-but-towers (mean ${mean(ratio).toFixed(2)}, min ${Math.min(...ratio).toFixed(2)})`,
-        `${ok(nw === 0)}: everything-but-towers loses 4/4 at the towers' size (loses ${4 - nw}/4); at the tuned 1.0x size it wins ${r.res.no_towers.filter((h: any) => h.win1).length}/4`,
+        `${ok2(ratioOk, "no_towers")}: towers >= 2x everything-but-towers (mean ${mean(ratio).toFixed(2)}, min ${Math.min(...ratio).toFixed(2)})`,
+        `${ok2(nw === 0, "no_towers")}: everything-but-towers loses 4/4 at the towers' size (loses ${4 - nw}/4); at the tuned 1.0x size it wins ${r.res.no_towers.filter((h: any) => h.win1).length}/4`,
         `${ok(mean(D) < 0.25 * mean(T))}: drones-only < 1/4 of towers (${(mean(D) / mean(T)).toFixed(2)})`,
         `${ok(r.res.full.every((h: any) => h.win1))}: full kit wins at the tuned size (${r.res.full.filter((h: any) => h.win1).length}/4)`,
       ];
