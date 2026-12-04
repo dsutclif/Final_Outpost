@@ -55,3 +55,19 @@ describe("Defeat the warlord (boss goal counts the warlord)", () => {
     expect(() => createSim(level({ "hostile.raider_humanoid": 1 }))).toThrow(/boss goal needs/);
   });
 });
+
+describe("Defeat the warlord with n = 3 (every warlord counts)", () => {
+  it("finishes only after the third warlord dies", () => {
+    const sim = createSim({ ...level({ [WARLORD]: 3 }), goal: { type: "boss", n: 3 }, objectives: [{ id: "main", kind: "boss", params: { n: 3 } }, { id: "hull", kind: "hp_floor", params: { pct: 10 } }, { id: "safe", kind: "gate_held", params: {} }] } as never);
+    for (let i = 1; i <= 3; i++) {
+      const out: SimEvent[] = [];
+      const h = { id: 9000 + i, type: WARLORD, hp: 3, pos: { x: 0, y: 0 }, side: "n" } as unknown as HostileState;
+      sim.state.hostiles.push(h);
+      hitHostile(sim.state, sim.compiled, h, 3 + (sim.compiled.hostiles[WARLORD]?.armour ?? 0), "resident", out);
+      stepStats(sim.state, sim.compiled, out);
+      stepObjectives(sim.state, sim.compiled, out);
+      expect(sim.state.stats.bossKills).toBe(i);
+      expect(sim.state.objectives[0]!.done).toBe(i === 3);
+    }
+  });
+});

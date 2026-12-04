@@ -610,14 +610,14 @@
     "level.budgetSeconds": 480
   },
   "goal": {
-    "type": "turret_level",
+    "type": "boss",
     "n": 3
   },
   "family": "defend",
   "objectives": [
     {
       "id": "main",
-      "kind": "turret_level",
+      "kind": "boss",
       "params": {
         "n": 3
       }
@@ -644,7 +644,7 @@
   "text": {
     "mars_greenhouse": {
       "title": "Wreckage and Hardpoints",
-      "goal": "turret_level",
+      "goal": "boss",
       "tips": [
         "Feed ore to the reactor. If it runs dry, the colony starts to freeze."
       ]

@@ -834,7 +834,7 @@
   },
   "goal": {
     "type": "boss",
-    "n": 1
+    "n": 3
   },
   "family": "defend",
   "objectives": [
@@ -842,7 +842,7 @@
       "id": "main",
       "kind": "boss",
       "params": {
-        "n": 1
+        "n": 3
       }
     },
     {
