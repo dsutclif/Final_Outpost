@@ -43,6 +43,8 @@ export const IMPLEMENTED_MODULES: ReadonlySet<string> = new Set([
 
 export interface SimOptions {
   content?: Content;
+  /** Play the level's version for this mode (its `modes` overlay); absent = the level as written. */
+  mode?: "cadet" | "pilot" | "captain";
   onWarn?: (msg: string) => void;
 }
 
@@ -61,7 +63,7 @@ export interface Sim {
 }
 
 export function createSim(manifestIn: unknown, opts: SimOptions = {}): Sim {
-  const cp = compile(manifestIn, opts.content);
+  const cp = compile(manifestIn, opts.content, opts.mode);
   const m = cp.manifest;
   if (m.engineVersion !== ENGINE_VERSION) {
     throw new Error(`${m.id}: pinned to engine ${m.engineVersion}, running ${ENGINE_VERSION}`);

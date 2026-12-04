@@ -1,4 +1,6 @@
 import {
+  applyModeOverlay,
+  type ModeKey,
   content as defaultContent,
   checkManifest,
   goalParams,
@@ -360,9 +362,11 @@ export interface Compiled {
 
 const vec = ([x, y]: readonly [number, number]): Vec => ({ x: fp(x), y: fp(y) });
 
-export function compile(manifestIn: unknown, c: Content = defaultContent): Compiled {
-  const manifest = ManifestSchema.parse(manifestIn);
+export function compile(manifestIn: unknown, c: Content = defaultContent, mode?: ModeKey): Compiled {
+  let manifest = ManifestSchema.parse(manifestIn);
   checkManifest(manifest, c);
+  // the level as played in that mode; a level without `modes` comes through untouched
+  if (mode) manifest = applyModeOverlay(manifest, mode, (h) => !!(c.hostiles[h]?.boss || (c.hostiles[h]?.armour ?? 0) > 0));
   if (manifest.contentVersion !== c.version) {
     throw new Error(`${manifest.id}: pinned to content ${manifest.contentVersion}, loaded ${c.version}`);
   }
