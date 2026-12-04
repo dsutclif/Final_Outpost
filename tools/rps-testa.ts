@@ -44,7 +44,7 @@ if (mode === "run") {
   const [dir, L, kS, vS, out] = rest as [string, string, string, string, string];
   const K = Number(kS), V = Number(vS);
   applyStep(content, `D@${SLOW[L!]}`);
-  if (V < 3) { (content.defaults as any)["combat.traits"] = 3 | 4; (content.hostiles as any)[RAIDER].guardArmour = 3 - V; }
+  if (V < 3) { (content.defaults as any)["combat.traits"] = process.env.RPS_FIX ? 3 | 4 | 8 : 3 | 4; (content.hostiles as any)[RAIDER].guardArmour = 3 - V; }
   CAP = CAPS[L!]!;
   const rows = readFileSync(`${dir}/L${L}-D.jsonl`, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const m = JSON.parse(JSON.stringify(repin(JSON.parse(readFileSync(`levels/packs/s1/s1-L0${L}.json`, "utf8"))))); reshapeWaves(m, content);

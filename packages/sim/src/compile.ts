@@ -319,7 +319,7 @@ export interface Compiled {
   convParams: { playerOperateRange: number; operatorRange: number; pickupRange: number; hintRange: number };
   defense: {
     /** Structural counter traits under test (panel 2026-12-02), a bit set from the optional `combat.traits` param (absent: 0, today's rules).
-     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A). */
+     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A); 8 = counter-aware bots counter the live wave first (Test A buy-order fix). */
     traits: number;
     spawnGapTicks: number; spawnY: number; fleeSpeed: number; spawnMarginX: number; barrierStop: number; barrierHitTicks: number; barrierDamage: number;
     /**

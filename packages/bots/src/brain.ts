@@ -99,7 +99,9 @@ export class Brain {
    */
   private counterNow(st: State): Strategy | undefined {
     if (!this.prof.counterAware) return undefined;
-    const w = this.cp.waves[st.waves.idx];
+    // Traits bit 8 (Test A buy-order fix): while a wave is still spawning or alive, its counter comes first, not the counter of the wave after it
+    // (the bot used to buy a drone for the mites while the raiders were already attacking).
+    const w = this.cp.waves[this.focusWave(st)];
     if (!w) return undefined;
     const by: Record<string, number> = {};
     for (const t of w.types) by[t] = (by[t] ?? 0) + this.hostileHp(t);
@@ -107,6 +109,12 @@ export class Brain {
     const cand: [Strategy, number][] = [["drones_first", hp("hostile.swarmling")], ["turrets_first", hp("hostile.raider_humanoid")], ["guards_first", hp("hostile.boss_armoured")]];
     cand.sort((a, b) => b[1] - a[1]);
     return cand[0]![1] > 0 ? cand[0]![0] : undefined;
+  }
+
+  /** Index of the wave the counter-aware bot is buying for: the next one, or (traits bit 8) the one still spawning or alive. */
+  private focusWave(st: State): number {
+    const live = (this.cp.defense.traits & 8) !== 0 && st.waves.idx > 0 && (st.hostiles.length > 0 || st.waves.pending.length > 0);
+    return live ? st.waves.idx - 1 : st.waves.idx;
   }
 
   private counterOwned(st: State, c: Strategy): boolean {
@@ -229,7 +237,7 @@ export class Brain {
     const e = this.cp.entityById[s.pad] as { site?: readonly [number, number]; target?: string };
     // The side is known only from the new-wave warning's arrow (waves.nextSide), before it unknown. Never the manifest's future sides (Phase 0b).
     // The tuner's counter-aware full bot is no player stand-in: it keeps reading the level.
-    const next = this.prof.counterAware ? (this.cp.defense.sideRandom ? (st.waves.nextSide?.side ?? null) : this.cp.waves[Math.min(st.waves.idx, this.cp.waves.length - 1)]?.sides[0] ?? null) : st.waves.nextSide?.side ?? null;
+    const next = this.prof.counterAware ? (this.cp.defense.sideRandom ? (st.waves.nextSide?.side ?? null) : this.cp.waves[Math.min(this.focusWave(st), this.cp.waves.length - 1)]?.sides[0] ?? null) : st.waves.nextSide?.side ?? null;
     const site = e.site ?? (e.target ? (this.cp.entityById[e.target] as { site?: readonly [number, number] } | undefined)?.site : undefined);
     const side = site ? sideOf(st, { x: site[0] * FP, y: site[1] * FP }) : null;
     // price per level gained: a tower level (Lv2, Lv3) weighs its price by the level it brings, so upgrades mix in with new towers
