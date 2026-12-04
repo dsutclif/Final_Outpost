@@ -284,6 +284,8 @@ export interface DefendRecord {
   /** Salvage at each wave's start (index = wave): earned so far (drops and piles), spent on pads so far, carried (bank). -1 rows: never started. */
   econ: { earned: number; spent: number; bank: number }[];
   buys: string[];
+  /** Seconds into the run of each buy (same order as buys); first-buy timing for the opening-prep check. */
+  buyAt?: number[];
   guardsAtWarlord: number;
   peakLive: number;
   capSeconds: number;
@@ -362,6 +364,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const leaked = new Set<number>();
   let dSpent = 0, firstContact = -1, firstWaveTick = -1, peakLive = 0, capTicks = 0, guardsAtWarlord = -1, liveTicks = 0, fightTicks = 0;
   const buys: string[] = [];
+  const buyAt: number[] = [];
   let hpMin = 100, overload = false, heatSum = 0, heatN = 0, lastObj = 0;
   let rallyOn = 0, rallyN = 0;
   const loops = new LoopTracker();
@@ -421,7 +424,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       if (e.t === "deposited" && e.to === "sink.core" && e.by === undefined && fuelBefore < coreCap(st, cp) * Math.max(0.5, (plan.policies?.heatFloor ?? 0) + 0.2)) progressed = true;
       if (waveN > 0) {
         if (e.t === "pad_paid" && e.res === "res.salvage") dSpent++;
-        else if (e.t === "built" || e.t === "hired") buys.push(`${st.waves.idx - 1}:${buyFamily(e.t === "built" ? e.build : e.role, cp)}`);
+        else if (e.t === "built" || e.t === "hired") { buys.push(`${st.waves.idx - 1}:${buyFamily(e.t === "built" ? e.build : e.role, cp)}`); buyAt.push(st.tick / TPS); }
         else if (e.t === "wave_started") {
           const i = e.idx - 1;
           if (i > 0 && i - 1 < waveN) dBase[i - 1] = st.meters.baseHealth / Math.max(1, st.meters.baseHealthMax);
@@ -583,7 +586,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
       win: won, stars: st.over ? starsOf(st) : 0, baseHp: dBase, towers: dTowers, leaks: dLeaks,
       salvageEarned: s.salvage, salvageSpent: dSpent,
       firstCoreContactS: firstContact >= 0 && firstWaveTick >= 0 ? (firstContact - firstWaveTick) / TPS : -1,
-      waveOfDeath: won || last < 0 || goalUnmet ? -1 : last, goalUnmet, econ, buys, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS, liveSeconds: liveTicks / TPS, fightSeconds: fightTicks / TPS,
+      waveOfDeath: won || last < 0 || goalUnmet ? -1 : last, goalUnmet, econ, buys, buyAt, guardsAtWarlord, peakLive, capSeconds: capTicks / TPS, liveSeconds: liveTicks / TPS, fightSeconds: fightTicks / TPS,
     };
   }
   const res: BotResult = {

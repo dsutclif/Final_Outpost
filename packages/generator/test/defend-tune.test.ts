@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, setPileStock, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
+import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, scaleShaped, setPileStock, shapeOfCounts, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
 import { GEN, shapeSequence, shapeWaves, wavePoints } from "../src/build.js";
 
 type Loose = Record<string, any>;
@@ -124,5 +125,30 @@ describe("converging ladder (outpost-ops#273)", () => {
     expect(gate.stock).toBeGreaterThanOrEqual(content.nodes["node.salvage_pile"]!.stock as number);
     for (const r of gate.rows) expect(r.budget).toBeGreaterThanOrEqual(r.need);
     expect(m.entities.filter((e: Loose) => e.type === "node.salvage_pile").every((e: Loose) => e.stock === gate.stock)).toBe(true);
+  });
+});
+
+describe("Level 15 own entry (panel 2026-12-03)", () => {
+  const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L015.json", import.meta.url), "utf8")) as Loose;
+  const ws = m.waves as Loose[];
+  it("waves in order: mites opening, small raiders, big pure mites, big pure raiders, warlord last", () => {
+    expect(ws.map((w) => w.shape)).toEqual(["swarm", "raider", "swarm", "raider", "warlord"]);
+    for (const k of [0, 2]) expect(Object.keys(ws[k]!.counts)).toEqual(["hostile.swarmling"]);
+    for (const k of [1, 3]) expect(Object.keys(ws[k]!.counts)).toEqual(["hostile.raider_humanoid"]);
+    expect(ws[3]!.counts["hostile.raider_humanoid"]).toBeGreaterThan(10 * ws[1]!.counts["hostile.raider_humanoid"]);
+  });
+  it("the hint's shape is read from each wave's counts, and names a warlord only on the wave that has one", () => {
+    expect(ws.map((w) => shapeOfCounts(w.counts))).toEqual(ws.map((w) => w.shape));
+    const wl = ws.map((w, k) => (w.shape === "warlord" ? k : -1)).filter((k) => k >= 0);
+    expect(wl).toEqual([ws.length - 1]);
+    ws.forEach((w) => expect(w.counts["hostile.boss_armoured"] !== undefined).toBe(w.shape === "warlord"));
+  });
+  it("the warlord count stays 3 under the dial, the tuner's scale and the pin; the other guards stay as scaled", () => {
+    const last = ws[ws.length - 1]!.counts;
+    expect(last["hostile.boss_armoured"]).toBe(3);
+    for (const f of [1, 0.5, 0.297, 0.1, 3, 24]) expect(scaleShaped(last, f, content, 3)["hostile.boss_armoured"]).toBe(3);
+  });
+  it("wave 0 starts at least 30 s into the level, past every bot's first buy (about 19 s) plus the 15 s margin on the earliest seed shift", () => {
+    expect(Number(ws[0]!.t)).toBeGreaterThanOrEqual(45);
   });
 });

@@ -549,47 +549,50 @@
   ],
   "waves": [
     {
-      "t": 6,
+      "t": 45,
       "counts": {
-        "hostile.swarmling": 12
+        "hostile.swarmling": 40
       },
       "side": "e",
-      "gap": 0.12
+      "gap": 0.12,
+      "shape": "swarm"
     },
     {
-      "t": 20,
+      "t": 95,
       "counts": {
-        "hostile.swarmling": 29
+        "hostile.raider_humanoid": 21
       },
       "side": "e",
-      "gap": 0.7
+      "gap": 0.7,
+      "shape": "raider"
     },
     {
-      "t": 76,
+      "t": 150,
       "counts": {
-        "hostile.swarmling": 49,
-        "hostile.raider_humanoid": 7
+        "hostile.swarmling": 160
       },
       "side": "e",
-      "gap": 0.7
+      "gap": 0.05,
+      "shape": "swarm"
     },
     {
-      "t": 131,
+      "t": 215,
       "counts": {
-        "hostile.swarmling": 163,
-        "hostile.raider_humanoid": 24
+        "hostile.raider_humanoid": 250
       },
       "side": "e",
-      "gap": 0.4
+      "gap": 0.3,
+      "shape": "raider"
     },
     {
-      "t": 187,
+      "t": 300,
       "counts": {
-        "hostile.swarmling": 227,
-        "hostile.raider_humanoid": 37
+        "hostile.boss_armoured": 3,
+        "hostile.creature": 130
       },
       "side": "e",
-      "gap": 0.28
+      "gap": 0.27,
+      "shape": "warlord"
     }
   ],
   "events": [],
@@ -601,7 +604,7 @@
     "lots.street": 0,
     "meters.baseHealth": 9,
     "pads.defenceGrowth": 1.02,
-    "level.budgetSeconds": 340
+    "level.budgetSeconds": 480
   },
   "goal": {
     "type": "turret_level",

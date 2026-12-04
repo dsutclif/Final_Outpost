@@ -77,10 +77,22 @@ export function reshapeWaves(m: Json, c: Content): void {
   shapeWaves(ws, new Set(ws), c, GEN.defendCounters.shapes, { seed: 0, spawnMax: GEN.defendWaves.spawnMax, minGap: GEN.defendWaves.minGap, seq: tuneShapes(ws.length) });
 }
 
+/** Levels with their own entry (panel 2026-12-03, Level 15): the warlord count is pinned (never dialed or scaled below it, full-size warlords stay) and
+ * the listed waves keep their file sizes (a teaser, not measured). Keyed by level id; every other level follows the shared rules. */
+export const OWN_ENTRY: Record<string, { pinWarlords?: number; fixed?: number[] }> = { "s1-L015": { pinWarlords: 3, fixed: [1] } };
+
+/** The incoming-wave hint's shape, read from the wave's own counts (the hint is built from each wave's counts): any warlord = warlord; mostly mites = swarm; else raider. */
+export function shapeOfCounts(counts: Record<string, number>): WaveShape {
+  if ((counts["hostile.boss_armoured"] ?? 0) > 0) return "warlord";
+  const n = (t: string): number => counts[t] ?? 0;
+  return n("hostile.swarmling") >= n("hostile.raider_humanoid") + n("hostile.creature") ? "swarm" : "raider";
+}
+
 /** scaleWave with the warlord group capped at generator.json warlord.max: hp beyond the cap becomes creatures (filler). */
-export function scaleShaped(counts: Record<string, number>, mult: number, c: Content): Record<string, number> {
+export function scaleShaped(counts: Record<string, number>, mult: number, c: Content, pin?: number): Record<string, number> {
   const WL = "hostile.boss_armoured", CR = "hostile.creature";
   const out = scaleWave(counts, mult);
+  if (pin !== undefined && (counts[WL] ?? 0) > 0) { out[WL] = pin; return out; }
   const max = GEN.defendCounters.shapes.warlord?.max ?? 3;
   const n = out[WL] ?? 0;
   if (n > max) {
@@ -314,6 +326,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1, "pads.defenceGrowth": growth };
   if (o.reshape) reshapeWaves(m, c);
   const waves = m["waves"] as Json[];
+  const own = OWN_ENTRY[String(m["id"] ?? "")], pin = own?.pinWarlords;
   const warnings: string[] = [];
   const out: TuneWave[] = [];
   const loud = (k: number, s: string): void => { warnings.push(`wave ${k}: ${s}`); out[k]?.notes.push(`LOUD ${s}`); };
@@ -341,7 +354,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
     const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
-    const nSpawn = Math.max(1, Object.values(scaleShaped(tpl, 1, c)).reduce((a, x) => a + x, 0));
+    const nSpawn = Math.max(1, Object.values(scaleShaped(tpl, 1, c, pin)).reduce((a, x) => a + x, 0));
     const gMax = Math.max(1, MAX_SPAWNS / nSpawn);
     const budget = budgetBefore(m, k, c);
     const fb = firstBuys(m, k);
@@ -349,7 +362,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const scored = k >= 1 && ss.every((s) => budget >= fb[s]);
     const counter = o.counterSize !== false && scored ? COUNTER_OF[String(waves[k]!["shape"] ?? "")] : undefined;
     const setWave = (x: Json, g: number): Json => {
-      (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c);
+      (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c, pin);
       if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
       return x;
     };
@@ -358,6 +371,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       for (let sd = 1; sd <= searchSeeds; sd++) if (play(x, s, sd, g)) w++;
       return w / searchSeeds >= 0.5;
     };
+    if (own?.fixed?.includes(k)) {
+      // own entry: this wave keeps its file size (a teaser, not scored, not measured); later waves' probe history carries it as written
+      const tw0: TuneWave = { k, holds: {}, final: 1, counts: { ...tpl }, budget, firstBuy: fb, scored: false, notes: ["own entry: fixed size (teaser, not scored)"], ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
+      out.push(tw0); o.onWave?.(tw0); continue;
+    }
     ctx = { phase: "hold", k };
     const holds: TuneWave["holds"] = {};
     const notes: string[] = [];
@@ -450,7 +468,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         final = r.hold;
       }
     }
-    const counts = scaleShaped(tpl, final, c);
+    const counts = scaleShaped(tpl, final, c, pin);
     waves[k]!["counts"] = counts;
     if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
     const minHold = Math.min(...ss.map((s) => holds[s]!.hold));
@@ -478,7 +496,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, gap: w["gap"] === undefined ? undefined : Number(w["gap"]) }));
     const withDial = (f: number): Json => {
       const x = JSON.parse(JSON.stringify(m)) as Json;
-      base.forEach((b, k) => { const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(b.counts, f, c); if (b.gap !== undefined) w["gap"] = scaleGap(b.gap, f); });
+      base.forEach((b, k) => { const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(b.counts, f, c, pin); if (b.gap !== undefined) w["gap"] = scaleGap(b.gap, f); });
       return x;
     };
     let dialNow = 1;
@@ -541,6 +559,7 @@ export function tuneTable(r: TuneResult): string {
   const fmt = (h: Hold): string => (h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : "") + h.hold.toFixed(2);
   const lines = [`| wave | shape | ${ss.map((s) => s.split("_")[0]).join(" | ")} | best | ratio | full | scored | final |`, `|---|---|${ss.map(() => "---").join("|")}|---|---|---|---|---|`];
   for (const w of r.waves) {
+    if (Object.keys(w.holds).length === 0) { lines.push(`| ${w.k} | ${w.shape ?? "-"} | ${ss.map(() => "-").join(" | ")} | - | - | - | no | fixed |`); continue; }
     const hs = ss.map((s) => w.holds[s]!.hold), top = Math.max(...hs), bot = Math.min(...hs);
     const tops = ss.filter((s) => w.holds[s]!.hold >= top - 1e-6);
     lines.push(`| ${w.k} | ${w.shape ?? "-"} | ${ss.map((s) => fmt(w.holds[s]!)).join(" | ")} | ${tops.length === 1 ? tops[0]!.split("_")[0] : "tie"} | ${bot > 0 ? (top / bot).toFixed(2) : "inf"} | ${w.full ? fmt(w.full) : "-"} | ${w.scored ? "yes" : "no"} | ${w.final.toFixed(2)} |`);
