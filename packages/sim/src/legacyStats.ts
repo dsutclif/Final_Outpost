@@ -32,7 +32,7 @@ export function legacyContent(c: Content): Content {
 /**
  * combat.traits is one game-wide content value (panel 2026-12-04, Doug approved): every level 6+ plays with `defaults["combat.traits"]`
  * (15: units ignore what they cannot hurt, guards pierce plating, guardArmour trims guard hits, bots buy for the live wave first); a level
- * param is never read (levels:check fails a level that carries one). Legacy levels (story Levels 1-5) always play with 0. Every reader
+ * may not carry it (content manifest.ts levelParams rejects the file at Manifest parsing). Legacy levels (story Levels 1-5) always play with 0. Every reader
  * (sim compile, bots ruler and defend model, generator tuner) goes through here.
  */
 export function combatTraits(id: string, params: Record<string, number> | undefined, c: Pick<Content, "defaults">): number {

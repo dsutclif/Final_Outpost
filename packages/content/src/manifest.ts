@@ -331,13 +331,24 @@ export const SkinText = z.object({
 // by applyModeOverlay. Absent on every level that has no per-mode versions, and on every story level.
 export const MODE_NAMES = ["cadet", "pilot", "captain"] as const;
 export type ModeKey = (typeof MODE_NAMES)[number];
+/**
+ * Game-wide settings a level may not carry (panel 2026-12-04, Doug approved): combat.traits is one content value (defaults.json, 15; story
+ * levels 0 via legacyStats combatTraits). A level or mode param with one of these keys fails Manifest parsing (LevelParams below), and the
+ * LevelParams type makes code that writes one fail typecheck.
+ */
+export const GAME_WIDE_PARAMS = ["combat.traits"] as const;
+export type LevelParams = Record<string, number> & { [K in (typeof GAME_WIDE_PARAMS)[number]]?: never };
+const levelParams = z.record(z.string(), z.number()).superRefine((p, ctx) => {
+  for (const k of GAME_WIDE_PARAMS) if (k in p) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "param " + k + " is a game-wide content value; a level may not set it", path: [k] });
+}) as unknown as z.ZodType<LevelParams, z.ZodTypeDef, LevelParams>;
+
 export const ModeOverlay = z.object({
   // Attacker size scale: one number for every wave, or one per wave index (missing = 1). Warlords are never scaled.
   waveScale: z.union([z.number().positive(), z.array(z.number().positive())]).optional(),
   // How many colonists (idle people) the mode starts with.
   colonists: z.number().int().nonnegative().optional(),
   // Level params for this mode: same keys as the level `params`, checked against the content defaults.
-  params: z.record(z.string(), z.number()).optional(),
+  params: levelParams.optional(),
   // Captain only: true marks this level's Captain mode as below the stand-in floor. The client shows a "Veteran trial" notice before the goal card. Not applied by the overlay.
   veteranTrial: z.boolean().optional(),
 }).strict();
@@ -357,7 +368,7 @@ export const Manifest = z.object({
   people: z.array(Person).default([]),
   waves: z.array(Wave).default([]),
   events: z.array(LevelEvent).default([]),
-  params: z.record(z.string(), z.number()).default({}),
+  params: levelParams.default({}),
   modes: Modes.optional(),
   goal: Goal,
   // Level family (REDESIGN-R2 §5) and three star objectives; the first mirrors `goal`.

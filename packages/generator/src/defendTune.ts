@@ -1007,7 +1007,7 @@ export function fullKitCounters(m: Json, c: Content, onRun?: (k: number, seed: n
 
 /**
  * Generator rules for a defend level before it is tuned: no combat.traits level param (one game-wide content value, panel 2026-12-04;
- * levels:check fails a level that carries one), and on a level with a warlord enough colonists for the warlord's guards (rule 2 (6):
+ * Manifest parsing rejects a level that carries one), and on a level with a warlord enough colonists for the warlord's guards (rule 2 (6):
  * guards = colonists - 1, never below need + 1, need = GOAL_GUARDS). Returns what it changed.
  */
 export function defendLevelRules(m: Json): string[] {
