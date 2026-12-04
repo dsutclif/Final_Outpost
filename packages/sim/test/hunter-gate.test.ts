@@ -4,11 +4,11 @@ import { createSim, blockedAt, fp, FP, type Sim } from "../src/index.js";
 
 // outpost-ops#82 (Doug, 2026-11-08, level 17): "rangers walk through walls to reach hoppers unless the commander is
 // outside the gate". Fixed in engine 0.22.0; this pins it. The in-game name of the role is "protein hunter".
-// Level 17 is the shipped pack level s1-L017: a walled ring with two gates, the prey and the hire pad outside it,
+// Level 17 is the pack level s1-L017 as shipped before the 2026-12-04 rebuild (kept as a fixture): a walled ring with two gates, the prey and the hire pad outside it,
 // the shop (the hopper he delivers to) inside.
 
 type Loose = Record<string, any>;
-const level = () => JSON.parse(readFileSync("levels/packs/s1/s1-L017.json", "utf8")) as Loose;
+const level = () => JSON.parse(readFileSync("packages/sim/test/fixtures/s1-L017.json", "utf8")) as Loose;
 const RING_X = 398; // east wall of the ring; the prey zone lies beyond it
 
 const distToSegment = (px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }): number => {

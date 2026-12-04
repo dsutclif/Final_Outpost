@@ -39,15 +39,17 @@ describe("goal icons", () => {
   });
 
   it("protein fills, the time star is a full stopwatch at the start, tow trips are three pips", () => {
-    const { sim, m, cp } = level(34);
+    const { sim, m, cp } = level(17);
     const t = goalTokens(sim.state, m, cp, skin);
     expect(t.map((x) => x.glyph)).toEqual(["meat", "pod", "stopwatch"]);
     expect(t[2]!.pie).toBeCloseTo(1);
-    expect(t[1]!.pips).toEqual({ n: 3, done: 0, part: 0 });
-    // only count goals carry a number: protein shows its target, the stopwatch and pips do not
-    expect(t.map((x) => x.beside)).toEqual(["36", undefined, undefined]);
-    // every tracker shows its current number: 0 protein, 0 trips, the stopwatch (last) full 5:25
-    expect(t.map((x) => x.inner)).toEqual(["0", "0", "5:25"]);
+    // only count goals carry a number: protein shows its target, the stopwatch does not
+    expect(t.map((x) => x.beside)).toEqual(["13", undefined, undefined]);
+    // every tracker shows its current number: 0 protein, 0 rescued, the stopwatch (last) full
+    expect(t.map((x) => x.inner)).toEqual(["0", "0", "2:34"]);
+    // tow trips are three pips (Level 23: rescue all, tow a full trip)
+    const tow = level(23), tt = goalTokens(tow.sim.state, tow.m, tow.cp, skin);
+    expect(tt[1]!.pips).toEqual({ n: 3, done: 0, part: 0 });
   });
 
   it("L5: waves are pips; won goals draw a star and missed ones are struck through", () => {
@@ -63,7 +65,7 @@ describe("goal icons", () => {
 
 describe("urgent alert", () => {
   it("names a goal about to be missed, and the colony freezing ahead of it", () => {
-    const { sim, m, cp } = level(34);
+    const { sim, m, cp } = level(17);
     const st = sim.state;
     const time = st.objectives.find((o) => o.kind === "time_target")!;
     time.target = 600;
@@ -76,7 +78,7 @@ describe("urgent alert", () => {
   it("marks everything at risk at once, one mark per object, the worst case within each goal (R5 #16)", () => {
     const marks = (l: ReturnType<typeof level>) => alertMarks(l.sim.state, l.m, l.cp, goalTokens(l.sim.state, l.m, l.cp, skin));
 
-    const calm = level(34);
+    const calm = level(17);
     expect(marks(calm)).toEqual([]);
     calm.sim.state.core.fuel = 0;
     expect(marks(calm)).toEqual([{ kind: "core" }]);
@@ -129,7 +131,7 @@ describe("never-goals fill from whatever is closest to breaking them", () => {
 
 describe("stopwatch face", () => {
   it("always shows the time left; the pie sweeps just the last 30 seconds", () => {
-    const { sim, m, cp } = level(34);
+    const { sim, m, cp } = level(17);
     const st = sim.state;
     const time = st.objectives.find((o) => o.kind === "time_target")!;
     time.target = 3000;
