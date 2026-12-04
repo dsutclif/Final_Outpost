@@ -36,10 +36,12 @@ const args = process.argv.slice(2).filter((a) => a !== "--");
 const val = (n: string, d: string): string => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1]! : d; };
 
 export const N = 12, GAP = 2.2, BASE_HP = 15;
+/** The rate point: arrivals outpace kills past m* = 30 g / S (content 0.24.0: tower damage 4 kills a 4 hp raider in one shot, S = 11, m* = 6.0). */
+export function ratePoint(g0 = GAP): number { return (TPS * g0) / handNumbers().S; }
 
 export function knownLevel(n = N, gap = GAP, baseHp = BASE_HP): Json {
   return {
-    id: "known-answer", seed: 1, engineVersion: "0.37.0", contentVersion: "0.23.0",
+    id: "known-answer", seed: 1, engineVersion: "0.38.0", contentVersion: "0.24.0",
     map: { w: 120, h: 1200, zones: ["base"] },
     modules: ["barrier_lines", "build_pads", "carry", "core", "defense", "gather", "sales"],
     start: [60, 1150],
@@ -58,23 +60,24 @@ export function knownLevel(n = N, gap = GAP, baseHp = BASE_HP): Json {
 }
 
 /** Hand formula numbers, read from content (see the derivation above). */
-export function handNumbers(): { rt: number; S: number; tau: number; shot: number } {
+/** Hand numbers from the content: tower reload rt and kill time S (ticks), the walk from range edge to base tau, the raider shot interval, and the base damage per raider shot (shot damage x defense.baseDamage; content 0.24.0: raider shot damage 2). */
+export function handNumbers(): { rt: number; S: number; tau: number; shot: number; dmg: number } {
   const S0 = (content as any).structures["struct.ranged_defense"], R = (content as any).hostiles["hostile.raider_humanoid"], d = (content as any).defaults;
   const tier = S0.tiers[0];
   const rt = Math.max(1, Math.round(tier.rate * TPS));
   const shots = Math.ceil(R.hp / Math.max(1, S0.damage - (R.armour ?? 0)));
   const tau = Math.ceil((tier.range - d["defense.baseRange"]) / (R.speed / TPS));
-  return { rt, S: shots * rt, tau, shot: Math.round(R.shot.interval * TPS) };
+  return { rt, S: shots * rt, tau, shot: Math.round(R.shot.interval * TPS), dmg: Number(R.shot.damage ?? 1) * Number(d["defense.baseDamage"] ?? 1) };
 }
 
-/** Base hits the hand formula predicts for the wave at multiplier m. */
+/** Base damage the hand formula predicts for the wave at multiplier m (hits x damage per hit). */
 export function handDamage(m: number, n0 = N, g0 = GAP): number {
-  const { rt, S, tau, shot } = handNumbers();
+  const { rt, S, tau, shot, dmg } = handNumbers();
   const n = Math.max(1, Math.round(n0 * m)), r = Math.max(1, Math.round((TPS * g0) / m));
   if (r >= S) return 0;
   let D = 0;
   for (let i = 0; i < n; i++) { const L = i * (S - r) + rt - tau - 1; if (L >= 0) D += 1 + Math.floor(L / shot); }
-  return D;
+  return D * dmg;
 }
 
 /** The hand answer: the largest m (0.1% steps up from 1) before the first m the formula loses. */

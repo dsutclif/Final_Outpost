@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { content } from "@fo/content";
+import { COUNTER_PAD_MARGIN_S, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, type R1Play } from "../src/defendTune.js";
+
+// Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
+type Loose = Record<string, any>;
+const RAIDER = "hostile.raider_humanoid";
+
+/** A small defend level: a mite opening, a raider wave (the measured one), a warlord wave; two open tower pads, four that open with wave 1. */
+function level(): Loose {
+  const tower = (id: string, wave?: number): Loose => ({ id, type: "pad.build", build: "struct.ranged_defense", cost: { "res.salvage": 5 }, at: [0, 0], ...(wave ? { requires: { wave } } : {}) });
+  return {
+    id: "t-rule1", family: "defend", params: { "pads.defenceGrowth": 1.15 },
+    entities: [
+      { id: "pile", type: "node.salvage_pile", at: [0, 0], stock: 80 },
+      { id: "train", type: "pad.hire", role: { role: "role.defender" }, cost: { "res.salvage": 3 }, at: [0, 0] },
+      tower("t1"), tower("t2"), tower("t3", 1), tower("t4", 1), tower("t5", 1), tower("t6", 1),
+      { id: "bay", type: "pad.build", build: "struct.barracks.t2", cost: { "res.salvage": 25 }, at: [0, 0] },
+    ],
+    waves: [
+      { t: 20, gap: 0.7, shape: "swarm", counts: { "hostile.swarmling": 70 } },
+      { t: 80, gap: 0.2, shape: "raider", counts: { [RAIDER]: 10 } },
+      { t: 200, gap: 0.3, shape: "warlord", counts: { "hostile.boss_armoured": 3, "hostile.creature": 100 } },
+    ],
+    goal: { type: "turret_level", n: 3 },
+    objectives: [{ id: "main", kind: "turret_level", params: { n: 3 } }],
+  };
+}
+
+/** Stub bots: the run's size is the measured wave's raiders over the base 10; each bot wins up to its own limit (stand-ins: per seed). */
+function stub(limits: Record<string, number | ((seed: number) => number)>): R1Play {
+  return (x, bot, seed) => {
+    const ws = x["waves"] as Loose[];
+    const size = (ws[ws.length - 1]!.counts[RAIDER] ?? 0) / 10;
+    const l = limits[bot];
+    const lim = typeof l === "function" ? l(seed) : l ?? 0;
+    return { won: size <= lim + 1e-9, peakLive: 50, capS: 0 };
+  };
+}
+
+describe("rule 1: floor-first sizing per mode", () => {
+  const ladder = { turrets_first: 16, without_turrets: 3, guards_first: 3, drones_first: 1 };
+  it("ladder bots: the counter, everything-but-counter and the other only-X bots", () => {
+    expect(ladderBots("raider")).toEqual({ counter: "turrets_first", without: "without_turrets", others: ["without_turrets", "guards_first", "drones_first"] });
+    expect(ladderBots("swarm")!.counter).toBe("drones_first");
+    expect(ladderBots("warlord")).toBeUndefined();
+  });
+  it("Cadet <= 0.9 x H_other (weak 30/30), Pilot <= H_other (average 27/30), Captain = S_floor between S_sep and 1.5 x H_other", () => {
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 2.5, average: 3, human: 5 }));
+    expect(r.H_ctr).toBe(16);
+    expect(r.H_other).toBe(3);
+    expect(r.S_sep).toBe(4); // smallest ladder size >= 1.25 x 3 where everything-but-towers loses
+    expect(r.sizes).toEqual({ cadet: 2, pilot: 3, captain: 4.5 }); // 2.7 fails weak; Captain capped at 1.5 x 3
+    expect(r.veteranTrial).toBe(false);
+    expect(r.pool).toBeNull();
+    expect(r.levers).toEqual([]);
+  });
+  it("S_floor < S_sep: levers in order, one per try, then Veteran trial at S_sep when the human clears >= 12/30 there", () => {
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 2.5, average: 3, human: (sd) => (sd <= 15 ? 4 : 3) }));
+    expect(r.tries.map((t) => t.lever)).toEqual(["base", "prep", "stock", "composition"]);
+    expect(r.sizes.captain).toBe(4);
+    expect(r.veteranTrial).toBe(true);
+    expect(r.flags.some((f) => f.startsWith("Captain stand-in below floor: human 15/30"))).toBe(true);
+    expect(r.pool).toBeNull();
+  });
+  it("below the floor of floors at S_sep the wave is not shipped: pool", () => {
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 2.5, average: 3, human: (sd) => (sd < RULE1.floorOfFloors ? 4 : 3) }));
+    expect(r.pool).toMatch(/floor of floors 12\/30/);
+    expect(r.veteranTrial).toBe(false);
+  });
+  it("a wave that separates at no size never ships tied (rule 5 retired): pool after the rule 2 levers", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 3, without_turrets: 3, guards_first: 3, drones_first: 1, weak: 2.5, average: 3, human: 5 }));
+    expect(r.S_sep).toBeNull();
+    expect(r.pool).toMatch(/not separated/);
+  });
+  it("Cadet below 30/30 at every size: levers (a), (b), then pool, never shipped", () => {
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 0.1, average: 3, human: 5 }));
+    expect(r.pool).toMatch(/^Cadet/);
+    expect(r.tries.map((t) => t.lever)).toEqual(["base", "prep", "stock"]);
+  });
+  it("a Captain run over the peak-live allowance fails the floor (amended rule 3)", () => {
+    const play = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => ({ ...play(x, b, sd, ph), capS: b === "human" && ((x["waves"] as Loose[])[1]!.counts[RAIDER] ?? 0) > 40 ? 9 : 0 }));
+    expect(r.sizes.captain).toBe(4);
+  });
+});
+
+describe("counter pads open before the first counter wave", () => {
+  it("Level 10 evidence: tower pads that open only with the raider wave are opened earlier, and the rule then holds", () => {
+    const m = level();
+    expect(counterPads(m, content, { 1: 6 }, false)[0]!.ok).toBe(false);
+    const [row] = counterPads(m, content, { 1: 6 });
+    expect(row!.opened.sort()).toEqual(["t3", "t4", "t5", "t6"]);
+    expect(counterPads(m, content, { 1: 6 }, false)[0]!.ok).toBe(true);
+    expect(Math.max(0, row!.afford) + COUNTER_PAD_MARGIN_S).toBeLessThanOrEqual(Number(m.waves[1].t));
+  });
+  it("when the salvage comes too late, the wave and every later wave start later by the shortfall", () => {
+    const m = level();
+    m.entities[0].stock = 0;
+    const t0 = m.waves.map((w: Loose) => w.t);
+    const [row] = counterPads(m, content, { 1: 6 });
+    expect(row!.shifted).toBeGreaterThan(0);
+    expect(m.waves.map((w: Loose) => w.t)).toEqual([t0[0], t0[1] + row!.shifted, t0[2] + row!.shifted]);
+    expect(counterPads(m, content, { 1: 6 }, false)[0]!.ok).toBe(true);
+  });
+  it("every shipped defend level obeys it (need measured with the full-kit ladder bot)", () => {
+    const dir = join(__dirname, "..", "..", "..", "levels", "packs", "s1");
+    const lv = readdirSync(dir).filter((f) => /^s1-L\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Loose)
+      .filter((l) => l.family === "defend" && Array.isArray(l.waves) && l.waves.length > 0);
+    expect(lv.length).toBeGreaterThanOrEqual(3);
+    for (const l of lv) {
+      const rows = counterPads(JSON.parse(JSON.stringify(l)), content, fullKitCounters(l, content), false);
+      for (const r of rows) expect(r.ok, `${l.id} wave ${r.k}: ${r.need} pads, afford ${r.afford} s, wave ${r.t} s`).toBe(true);
+    }
+  }, 600_000);
+});
+
+describe("rule 4 computed: boss goal n = warlords on the last wave", () => {
+  it("sets the goal and the main objective from the waves", () => {
+    const m = level();
+    expect(bossGoal(m)).toBe(3);
+    expect(m.goal).toEqual({ type: "boss", n: 3 });
+    expect(m.objectives[0]).toEqual({ id: "main", kind: "boss", params: { n: 3 } });
+  });
+});

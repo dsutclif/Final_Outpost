@@ -38,11 +38,18 @@ const level = (): Loose => {
 const clone = <T>(x: T): T => structuredClone(x);
 
 describe("ruler: coverage", () => {
-  it("a plan with guards covers the warlord (towers and drones cannot hurt armour 2)", () => {
+  it("a plan with guards covers the warlord (towers and drones cannot hurt plating 9; guards pierce it under traits bit 2)", () => {
     const m = level(), r = coverage(m, content, planFor(m, content, FULL_BOT));
     expect(r.gaps).toEqual([]);
     expect(r.defences.guard).toBe(3);
-    expect(r.defences.tower! - 2).toBeLessThanOrEqual(0);
+    expect(r.defences.tower! - Number(content.hostiles[WL]!.armour)).toBeLessThanOrEqual(0);
+  });
+  it("planted bug: a game without traits bit 2 leaves the plated warlord uncovered", () => {
+    const c = clone(content) as any;
+    c.defaults["combat.traits"] = 15 & ~2; // guards pierce plating only under bit 2 of the game-wide value
+    const m = level(), r = coverage(m, c, planFor(m, c, FULL_BOT));
+    expect(r.ok).toBe(false);
+    expect(r.gaps.every((g) => g.type === WL)).toBe(true);
   });
   it("planted bug: guards that do 0 damage leave the warlord uncovered", () => {
     const c = clone(content) as any;
@@ -54,6 +61,7 @@ describe("ruler: coverage", () => {
   it("planted bug: an unkillable warlord (armour above every hit) fails", () => {
     const c = clone(content) as any;
     c.hostiles[WL].armour = 99;
+    c.defaults["combat.traits"] = 15 & ~2; // armour counts against every hit (guards pierce it under bit 2, so that bit is off here)
     const m = level();
     expect(coverage(m, c, planFor(m, c, FULL_BOT)).ok).toBe(false);
   });

@@ -1,4 +1,5 @@
 import type { Content, Manifest } from "@fo/content";
+import { combatTraits } from "@fo/sim";
 
 // P9 attack-defence model, v0 (BACKLOG #16). A pure function of a defend manifest and the content tables:
 // a small per-lane simulation of defender damage per second against attackers in flight, reinvesting the
@@ -159,7 +160,7 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
   const pr = D("player.rangedInterval", 0.6);
   return {
     waves, buys, guard,
-    traits: Math.round(D("combat.traits", 0)),
+    traits: combatTraits(String(mm["id"] ?? ""), mm["params"] as Record<string, number> | undefined, c),
     hit: { tower: Number((c.structures["struct.ranged_defense"] as Json | undefined)?.["damage"] ?? 1), guard: Number(hunt?.["damage"] ?? 1), drone: Number(((c.structures["struct.barracks"] as Json | undefined)?.["troops"] as Json | undefined)?.["damage"] ?? 1), player: Number(c.defaults["player.attackDamage"] ?? 1) },
     start: D("start.currency", 0),
     gateHp: gates.length ? Number((c.structures["struct.gate"] as Json)["hp"]) * 1 : 0,

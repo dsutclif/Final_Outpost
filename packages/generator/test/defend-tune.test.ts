@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
 import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, scaleShaped, setPileStock, shapeOfCounts, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
@@ -91,7 +91,8 @@ describe("pure mite waves (defend framework Phase 2 recipe)", () => {
     expect(ws.map((w) => wavePoints(w.counts, content))).toEqual(before);
     for (const w of ws.filter((x) => x.shape === "swarm")) expect(Object.keys(w.counts)).toEqual(["hostile.swarmling"]);
     expect(ws[1]!.counts["hostile.raider_humanoid"]).toBeGreaterThan(0);
-    expect(ws[3]!.counts["hostile.boss_armoured"]).toBeGreaterThan(0);
+    expect(ws[ws.length - 1]!.shape).toBe("warlord"); // rule 4: the last wave is the warlord
+    expect(ws[ws.length - 1]!.counts["hostile.boss_armoured"]).toBeGreaterThan(0);
   });
 });
 
@@ -128,27 +129,23 @@ describe("converging ladder (outpost-ops#273)", () => {
   });
 });
 
-describe("Level 15 own entry (panel 2026-12-03)", () => {
-  const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L015.json", import.meta.url), "utf8")) as Loose;
-  const ws = m.waves as Loose[];
-  it("waves in order: mites opening, small raiders, big pure mites, big pure raiders, warlord last", () => {
-    expect(ws.map((w) => w.shape)).toEqual(["swarm", "raider", "swarm", "raider", "warlord"]);
-    for (const k of [0, 2]) expect(Object.keys(ws[k]!.counts)).toEqual(["hostile.swarmling"]);
-    for (const k of [1, 3]) expect(Object.keys(ws[k]!.counts)).toEqual(["hostile.raider_humanoid"]);
-    expect(ws[3]!.counts["hostile.raider_humanoid"]).toBeGreaterThan(10 * ws[1]!.counts["hostile.raider_humanoid"]);
+describe("full-size warlords and wave shapes (every defend level, no own entries)", () => {
+  const dir = new URL("../../../levels/packs/s1/", import.meta.url);
+  const defend = readdirSync(dir).filter((f) => /^s1-L\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")) as Loose)
+    .filter((l) => l.family === "defend" && Array.isArray(l.waves) && l.waves.length > 0);
+  it("the hint's shape is read from each wave's counts, and names a warlord only on a wave that has one", () => {
+    expect(defend.length).toBeGreaterThanOrEqual(3);
+    for (const l of defend) {
+      const ws = l.waves as Loose[];
+      expect(ws.map((w) => shapeOfCounts(w.counts)), l.id).toEqual(ws.map((w) => w.shape));
+      ws.forEach((w) => expect(w.counts["hostile.boss_armoured"] !== undefined, l.id).toBe(w.shape === "warlord"));
+    }
   });
-  it("the hint's shape is read from each wave's counts, and names a warlord only on the wave that has one", () => {
-    expect(ws.map((w) => shapeOfCounts(w.counts))).toEqual(ws.map((w) => w.shape));
-    const wl = ws.map((w, k) => (w.shape === "warlord" ? k : -1)).filter((k) => k >= 0);
-    expect(wl).toEqual([ws.length - 1]);
-    ws.forEach((w) => expect(w.counts["hostile.boss_armoured"] !== undefined).toBe(w.shape === "warlord"));
-  });
-  it("the warlord count stays 3 under the dial, the tuner's scale and the pin; the other guards stay as scaled", () => {
-    const last = ws[ws.length - 1]!.counts;
-    expect(last["hostile.boss_armoured"]).toBe(3);
-    for (const f of [1, 0.5, 0.297, 0.1, 3, 24]) expect(scaleShaped(last, f, content, 3)["hostile.boss_armoured"]).toBe(3);
-  });
-  it("wave 0 starts at least 30 s into the level, past every bot's first buy (about 19 s) plus the 15 s margin on the earliest seed shift", () => {
-    expect(Number(ws[0]!.t)).toBeGreaterThanOrEqual(45);
+  it("a wave's warlord count is never scaled: the tuner pins it at the wave's own count at every size", () => {
+    for (const l of defend) for (const w of l.waves as Loose[]) {
+      const n = w.counts["hostile.boss_armoured"];
+      if (!n) continue;
+      for (const f of [1, 0.5, 0.297, 0.1, 3, 24]) expect(scaleShaped(w.counts, f, content, n)["hostile.boss_armoured"]).toBe(n);
+    }
   });
 });

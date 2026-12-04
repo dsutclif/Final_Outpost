@@ -1,4 +1,5 @@
 import { content as defaultContent, type Content } from "@fo/content";
+import { combatTraits } from "@fo/sim";
 import { playBot, planFor } from "./play.js";
 import type { Plan } from "./plan.js";
 import type { BotProfile } from "./profiles.js";
@@ -44,7 +45,7 @@ export function coverage(m: Json, c: Content, plan: Plan, allow?: readonly Defen
       if (!(n > 0)) continue;
       const h = (c.hostiles[type] ?? {}) as Json;
       const armour = Number(h["armour"] ?? 0), troop = Number(h["troopArmour"] ?? 0);
-      const hurt = (defences.tower !== undefined && defences.tower - armour > 0) || (defences.guard !== undefined && defences.guard - ((Number((m["params"] as Json | undefined)?.["combat.traits"] ?? c.defaults["combat.traits"] ?? 0) & 2) ? 0 : armour) > 0) || (defences.drone !== undefined && defences.drone - armour - troop > 0);
+      const hurt = (defences.tower !== undefined && defences.tower - armour > 0) || (defences.guard !== undefined && defences.guard - ((combatTraits(String(m["id"] ?? ""), m["params"] as Record<string, number> | undefined, c) & 2) ? 0 : armour) > 0) || (defences.drone !== undefined && defences.drone - armour - troop > 0);
       if (!hurt) gaps.push({ wave: k, type, armour, troopArmour: troop, defences });
     }
   });

@@ -32,3 +32,16 @@ describe("story levels keep the legacy defence stats", () => {
     expect(compile({ ...s5, params: { ...s5.params, "combat.legacy": 0 } }).structures["struct.ranged_defense"]!.damage).toBe(4);
   });
 });
+
+// combat.traits is one game-wide content value (panel 2026-12-04, Doug approved): 15 for every level 6+, 0 on story Levels 1-5; a level param is never read.
+describe("combat.traits: game-wide content value, story levels 0", () => {
+  it("the content default is 15", () => {
+    expect(Number(JSON.parse(readFileSync(new URL("../../content/data/defaults.json", import.meta.url), "utf8"))["combat.traits"])).toBe(15);
+  });
+  for (const n of [1, 2, 3, 4, 5]) it(`story Level ${n} compiles to traits 0`, () => { expect(compile(story(n)).defense.traits).toBe(0); });
+  it("a pack level compiles to the content value, and a level param is ignored", () => {
+    expect(compile(pack).defense.traits).toBe(15);
+    expect(compile({ ...pack, params: { ...pack.params, "combat.traits": 0 } }).defense.traits).toBe(15);
+    expect(compile({ ...story(1), params: { ...story(1).params, "combat.traits": 15 } }).defense.traits).toBe(0);
+  });
+});

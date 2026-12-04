@@ -10,7 +10,7 @@ it("Level 21 at guard damage 1: the full bot has 4+ towers by the time the raide
   const c = content as any;
   const keep = JSON.stringify({ d: c.defaults, r: c.hostiles["hostile.raider_humanoid"], b: c.hostiles["hostile.boss_armoured"], t: c.structures["struct.ranged_defense"] });
   try {
-    c.defaults["combat.traits"] = 3 | 4 | 8;
+    c.defaults["combat.traits"] = 3 | 4 | 8; // explicit: this test pins bit 8 with bits 1, 2 and 4 as Test A ran them
     c.structures["struct.ranged_defense"].damage = 4;
     c.hostiles["hostile.boss_armoured"].armour = 9;
     c.hostiles["hostile.raider_humanoid"].guardArmour = 2;
@@ -25,8 +25,12 @@ it("Level 21 at guard damage 1: the full bot has 4+ towers by the time the raide
     expect(r.won).toBe(true);
   } finally {
     const o = JSON.parse(keep);
-    Object.assign(c.defaults, o.d); delete c.defaults["combat.traits"];
-    Object.assign(c.hostiles["hostile.raider_humanoid"], o.r); delete c.hostiles["hostile.raider_humanoid"].guardArmour;
+    // put back exactly what was there (combat.traits is the game-wide content value 15 now: never delete it)
+    for (const k of Object.keys(c.defaults)) if (!(k in o.d)) delete c.defaults[k];
+    Object.assign(c.defaults, o.d);
+    const raider = c.hostiles["hostile.raider_humanoid"];
+    for (const k of Object.keys(raider)) if (!(k in o.r)) delete raider[k];
+    Object.assign(raider, o.r);
     Object.assign(c.hostiles["hostile.boss_armoured"], o.b); Object.assign(c.structures["struct.ranged_defense"], o.t);
   }
 });

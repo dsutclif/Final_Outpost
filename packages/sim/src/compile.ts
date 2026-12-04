@@ -10,7 +10,7 @@ import {
   type Manifest,
 } from "@fo/content";
 import { FP, METER_MAX, TPS, fp, perTick, ratio, ticks, type Vec } from "./fixed.js";
-import { isLegacyLevel, legacyContent } from "./legacyStats.js";
+import { combatTraits, isLegacyLevel, legacyContent } from "./legacyStats.js";
 
 // Compilation turns the human-unit content (seconds, world units, decimal
 // ratios) plus a manifest into integer constants the sim reads every tick.
@@ -323,7 +323,7 @@ export interface Compiled {
   drops: { pickupRange: number; scatterX: number; scatterY: number };
   convParams: { playerOperateRange: number; operatorRange: number; pickupRange: number; hintRange: number };
   defense: {
-    /** Structural counter traits under test (panel 2026-12-02), a bit set from the optional `combat.traits` param (absent: 0, today's rules).
+    /** Structural counter traits under test (panel 2026-12-02), a bit set from the game-wide content value `combat.traits` (combatTraits: legacy story levels 0; a level param is never read).
      * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A); 8 = counter-aware bots counter the live wave first (Test A buy-order fix). */
     traits: number;
     spawnGapTicks: number; spawnY: number; fleeSpeed: number; spawnMarginX: number; barrierStop: number; barrierHitTicks: number; barrierDamage: number;
@@ -671,7 +671,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
       pickupRange: fp(param("converters.pickupRange")), hintRange: fp(param("converters.hintRange")),
     },
     defense: {
-      traits: Math.round(Number(manifest.params["combat.traits"] ?? c.defaults["combat.traits"] ?? 0)),
+      traits: combatTraits(manifest.id, manifest.params as Record<string, number>, c),
       spawnGapTicks: ticks(param("defense.spawnGap")), spawnY: fp(param("defense.spawnY")), fleeSpeed: perTick(param("defense.fleeSpeed")), spawnMarginX: fp(param("defense.spawnMarginX")),
       spawnDist, approach: Math.max(0, spawnDist - Math.abs(fp(param("defense.spawnY")))),
       barrierStop: fp(param("defense.barrierStop")), barrierHitTicks: ticks(param("defense.barrierHitInterval")), barrierDamage: int("defense.barrierDamage"),

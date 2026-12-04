@@ -26,3 +26,4 @@ export { commanderBeingHealed, commanderDownLeft, isDown as commanderIsDown } fr
 export { defendWarn, type DefendWarn } from "./defendWarn.js";
 export { DAMAGE_BY } from "./systems/combat.js";
 export { LIVE_HOSTILE_BUDGET } from "./systems/defense.js";
+export { combatTraits, isLegacyLevel } from "./legacyStats.js";

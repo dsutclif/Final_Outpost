@@ -4,7 +4,8 @@ import { compactRow, keepRawLog } from "./candidate-log.js";
 import { cpus } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTENT_VERSION } from "../packages/content/src/index.js";
+import { CONTENT_VERSION, content } from "../packages/content/src/index.js";
+import { defendReport, tuneDefend, type DefendTuneReport } from "../packages/generator/src/defendTune.js";
 import { ENGINE_VERSION } from "../packages/sim/src/index.js";
 import { computeReference, type HistoryEntry, type Measurement, type Metrics } from "../packages/rater/src/index.js";
 import { recipeKey, recipeOf, sequenceRange, type LevelRequest, type RecipeRegister } from "../packages/sequencer/src/index.js";
@@ -78,7 +79,12 @@ export interface LevelResult {
   ratings: number;
   /** Defend levels: false where the denser waves failed and the level was built with today's wave sizing (outpost-ops#93). */
   denseWaves?: boolean;
+  /** Defend slots: the generator's tune (rule 1 sizes per mode, holds, floors, levers, flags; packages/generator/src/defendTune.ts defendReport). */
+  defendTune?: DefendTuneReport;
 }
+
+/** Every tuner measurement of a defend slot, one JSONL row each (outside the served pack). */
+const defendLogPath = (outDir: string): string => { const d = join(root, "levels", "candidates", "defend"); mkdirSync(d, { recursive: true }); return join(d, `${outDir.split(/[\\/]/).pop()}-holds.jsonl`); };
 
 const historyFor = (reqs: readonly LevelRequest[], index: number): HistoryEntry[] =>
   reqs.slice(0, index - 1).map((r) => ({ id: r.id, modules: r.modules, goal: r.goalType, template: templateById(r.template).zones.join("|") }));
@@ -138,8 +144,30 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
     process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, req, closestD: pick ? pick.rating.D : null, attempts, rejects, seconds: (Date.now() - t0) / 1000 })}\n`);
     return;
   }
-  const m = pick.manifest;
+  let m = pick.manifest;
   applyNightCadence(m, index);
+  // Defend slots (P1 guard, Doug 2026-12-04): the generator tunes the level it built, like every other slot. tuneDefend with defend rule 1
+  // (floor-first per mode, counter-pad rule, rule 4 goal, levers, Veteran trial flag) after the recipe search; a wave that cannot ship sends
+  // the slot to the pool (the recipe failed: registered and re-rolled like any other failed recipe).
+  let tune: DefendTuneReport | undefined;
+  if ((req.family === "defend" || req.secondary === "defend") && Array.isArray(m.waves) && m.waves.length > 0) {
+    const tagged = (s: string) => process.stderr.write(`[${req.id}] ${s}\n`);
+    const tr = tuneDefend(m, content, {
+      rule1: true, modes: true, reshape: true, fingerprint: { engine: ENGINE_VERSION, content: CONTENT_VERSION, level: req.id, seed: String(m.seed) },
+      log: (x) => appendFileSync(defendLogPath(outDir), JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
+      rule1Log: tagged,
+    });
+    tune = defendReport(tr);
+    if (tr.pool !== undefined) {
+      tagged(`POOL: ${tr.pool}`);
+      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, req, closestD: pick.rating.D, attempts, rejects: { ...rejects, defendPool: 1 }, pool: tr.pool, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
+      return;
+    }
+    const params = { ...(tr.manifest["params"] as Record<string, number>) };
+    const own = (pick.manifest.params as Record<string, number> | undefined)?.["defense.maxLive"];
+    if (own === undefined) delete params["defense.maxLive"]; else params["defense.maxLive"] = own; // the tuner's measuring setting; the level keeps its own
+    m = { ...(tr.manifest as unknown as typeof m), params } as typeof m;
+  }
   const file = `${m.id}.json`;
   writeFileSync(join(outDir, file), JSON.stringify(m, null, 2) + "\n");
   const r = pick.rating;
@@ -149,7 +177,7 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
     stars: pick.stars, starsByRung: pick.starsByRung,
     modules: m.modules, goal: m.goal.type, template: req.template, target: req.target, D: r.D, F: r.F, onTarget: shipped !== null,
     margin: r.margin, winRate: r.winRate, botsPassed: r.botsPassed, beats: r.beats, signature: r.signature, seconds: (Date.now() - t0) / 1000, seed: m.seed,
-    attempts, rejects, ratings, ...(req.family === "defend" || req.secondary === "defend" ? { denseWaves: dense } : {}),
+    attempts, rejects, ratings, ...(req.family === "defend" || req.secondary === "defend" ? { denseWaves: dense } : {}), ...(tune ? { defendTune: tune } : {}),
   };
   process.stdout.write(`RESULT ${JSON.stringify({ ...res, req })}\n`);
 }

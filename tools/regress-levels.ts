@@ -48,7 +48,8 @@ interface HumanRow {
   /** Why the level misses the human bar ("" when it meets it). */
   miss: string;
 }
-interface Row { id: string; family: string; feasible: boolean; refMinMargin: number; stalls: string[]; wins: Record<string, number>; stars: Record<string, number>; goodThree: number; loopBad: string[]; human: HumanRow; seconds: number }
+/** traitsParam: the level carries a combat.traits param (an error: combat.traits is one game-wide content value, panel 2026-12-04). */
+interface Row { id: string; family: string; traitsParam?: boolean; feasible: boolean; refMinMargin: number; stalls: string[]; wins: Record<string, number>; stars: Record<string, number>; goodThree: number; loopBad: string[]; human: HumanRow; seconds: number }
 
 function humanRung(m: unknown): HumanRow {
   const rs = Array.from({ length: HS.seeds }, (_, i) => playBot(m, HUMAN, i + 1));
@@ -95,7 +96,8 @@ function checkLevel(file: string, refSeeds: number, otherSeeds: number): Row {
     stars[p.name] = st / n;
   }
   const human = humanRung(m);
-  return { id: m.id, family: m.family ?? "-", feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds: (Date.now() - t0) / 1000 };
+  const traitsParam = ((m as { params?: Record<string, unknown> }).params ?? {})["combat.traits"] !== undefined;
+  return { id: m.id, family: m.family ?? "-", ...(traitsParam ? { traitsParam } : {}), feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds: (Date.now() - t0) / 1000 };
 }
 
 /** Hash of every source and data file the replay depends on; any change re-runs every level. */
@@ -186,7 +188,8 @@ async function main(): Promise<void> {
   for (const r of rows) {
     const h = r.human;
     const starFail = h.miss !== "" && (h.recorded !== null || strictStars);
-    const ok = r.feasible && r.stalls.length === 0 && !starFail && r.loopBad.length === 0;
+    const ok = r.feasible && r.stalls.length === 0 && !starFail && r.loopBad.length === 0 && !r.traitsParam;
+    if (r.traitsParam) console.log(`FAIL ${r.id}: carries a combat.traits param (one game-wide content value; rebuild the level with the generator)`);
     if (!ok) bad++;
     if (h.miss !== "") starBad++;
     const hs = ` human=${h.mean.toFixed(1)}${h.recorded !== null ? `(rec ${h.recorded.toFixed(1)})` : ""} [${h.earned.map((e) => `${e.kind} ${e.n}/${HS.seeds}`).join(", ")}]${h.miss ? ` MISS ${h.miss}` : ""}`;
