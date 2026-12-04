@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { isMode, type Mode } from "./modes.js";
 import { PROGRESS_EPOCH } from "./epoch.js";
 import { normalizeTimeTargetPct } from "./timetarget.js";
 
@@ -27,6 +28,10 @@ export interface Progress {
   discovered: Record<string, true>;
   /** The version of each film last shown (cinematics.ts): plays when unseen, on a new version, or after a level reset. */
   cinematics: Record<string, number>;
+  /** Failed attempts in a row per level (Mission Control); a win clears it. */
+  fails: Record<string, number>;
+  /** Levels Mission Control stepped one mode easier, with the mode they now play. */
+  stepped: Record<string, Mode>;
   /** Which pack generation the level progress belongs to (PROGRESS_EPOCH). */
   epoch?: number;
 }
@@ -54,6 +59,8 @@ export interface Settings {
   installId: string | null;
   /** The first-launch "New to the game?" answer; null until asked. */
   newPlayer: NewPlayer | null;
+  /** Difficulty mode picked at Level 11 (Levels 1-10 are always Cadet); null until picked. */
+  mode: Mode | null;
 }
 
 export type NewPlayer = "new" | "returning" | "skip";
@@ -77,8 +84,8 @@ export interface TelemetryEvent {
 
 export interface TelemetryRow extends TelemetryEvent { seq?: number; sent: boolean }
 
-export const DEFAULT_PROGRESS: Progress = { cleared: {}, skipped: {}, best: {}, quits: {}, tries: {}, current: null, coach: {}, stars: {}, starSet: {}, discovered: {}, cinematics: {}, epoch: PROGRESS_EPOCH };
-export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, quality: "auto", skin: "mars_greenhouse", debug: false, guide: false, stuckArrow: true, timeTargetPct: 100, probeFps: null, installId: null, newPlayer: null };
+export const DEFAULT_PROGRESS: Progress = { cleared: {}, skipped: {}, best: {}, quits: {}, tries: {}, current: null, coach: {}, stars: {}, starSet: {}, discovered: {}, cinematics: {}, fails: {}, stepped: {}, epoch: PROGRESS_EPOCH };
+export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, quality: "auto", skin: "mars_greenhouse", debug: false, guide: false, stuckArrow: true, timeTargetPct: 100, probeFps: null, installId: null, newPlayer: null, mode: null };
 
 interface FoDB extends DBSchema {
   kv: { key: string; value: unknown };
@@ -130,6 +137,8 @@ export function mergeProgress(raw: unknown, mode: ProgressMode = "reset"): Progr
     starSet: { ...(r.starSet ?? {}) },
     discovered: { ...(r.discovered ?? {}) },
     cinematics: filmVersions(r.cinematics),
+    fails: { ...(r.fails ?? {}) },
+    stepped: Object.fromEntries(Object.entries(r.stepped ?? {}).filter(([, v]) => isMode(v))) as Record<string, Mode>,
   };
 }
 
@@ -145,6 +154,7 @@ export function mergeSettings(raw: unknown): Settings {
   // fields from the 2D/3D era (renderer, rendererChosen, benchFps) are dropped
   const { renderer: _r, rendererChosen: _c, benchFps: _b, ...rest } = r;
   const out = { ...DEFAULT_SETTINGS, ...rest } as Settings;
+  if (!isMode(out.mode)) out.mode = null;
   out.timeTargetPct = normalizeTimeTargetPct(out.timeTargetPct);
   return out;
 }

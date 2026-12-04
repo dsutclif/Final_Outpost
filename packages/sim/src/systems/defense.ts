@@ -171,7 +171,14 @@ function warnSide(st: State, cp: Compiled, wave: Compiled["waves"][number], live
   else return; // the start is not known yet
   let maxLead = 0;
   for (const h of Object.values(cp.hostiles)) maxLead = Math.max(maxLead, leadTicks(cp, h.speed));
-  if (st.tick < T - Math.max(D.warnTicks, maxLead)) return;
+  // fixed sides: the warning time does not depend on the walk-in lead, so the fight stays the same with or without it
+  if (st.tick < T - Math.max(D.warnTicks, D.sideRandom ? maxLead : 0)) return;
+  // fixed sides (defend phase 5): the same warning, drawn from nothing: no rng, the start is never pushed back, and it never names the attacker type
+  if (!D.sideRandom) {
+    W.nextSide = { idx: W.idx + 1, side: wave.sides[0]!, start: Math.max(T, st.tick) };
+    out.push({ t: "wave_warning", idx: W.idx + 1, side: wave.sides[0]!, inTicks: Math.max(0, T - st.tick) });
+    return;
+  }
   const start = Math.max(T, st.tick + D.warnTicks);
   const side = wave.sides.length > 1 ? wave.sides[between(st.rng, 0, wave.sides.length)]! : wave.sides[0]!;
   W.nextSide = { idx: W.idx + 1, side, start };
@@ -198,10 +205,10 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
   // no sooner than overlapMin after the last start (spec 1.2). `live` and the `w` tags exist only then, so the default state is unchanged.
   const liveN = M > 1 ? (W.live?.length ?? 0) : W.active ? 1 : 0;
   const startOk = M > 1 && liveN > 0 ? liveN < M && st.tick >= (W.lastStart ?? 0) + cp.defense.overlapMinTicks : liveN === 0 && st.tick >= W.quietUntil;
-  if (wave && cp.defense.sideRandom && !W.nextSide) warnSide(st, cp, wave, liveN, out);
+  if (wave && !W.nextSide) warnSide(st, cp, wave, liveN, out);
   if (wave && st.tick >= wave.tick && startOk && (!cp.defense.sideRandom || (W.nextSide && st.tick >= W.nextSide.start))) {
     const drawnSide = cp.defense.sideRandom ? W.nextSide!.side : null;
-    if (drawnSide) delete W.nextSide;
+    delete W.nextSide;
     wave.types.forEach((type, k) => {
       const p: (typeof W.pending)[number] = { tick: st.tick + k * wave.gapTicks, type, side: drawnSide ?? wave.sides[k % wave.sides.length]! };
       if (M > 1) p.w = W.idx + 1;
