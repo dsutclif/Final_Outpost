@@ -338,6 +338,8 @@ export const ModeOverlay = z.object({
   colonists: z.number().int().nonnegative().optional(),
   // Level params for this mode: same keys as the level `params`, checked against the content defaults.
   params: z.record(z.string(), z.number()).optional(),
+  // Captain only: true marks this level's Captain mode as below the stand-in floor. The client shows a "Veteran trial" notice before the goal card. Not applied by the overlay.
+  veteranTrial: z.boolean().optional(),
 }).strict();
 export type ModeOverlay = z.infer<typeof ModeOverlay>;
 export const Modes = z.object({ cadet: ModeOverlay.optional(), pilot: ModeOverlay.optional(), captain: ModeOverlay.optional() }).strict();

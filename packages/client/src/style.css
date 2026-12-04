@@ -532,3 +532,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .fr-card button.alt { background: var(--panel-alt); color: var(--ink); }
 .fr-ask[hidden], .fr-problem[hidden] { display: none; }
 @media (max-height: 420px) { .fr-card { gap: 8px; } .fr-line { min-height: 0; } }
+.card .stepoffer { background: rgba(255, 154, 60, 0.12); border-left: 3px solid var(--accent); border-radius: 2px; padding: 9px 11px; text-align: left; }
+.card .stepoffer h3 { margin: 0 0 4px; font-size: 16px; }
+.card .stepoffer p { margin: 0 0 8px; font-size: 14px; }
+.card .stepoffer button { min-height: 44px; flex: 1; }
