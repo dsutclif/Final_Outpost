@@ -1,6 +1,6 @@
 import { CONTENT_VERSION, type Manifest } from "@fo/content";
 import { ENGINE_VERSION, FP, defendWarn, type DefendWarn, padCost, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
-import { MODES, MODE_BLURB, MODE_LABEL, effectiveMode, levelForMode, needsPicker, recordFail, recordWin, type Mode } from "./modes.js";
+import { MISSION_CONTROL_FAILS, MODES, MODE_BLURB, MODE_LABEL, acceptStep, effectiveMode, isVeteranTrial, levelForMode, needsPicker, recordFail, recordWin, refuseStep, type Mode } from "./modes.js";
 import { viewWFor, createCamera, worldToScreenPlane, type Camera } from "@fo/render-3d";
 import { getSkin, levelTitle, nameOf, purposeOf, uiText, type Skin } from "@fo/skins";
 import { Coach, toWorld } from "./coach.js";
@@ -43,8 +43,8 @@ interface Session {
   /** The mode this attempt plays and the level version it loaded (telemetry). */
   mode: Mode;
   version: string;
-  /** Mission Control stepped the level easier after this attempt (the result card says so). */
-  stepNote?: Mode;
+  /** Mission Control offers to drop the level to this mode after this attempt (the result card asks). */
+  stepOffer?: Mode;
   manifest: Manifest;
   sim: Sim;
   renderer: GameRenderer;
@@ -445,6 +445,25 @@ export class App {
           ${MODES.map((m) => `<button class="wide-btn${m === "cadet" ? " go" : ""}" data-a="${m}">${MODE_LABEL[m]}<br><small>${esc(MODE_BLURB[m])}</small></button>`).join("")}</div>
       </div>`;
     return new Promise((done) => this.wire(ov, Object.fromEntries(MODES.map((m) => [m, () => done(m)]))));
+  }
+
+  /** The player answered the step-down offer: save, log, and hide the offer. */
+  private stepAnswer(s: Session, answer: "accept" | "refuse"): void {
+    this.reporter?.emit("lifecycle", { what: "step_" + answer, levelId: s.meta.id, from: s.mode, to: s.stepOffer });
+    delete s.stepOffer;
+    void this.deps.store.setProgress(this.progress);
+    this.el.ov["result"]?.querySelector(".stepoffer")?.remove();
+  }
+
+  /** Captain on a flagged level: a notice before the goal card. Resolves true to take it on, false to play Pilot this attempt only. */
+  private askVeteran(levelId: string): Promise<boolean> {
+    const ov = this.el.ov["title"]!;
+    for (const [k, el] of Object.entries(this.el.ov)) el.hidden = k !== "title";
+    ov.innerHTML = `<div class="title-wrap">
+        <div class="card center choice"><h2>Veteran trial</h2><p>Only the most experienced Captains can clear this level. Test your mettle, or play on Pilot difficulty?</p>
+          <button class="wide-btn go" data-a="take">Take it on</button><button class="wide-btn" data-a="pilot">Play on Pilot</button></div>
+      </div>`;
+    return new Promise((done) => this.wire(ov, { take: () => { this.reporter?.emit("lifecycle", { what: "veteran_take", levelId }); done(true); }, pilot: () => { this.reporter?.emit("lifecycle", { what: "veteran_pilot", levelId }); done(false); } }));
   }
 
   /** Keep level progress from the older pack, or start the levels over. */
@@ -876,12 +895,14 @@ export class App {
       void this.deps.store.setSettings(this.settings);
       this.reporter?.emit("lifecycle", { what: "mode_pick", mode: this.settings.mode, levelId: meta.id });
     }
-    const mode = effectiveMode(meta.id, meta.index, this.settings.mode, this.progress), isStory = !!this.skin.story?.levels[meta.id];
+    let mode = effectiveMode(meta.id, meta.index, this.settings.mode, this.progress);
+    const isStory = !!this.skin.story?.levels[meta.id];
     let version = "base";
     const retryFrom = retrying ? this.skin.story?.levels[meta.id]?.retryFrom : undefined;
     let manifest: Manifest, sim: Sim;
     try {
       manifest = await this.source.load(meta.id);
+      if (!isStory && isVeteranTrial(manifest, mode) && !(await this.askVeteran(meta.id))) mode = "pilot";
       if (!isStory) ({ manifest, version } = levelForMode(manifest, mode));
       manifest = applyTimeTarget(manifest, this.settings.timeTargetPct);
       if (retryFrom) manifest = { ...manifest, start: [retryFrom[0], retryFrom[1]] };
@@ -1183,7 +1204,7 @@ export class App {
     const prevBest = this.progress.best[id];
     let stars = 0;
     this.countTry(id);
-    if (!won) { const step = recordFail(id, s.meta.index, this.settings.mode, this.progress); if (step) s.stepNote = step; }
+    if (!won) { const step = recordFail(id, s.meta.index, this.settings.mode, this.progress); if (step) { s.stepOffer = step; this.reporter?.emit("lifecycle", { what: "step_offer", levelId: id, from: s.mode, to: step, fails: this.progress.fails[id] }); } }
     if (won) {
       recordWin(id, this.progress);
       this.progress.cleared[id] = true;
@@ -1244,7 +1265,8 @@ export class App {
       ${objList}
       <div class="stats">${stats.map(([k, v], i) => `<div class="stat-cell" style="animation-delay:${0.15 + i * 0.08}s"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
       ${won && best !== undefined ? `<p class="bestline">${newBest ? `<span class="newbest">${esc(uiText(sk, "newBest"))}</span> ` : ""}${esc(uiText(sk, "best"))} ${formatTicks(best)}</p>` : ""}
-      ${s.stepNote ? `<p class="tip"><b>Mission Control:</b> the next try is on ${esc(MODE_LABEL[s.stepNote])}.</p>` : ""}
+      ${s.stepOffer ? `<div class="stepoffer"><h3>Want to try an easier difficulty?</h3><p>You have had ${MISSION_CONTROL_FAILS} tries here. Drop to ${esc(MODE_LABEL[s.stepOffer])} for this level? You keep your progress.</p>
+        <div class="row"><button data-a="stepno">Keep ${esc(MODE_LABEL[s.mode])}</button><button data-a="stepyes" class="go">Drop to ${esc(MODE_LABEL[s.stepOffer])}</button></div></div>` : ""}
       ${tip ? `<p class="tip"><b>${esc(uiText(sk, "tipLabel"))}:</b> ${esc(tip)}</p>` : ""}
       <div class="rate"><span>${esc(uiText(sk, "rateQuestion"))}</span>
         <button class="thumb" data-a="up" aria-label="${esc(uiText(sk, "rateYes"))}">${esc(uiText(sk, "rateUp"))}</button>
@@ -1258,6 +1280,8 @@ export class App {
     </div>`;
     this.wire(ov, {
       levels: () => { this.endSession(); this.show("levels"); },
+      stepyes: () => { if (!s.stepOffer) return; acceptStep(s.meta.id, s.stepOffer, this.progress); this.stepAnswer(s, "accept"); },
+      stepno: () => { refuseStep(s.meta.id, this.progress); this.stepAnswer(s, "refuse"); },
       retry: () => void this.openLevel(s.meta),
       next: () => { if (next) void this.openLevel(next); },
     });
