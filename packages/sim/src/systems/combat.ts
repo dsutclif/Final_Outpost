@@ -68,7 +68,10 @@ export function hitHostile(st: State, cp: Compiled, h: HostileState, dmg: number
   h.hp -= landed(cp, h.type, dmg, by);
   const dealt = before - Math.max(0, h.hp);
   if (dealt > 0) { let d = DAMAGE_BY.get(st); if (!d) DAMAGE_BY.set(st, (d = {})); d[by] = (d[by] ?? 0) + dealt; }
-  out.push({ t: "hit", target: "hostile", id: h.id, at: { ...h.pos }, by });
+  const hitEv: SimEvent = { t: "hit", target: "hostile", id: h.id, at: { ...h.pos }, by };
+  // Clink: a guard's hit that guardArmour (traits bit 4) trimmed; the renderer shows a steel spark instead of the normal flash. Absent with the flag off.
+  if (by === "resident" && (cp.defense.traits & 4) !== 0 && (cp.hostiles[h.type]?.guardArmour ?? 0) > 0 && dmg > 0) (hitEv as { clink?: boolean }).clink = true;
+  out.push(hitEv);
   if (h.hp > 0 && h.retreatHp !== undefined && h.hp <= h.retreatHp) {
     // A boss breaking off leaves the fight at once (counts as beaten) and drops its loot as it turns.
     st.hostiles = st.hostiles.filter((x) => x !== h);

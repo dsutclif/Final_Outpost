@@ -102,6 +102,8 @@ export const HostileDef = z.object({
   armour: z.number().int().nonnegative().default(0),
   /** Extra armour against drone (troop) hits only: their small weapons cannot scratch it (outpost-ops#273). */
   troopArmour: z.number().int().nonnegative().default(0),
+  /** Taken off every guard (resident) hit; applies only when combat.traits bit 4 is on. */
+  guardArmour: z.number().int().nonnegative().default(0),
   // Footprint radius: bodies never overlap (separation), and a lunge ends touching.
   radius: units.default(6),
   // Ranged attack, fired while walking (nobody stops to shoot): range, damage per shot (x the gate/base damage params), seconds between shots.
