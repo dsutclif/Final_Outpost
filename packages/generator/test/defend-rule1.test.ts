@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { content } from "@fo/content";
-import { COUNTER_PAD_MARGIN_S, LEVERS_CADET, LEVERS_SATURATED, RULE1, openingAfford, openingFloor, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
+import { GEN } from "../src/build.js";
+import { COUNTER_PAD_MARGIN_S, leverDenser, LEVERS_CADET, LEVERS_SATURATED, RULE1, openingAfford, openingFloor, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
 
 // Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
 type Loose = Record<string, any>;
@@ -298,22 +299,60 @@ describe("panel 2026-12-04 opening and saturation", () => {
     expect(r.pool).toMatch(/^opening: .*at the lowest size 0.25 the weak stand-in won 0\/30.*\(after lever later \(opening\)/);
   });
   it("saturation: composition first, then denser spawns (ladder re-run at the shorter gap), then pool", () => {
+    const lv0 = level(); (lv0["waves"] as Loose[])[1]!.gap = 0.3; // above minGap, so denser has room
+
     expect(LEVERS_SATURATED).toEqual(["composition", "denser"]);
-    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 }));
+    const r = floorFirst(lv0, 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 }));
     expect(r.saturated).toBe(true);
-    expect(r.spawnBound).toBe(64); // 10 raiders x 64 x 0.2 s = 128 s > 120
+    expect(r.spawnBound).toBe(48); // 10 raiders x 48 x 0.3 s = 144 s > 120
     expect(r.tries.map((t) => t.lever).filter((l) => l !== "base")).toEqual(["composition", "denser"]);
     expect(r.pool).toMatch(/^saturated: .*levers composition, denser tried/);
   });
   it("saturation: denser spawns that make the wave threaten the other bots separate it; the shorter gap ships, peak live within the cap", () => {
     const sat = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 });
     const dense = stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 12, average: 16, human: 30 });
-    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => (Number((x["waves"] as Loose[])[1]!.gap) < 0.2 ? dense : sat)(x, b, sd, ph));
+    const lv0 = level(); (lv0["waves"] as Loose[])[1]!.gap = 0.3;
+    const r = floorFirst(lv0, 1, content, (x, b, sd, ph) => (Number((x["waves"] as Loose[])[1]!.gap) < 0.3 ? dense : sat)(x, b, sd, ph));
     expect(r.pool).toBeNull();
     expect(r.levers).toContain("denser");
     const gap = Number((r.manifest["waves"] as Loose[])[1]!.gap);
-    expect(gap).toBeLessThan(0.2);
-    expect(10 * Math.max(...RULE1.ladderExtend) * gap).toBeLessThanOrEqual(RULE1.spawnSecondsMax);
+    expect(gap).toBe(GEN.defendWaves.minGap);
+    expect(10 * Math.max(...(r.extended ?? [0])) * gap).toBeLessThanOrEqual(RULE1.spawnSecondsMax);
     expect(r.S_sep).toBe(20);
+  });
+  it("ladder gap 1: the counter holds the top and no size separates (not saturated by the old test): the ladder extends and stops at the first separation", () => {
+    const wo = (sd: number): number => (sd <= 3 ? 3 : 40);
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: wo, guards_first: wo, drones_first: 1, weak: 12, average: 16, human: 30 }));
+    expect(r.saturated).toBeUndefined();
+    expect(r.extended).toEqual([20, 24, 32, 40, 48]);
+    expect(r.S_sep).toBe(48);
+  });
+  it("ladder gap 1: still no separation after the whole extension: saturated", () => {
+    const wo = (sd: number): number => (sd <= 3 ? 3 : 1000);
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: wo, guards_first: wo, drones_first: 1, weak: 12, average: 16, human: 30 }));
+    expect(r.saturated).toBe(true);
+    expect(r.S_sep).toBeNull();
+    expect(r.extended).toEqual([20, 24, 32, 40, 48]);
+  });
+  it("ladder gap 2: denser never goes under the generator's minGap", () => {
+    const m = level();
+    (m["waves"] as Loose[])[1]!.gap = 0.3;
+    const note = leverDenser(m, 1, content, 64);
+    expect(note).toMatch(/^denser: wave 1 gap 0.3 -> /);
+    expect(Number((m["waves"] as Loose[])[1]!.gap)).toBe(GEN.defendWaves.minGap); // 120 / (10 x 64) = 0.1875 s is clamped up
+    expect(leverDenser(m, 1, content, 64)).toBeNull(); // already at the floor
+  });
+  it("ladder gap 3: a stand-in that still fails after the afford delay gets fixed later steps, re-measured, shortfall logged", () => {
+    const lv = level();
+    lv.entities = lv.entities.filter((e: Loose) => e.build === "struct.ranged_defense" || e.type === "node.salvage_pile").map((e: Loose) => (e.cost ? { ...e, cost: { "res.salvage": 20 } } : e));
+    const t1 = Math.max(lv.waves[0].t + RULE1.laterStartS, openingAfford(lv, content)! + COUNTER_PAD_MARGIN_S);
+    const logs: string[] = [];
+    const r = openingFloor(lv, content, opening({ weak: (t) => (t >= t1 + RULE1.laterStartS ? 1 : 0.1), average: () => 2, human: () => 3 }), { cap: 4, log: (x) => logs.push(x) });
+    expect(r.pool).toBeNull();
+    expect(r.delay).toBe(t1 - lv.waves[0].t + RULE1.laterStartS);
+    expect(r.flags[0]).toMatch(/later step 1/);
+    expect(logs.some((x) => /shortfall/.test(x))).toBe(true);
+    const never = openingFloor(level(), content, opening({ weak: () => 0.1, average: () => 2, human: () => 3 }), { cap: 4 });
+    expect(never.pool).toMatch(new RegExp(`later step ${RULE1.openingLaterSteps}`));
   });
 });
