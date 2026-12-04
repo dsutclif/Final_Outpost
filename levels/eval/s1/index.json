@@ -1,318 +1,316 @@
 {
-  "schema": 1,
-  "pack": "s1",
-  "levels": [
-    {
-      "id": "s1-L006",
-      "goal": "house_all",
-      "D": 0.1503,
-      "F": 0.7384,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L006.json"
-    },
-    {
-      "id": "s1-L007",
-      "goal": "crates",
-      "D": 0.0527,
-      "F": 0.2142,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L007.json"
-    },
-    {
-      "id": "s1-L008",
-      "goal": "serve_premium",
-      "D": 0.1218,
-      "F": 0.8135,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L008.json"
-    },
-    {
-      "id": "s1-L009",
-      "goal": "converter_level",
-      "D": 0.1848,
-      "F": 0.8818,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L009.json"
-    },
-    {
-      "id": "s1-L010",
-      "goal": "turret_level",
-      "D": 0.5997,
-      "F": 0.0691,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 4,
-      "file": "s1-L010.json"
-    },
-    {
-      "id": "s1-L011",
-      "goal": "core_level",
-      "D": 0.1281,
-      "F": 0.8368,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L011.json"
-    },
-    {
-      "id": "s1-L012",
-      "goal": "rescue_before_freeze",
-      "D": 0.3532,
-      "F": 0.6752,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L012.json"
-    },
-    {
-      "id": "s1-L013",
-      "goal": "bulk_order",
-      "D": 0.0912,
-      "F": 0.8824,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L013.json"
-    },
-    {
-      "id": "s1-L014",
-      "goal": "stockpile",
-      "D": 0.2591,
-      "F": 0.743,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L014.json"
-    },
-    {
-      "id": "s1-L015",
-      "goal": "turret_level",
-      "D": 1,
-      "F": 0.1067,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 5,
-      "file": "s1-L015.json"
-    },
-    {
-      "id": "s1-L016",
-      "goal": "build_count",
-      "D": 0.21,
-      "F": 0.735,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L016.json"
-    },
-    {
-      "id": "s1-L017",
-      "goal": "protein",
-      "D": 0.4816,
-      "F": 0.8803,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L017.json"
-    },
-    {
-      "id": "s1-L018",
-      "goal": "unlock",
-      "D": 0.2529,
-      "F": 0.7759,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L018.json"
-    },
-    {
-      "id": "s1-L019",
-      "goal": "hire",
-      "D": 0.228,
-      "F": 0.9242,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L019.json"
-    },
-    {
-      "id": "s1-L020",
-      "goal": "clear_zones",
-      "D": 0.354,
-      "F": 0.6956,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L020.json"
-    },
-    {
-      "id": "s1-L021",
-      "goal": "waves_survived",
-      "D": 0.8783,
-      "F": 0.0692,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 4,
-      "file": "s1-L021.json"
-    },
-    {
-      "id": "s1-L022",
-      "goal": "core_level",
-      "D": 0.3264,
-      "F": 0.7914,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L022.json"
-    },
-    {
-      "id": "s1-L023",
-      "goal": "rescue_all",
-      "D": 0.586,
-      "F": 0.7265,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L023.json"
-    },
-    {
-      "id": "s1-L024",
-      "goal": "sell",
-      "D": 0.2126,
-      "F": 0.8983,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L024.json"
-    },
-    {
-      "id": "s1-L025",
-      "goal": "converters_running",
-      "D": 0.44,
-      "F": 0.8164,
-      "botsPassed": [
-        "good",
-        "average",
-        "weak",
-        "novice",
-        "floor"
-      ],
-      "ok": true,
-      "waves": 0,
-      "file": "s1-L025.json"
-    }
-  ]
+ "schema": 1,
+ "pack": "s1",
+ "levels": [
+  {
+   "id": "s1-L006",
+   "goal": "house_all",
+   "D": 0.1503,
+   "F": 0.7384,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L006.json"
+  },
+  {
+   "id": "s1-L007",
+   "goal": "crates",
+   "D": 0.1058,
+   "F": 0.6556,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L007.json"
+  },
+  {
+   "id": "s1-L008",
+   "goal": "serve_premium",
+   "D": 0.1218,
+   "F": 0.8135,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L008.json"
+  },
+  {
+   "id": "s1-L009",
+   "goal": "converter_level",
+   "D": 0.263,
+   "F": 0.8823,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L009.json"
+  },
+  {
+   "id": "s1-L010",
+   "goal": "turret_level",
+   "D": 0.5997,
+   "F": 0.0691,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 4,
+   "file": "s1-L010.json"
+  },
+  {
+   "id": "s1-L011",
+   "goal": "core_level",
+   "D": 0.1281,
+   "F": 0.8368,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L011.json"
+  },
+  {
+   "id": "s1-L012",
+   "goal": "rescue_before_freeze",
+   "D": 0.1807,
+   "F": 0.7661,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L012.json"
+  },
+  {
+   "id": "s1-L013",
+   "goal": "bulk_order",
+   "D": 0.0912,
+   "F": 0.8824,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L013.json"
+  },
+  {
+   "id": "s1-L014",
+   "goal": "stockpile",
+   "D": 0.1813,
+   "F": 0.8055,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L014.json"
+  },
+  {
+   "id": "s1-L015",
+   "goal": "turret_level",
+   "D": 1,
+   "F": 0.1067,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 5,
+   "file": "s1-L015.json"
+  },
+  {
+   "id": "s1-L016",
+   "goal": "build_count",
+   "D": 0.21,
+   "F": 0.735,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L016.json"
+  },
+  {
+   "id": "s1-L017",
+   "goal": "protein",
+   "D": 0.4816,
+   "F": 0.8803,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L017.json"
+  },
+  {
+   "id": "s1-L018",
+   "goal": "unlock",
+   "D": 0.2529,
+   "F": 0.7759,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L018.json"
+  },
+  {
+   "id": "s1-L019",
+   "goal": "build",
+   "D": 0.1783,
+   "F": 0.8783,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L019.json"
+  },
+  {
+   "id": "s1-L020",
+   "goal": "clear_zones",
+   "D": 0.354,
+   "F": 0.6956,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L020.json"
+  },
+  {
+   "id": "s1-L021",
+   "goal": "waves_survived",
+   "D": 0.8783,
+   "F": 0.0692,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 4,
+   "file": "s1-L021.json"
+  },
+  {
+   "id": "s1-L022",
+   "goal": "core_level",
+   "D": 0.3264,
+   "F": 0.7914,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L022.json"
+  },
+  {
+   "id": "s1-L023",
+   "goal": "rescue_all",
+   "D": 0.586,
+   "F": 0.7265,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice",
+    "floor"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L023.json"
+  },
+  {
+   "id": "s1-L024",
+   "goal": "sell",
+   "D": 0.2126,
+   "F": 0.8983,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L024.json"
+  },
+  {
+   "id": "s1-L025",
+   "goal": "hire",
+   "D": 0.4283,
+   "F": 0.9012,
+   "botsPassed": [
+    "good",
+    "average",
+    "weak",
+    "novice"
+   ],
+   "ok": true,
+   "waves": 0,
+   "file": "s1-L025.json"
+  }
+ ]
 }

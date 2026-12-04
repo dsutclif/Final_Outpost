@@ -20,10 +20,10 @@ const labels = (n: number): string[] => { const m = level(n); return manifestObj
 
 describe("goal lines name what the level counts", () => {
   it("names the product, the building in the plural, the machines and the sources", () => {
-    expect(labels(14)[0]).toBe("Stockpile 11 ore");
+    expect(labels(14)[0]).toBe("Stockpile 27 ore");
     expect(labels(16)).toContain("Build 2 hab pods");
     expect(labels(9)[0]).toBe("Upgrade the galley, smelter or parts works to Lv2");
-    expect(labels(25)[0]).toMatch(/^Keep 2 of the galley, smelter and parts works running at once for 0:17$/);
+    expect(labels(25)[0]).toBe("Hire 11 workers");
     expect(labels(18)[0]).toBe("Unlock 1 grow dome");
     expect(labels(13)[0]).toBe("Fill 13 bulk orders");
   });

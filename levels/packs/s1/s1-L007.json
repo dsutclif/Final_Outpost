@@ -1,6 +1,6 @@
 {
   "id": "s1-L007",
-  "seed": 485223666,
+  "seed": 114418800,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -24,90 +24,90 @@
     "sales"
   ],
   "start": [
-    222,
-    578
+    203,
+    538
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        235,
-        473
+        216,
+        433
       ],
       "params": {
-        "fuel": 15,
+        "fuel": 7,
         "level": 1
       }
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        158,
-        473
+        140,
+        433
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        311,
-        473
+        293,
+        433
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        158,
-        439
+        140,
+        399
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        239,
-        553
+        221,
+        514
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        158,
-        507
+        140,
+        467
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        311,
-        507
+        293,
+        467
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        158,
-        405
+        140,
+        365
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        311,
-        439
+        193,
+        354
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        251,
-        393
+        234,
+        348
       ]
     },
     {
-      "type": "node.fuel_scrap",
+      "type": "node.material_source",
       "at": [
-        197,
-        383
+        160,
+        331
       ]
     },
     {
@@ -117,36 +117,36 @@
       "costPerSection": 1,
       "points": [
         [
-          121,
-          325
+          103,
+          285
         ],
         [
-          235,
-          325
+          217,
+          285
         ],
         [
-          348,
-          325
+          330,
+          285
         ],
         [
-          348,
-          458
+          330,
+          418
         ],
         [
-          348,
-          591
+          330,
+          551
         ],
         [
-          235,
-          591
+          217,
+          551
         ],
         [
-          121,
-          591
+          103,
+          551
         ],
         [
-          121,
-          458
+          103,
+          418
         ]
       ],
       "closed": true,
@@ -167,36 +167,36 @@
     {
       "type": "capture.recruit_container",
       "at": [
-        123,
-        660
+        85,
+        679
       ]
     },
     {
       "type": "capture.recruit_container",
       "at": [
-        315,
-        835
+        413,
+        636
       ]
     },
     {
       "type": "capture.supply_crate",
       "at": [
-        178,
-        799
+        230,
+        712
       ]
     },
     {
       "type": "capture.supply_crate",
       "at": [
-        317,
-        670
+        302,
+        641
       ]
     },
     {
       "type": "capture.supply_crate",
       "at": [
-        433,
-        532
+        70,
+        778
       ]
     }
   ],
@@ -205,7 +205,7 @@
   "events": [],
   "params": {
     "start.currency": 0,
-    "core.burn": 2.2,
+    "core.burn": 1.7,
     "housing.base": 4,
     "lots.block": 60,
     "lots.street": 0,
@@ -226,14 +226,16 @@
     },
     {
       "id": "challenge",
-      "kind": "rescue_all",
-      "params": {}
+      "kind": "tow_full_trip",
+      "params": {
+        "n": 2
+      }
     },
     {
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 31
+        "seconds": 32
       }
     }
   ],
@@ -250,22 +252,21 @@
     }
   },
   "rating": {
-    "difficulty": 0.029,
-    "fun": 0.378,
-    "botMargin": 0.769,
+    "difficulty": 0.201,
+    "fun": 0.809,
+    "botMargin": 0.759,
     "botsPassed": [
       "good",
       "average",
       "weak",
-      "novice",
-      "floor"
+      "novice"
     ],
     "stars": {
       "good": 3,
       "median": 3,
       "goodAll": 1,
-      "human": 3,
-      "humanAll": 1
+      "human": 2.67,
+      "humanAll": 0.67
     },
     "loopMax": 1
   }

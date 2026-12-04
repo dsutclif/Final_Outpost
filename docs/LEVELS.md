@@ -12,31 +12,31 @@ Target is the difficulty the generator aimed for (0 to 1, rising through the pac
 
 | # | Id | Family | Title | Goal | Star 2 | Star 3 | Target |
 |---|----|--------|-------|------|--------|--------|--------|
-| 1 | story-L001 | story | Story Level 1 | survive | -          | - | - |
-| 2 | story-L002 | story | Story Level 2 | rescue_all | -          | - | - |
-| 3 | story-L003 | story | Story Level 3 | build | -          | - | - |
-| 4 | story-L004 | story | Story Level 4 | crates | -          | - | - |
-| 5 | story-L005 | story | Story Level 5 | crates | -          | - | - |
+| 1 | story-L001 | shelter | story | survive | hand-built | hand-built | - |
+| 2 | story-L002 | rescue | story | rescue_all | hand-built | hand-built | - |
+| 3 | story-L003 | harvest | story | build | hand-built | hand-built | - |
+| 4 | story-L004 | industrialize | story | crates | hand-built | hand-built | - |
+| 5 | story-L005 | defend | story | crates | hand-built | hand-built | - |
 | 6 | s1-L006 | shelter | Roof Overhead | house_all | heat_floor (pct=45) | time_target (seconds=95) | 0.17 |
-| 7 | s1-L007 | rescue | Tow Lines and Cargo | crates (n=3) | rescue_all | time_target (seconds=31) | 0.18 |
+| 7 | s1-L007 | rescue | Tow Lines and Cargo | crates (n=3) | tow_full_trip (n=2) | time_target (seconds=32) | 0.18 |
 | 8 | s1-L008 | harvest | Hurried Traders and VIPs | serve_premium (n=12) | no_angry_customers | time_target (seconds=195) | 0.20 |
-| 9 | s1-L009 | industrialize | Presses and Overhaul | converter_level (n=2) | hire (n=11) | time_target (seconds=393) | 0.21 |
+| 9 | s1-L009 | industrialize | Presses and Overhaul | converter_level (n=2) | heat_floor (pct=15) | time_target (seconds=406) | 0.21 |
 | 10 | s1-L010 | defend | Gun Line | boss (n=1) | salvage (n=330) | gate_held | 0.22 |
 | 11 | s1-L011 | shelter | Reactors and Power Up | core_level (n=2) | no_colonist_freezes | time_target (seconds=53) | 0.23 |
-| 12 | s1-L012 | rescue | Thin Ice | rescue_before_freeze (n=3) | time_target (seconds=83) | rescue_all | 0.24 |
+| 12 | s1-L012 | rescue | Tow Lines and Beat the Frost | rescue_before_freeze (n=4) | tow_trip (n=3) | time_target (seconds=97) | 0.24 |
 | 13 | s1-L013 | harvest | Build Sites and Bulk Orders | bulk_order (n=13) | no_angry_customers | time_target (seconds=256) | 0.26 |
-| 14 | s1-L014 | industrialize | Conveyors and Reserves | stockpile (res=res.material_basic n=11) | hire (n=11) | time_target (seconds=389) | 0.27 |
+| 14 | s1-L014 | industrialize | Conveyors and Reserves | stockpile (res=res.material_basic n=27) | hire (n=11) | time_target (seconds=440) | 0.27 |
 | 15 | s1-L015 | defend | Wreckage and Hardpoints | turret_level (n=3) | hire (n=6) | heat_floor (pct=40) | 0.28 |
 | 16 | s1-L016 | shelter | Hab Pods and Many Hands | build_count (build=struct.housing n=2) | no_colonist_freezes | time_target (seconds=97) | 0.33 |
 | 17 | s1-L017 | rescue | Drift Cables and Protein Run | protein (n=13) | rescue_all | time_target (seconds=154) | 0.34 |
 | 18 | s1-L018 | harvest | Vaults and Unsealed | unlock (n=1) | streak (n=20) | time_target (seconds=139) | 0.36 |
-| 19 | s1-L019 | industrialize | Couriers and Hiring Drive | hire (n=13) | heat_floor (pct=45) | time_target (seconds=508) | 0.37 |
+| 19 | s1-L019 | industrialize | Presses and Scaffolds | build (target=landmark) | hire (n=11) | time_target (seconds=325) | 0.37 |
 | 20 | s1-L020 | shelter | Hab Pods and Cleared Ground | clear_zones (n=1) | heat_floor (pct=50) | time_target (seconds=253) | 0.38 |
 | 21 | s1-L021 | defend | Wreckage and Long Night | boss (n=1) | salvage (n=369) | hp_floor (pct=80) | 0.40 |
 | 22 | s1-L022 | shelter | Flares and Power Up | core_level (n=3) | no_colonist_freezes | time_target (seconds=214) | 0.45 |
 | 23 | s1-L023 | rescue | Drift Cables and Every Pod | rescue_all | tow_full_trip (n=3) | time_target (seconds=104) | 0.49 |
 | 24 | s1-L024 | harvest | Hurried Traders and Market Day | sell (res=res.food_raw_1 n=191) | no_angry_customers | time_target (seconds=286) | 0.54 |
-| 25 | s1-L025 | industrialize | Belt Lines and All Lines Up | converters_running (k=2 seconds=17) | hire (n=10) | time_target (seconds=416) | 0.58 |
+| 25 | s1-L025 | industrialize | Galleys and New Hands | hire (n=11) | settlement_never_freezes | time_target (seconds=370) | 0.58 |
 
 ## Families (Levels 6-25)
 
@@ -46,3 +46,4 @@ Target is the difficulty the generator aimed for (0 to 1, rising through the pac
 - industrialize: 4 levels
 - defend: 3 levels
 
+The five story levels teach shelter, rescue, harvest, industrialize and defend in turn (Level 5 is the defend teach).

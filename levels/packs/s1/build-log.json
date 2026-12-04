@@ -485,14 +485,16 @@
    },
    {
     "id": "challenge",
-    "kind": "rescue_all",
-    "params": {}
+    "kind": "tow_full_trip",
+    "params": {
+     "n": 2
+    }
    },
    {
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 31
+     "seconds": 32
     }
    }
   ],
@@ -500,16 +502,16 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 3,
-   "humanAll": 1
+   "human": 2.67,
+   "humanAll": 0.67
   },
   "starsByRung": {
    "good": 3,
-   "average": 3,
+   "average": 2.33,
    "weak": 3,
-   "novice": 3,
-   "floor": 3,
-   "human": 3
+   "novice": 2.33,
+   "floor": 0,
+   "human": 2.67
   },
   "modules": [
    "barrier_lines",
@@ -523,50 +525,47 @@
   "goal": "crates",
   "template": "north_fields",
   "target": 0.183,
-  "D": 0.028733534563114005,
-  "F": 0.3775406687981455,
-  "onTarget": false,
+  "D": 0.20095426235555033,
+  "F": 0.8090046458091025,
+  "onTarget": true,
   "margin": {
-   "good": 0.7687499999999999,
-   "average": 0.7481944444444445,
-   "weak": 0.7405555555555555,
-   "novice": 0.7109722222222222,
-   "floor": 0.6772222222222223
+   "good": 0.7585000000000001,
+   "average": 0.5804166666666667,
+   "weak": 0.6968055555555556,
+   "novice": 0.5715277777777777,
+   "floor": -1
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 1
+   "floor": 0
   },
   "botsPassed": [
    "good",
    "average",
    "weak",
-   "novice",
-   "floor"
+   "novice"
   ],
   "beats": [
    {
     "beat": "captured",
-    "tick": 89
+    "tick": 226
    },
    {
     "beat": "released",
-    "tick": 388
+    "tick": 476
    }
   ],
-  "signature": "v1-c593ed0f",
-  "seconds": 51.537,
-  "seed": 485223666,
-  "attempts": 4,
+  "signature": "v1-437a15cb",
+  "seconds": 7.745,
+  "seed": 114418800,
+  "attempts": 2,
   "rejects": {
-   "trivial": 10,
-   "offTarget": 29,
-   "objectives": 10
+   "offTarget": 11
   },
-  "ratings": 49
+  "ratings": 13
  },
  {
   "index": 8,
@@ -701,16 +700,16 @@
    },
    {
     "id": "challenge",
-    "kind": "hire",
+    "kind": "heat_floor",
     "params": {
-     "n": 11
+     "pct": 15
     }
    },
    {
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 393
+     "seconds": 406
     }
    }
   ],
@@ -725,8 +724,8 @@
    "good": 3,
    "average": 3,
    "weak": 3,
-   "novice": 3,
-   "floor": 3,
+   "novice": 2.67,
+   "floor": 0.67,
    "human": 2
   },
   "modules": [
@@ -739,24 +738,24 @@
    "workers"
   ],
   "goal": "converter_level",
-  "template": "west_fields",
+  "template": "north_fields",
   "target": 0.207,
-  "D": 0.10484047457545895,
-  "F": 0.9328392212764622,
-  "onTarget": false,
+  "D": 0.16086514190153156,
+  "F": 0.8823007144674495,
+  "onTarget": true,
   "margin": {
-   "good": 0.5558666666666666,
-   "average": 0.5263636363636364,
-   "weak": 0.5027676767676768,
-   "novice": 0.4494747474747475,
-   "floor": 0.4236565656565657
+   "good": 0.5708055555555556,
+   "average": 0.5374444444444444,
+   "weak": 0.5316111111111111,
+   "novice": 0.4604814814814815,
+   "floor": -0.07733333333333332
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 1
+   "floor": 0.6666666666666666
   },
   "botsPassed": [
    "good",
@@ -768,50 +767,49 @@
   "beats": [
    {
     "beat": "sold",
-    "tick": 268
+    "tick": 600
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 448
+    "tick": 1128
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 1565
+    "tick": 2541
    },
    {
     "beat": "built:conv.food_processor",
-    "tick": 1970
+    "tick": 2724
    },
    {
     "beat": "hired:role.operator",
-    "tick": 2923
+    "tick": 3566
    },
    {
     "beat": "hired:role.server",
-    "tick": 3367
+    "tick": 4007
    },
    {
     "beat": "built:conv.material_processor",
-    "tick": 3538
+    "tick": 4327
    },
    {
     "beat": "built:conv.alloy_works",
-    "tick": 5084
+    "tick": 5683
    },
    {
     "beat": "built:conv.level",
-    "tick": 8202
+    "tick": 8431
    }
   ],
-  "signature": "v1-724871da",
-  "seconds": 438.482,
-  "seed": 672373218,
-  "attempts": 4,
+  "signature": "v1-9cc10fd2",
+  "seconds": 34.749,
+  "seed": 11584675,
+  "attempts": 1,
   "rejects": {
-   "humanLost": 17,
-   "offTarget": 24
+   "humanLost": 1
   },
-  "ratings": 24
+  "ratings": 3
  },
  {
   "index": 10,
@@ -1027,7 +1025,7 @@
   "index": 12,
   "id": "s1-L012",
   "file": "s1-L012.json",
-  "title": "Thin Ice",
+  "title": "Tow Lines and Beat the Frost",
   "phase": "intro",
   "introduced": [
    "clearing_pass",
@@ -1044,6 +1042,13 @@
     "id": "main",
     "kind": "rescue_before_freeze",
     "params": {
+     "n": 4
+    }
+   },
+   {
+    "id": "challenge",
+    "kind": "tow_trip",
+    "params": {
      "n": 3
     }
    },
@@ -1051,13 +1056,8 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 83
+     "seconds": 97
     }
-   },
-   {
-    "id": "challenge",
-    "kind": "rescue_all",
-    "params": {}
    }
   ],
   "stars": {
@@ -1071,8 +1071,8 @@
    "good": 3,
    "average": 3,
    "weak": 3,
-   "novice": 2.33,
-   "floor": 1.33,
+   "novice": 2.67,
+   "floor": 1.67,
    "human": 3
   },
   "modules": [
@@ -1087,24 +1087,24 @@
    "sales"
   ],
   "goal": "rescue_before_freeze",
-  "template": "crescent",
+  "template": "crossroads",
   "target": 0.243,
-  "D": 0.3728106010173449,
-  "F": 0.6751866720590957,
-  "onTarget": false,
+  "D": 0.25312192239501907,
+  "F": 0.7661443702228762,
+  "onTarget": true,
   "margin": {
-   "good": 0.7034313725490197,
-   "average": 0.6592810457516339,
-   "weak": 0.612875816993464,
-   "novice": 0.4681045751633987,
-   "floor": -0.06078431372549024
+   "good": 0.7562083333333334,
+   "average": 0.7350462962962964,
+   "weak": 0.7021296296296297,
+   "novice": 0.6181018518518518,
+   "floor": 0.42703703703703705
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 0.6666666666666666
+   "floor": 1
   },
   "botsPassed": [
    "good",
@@ -1113,14 +1113,42 @@
    "novice",
    "floor"
   ],
-  "seconds": 117.348,
-  "seed": 28499087,
-  "attempts": 4,
-  "rejects": {
-   "offTarget": 35,
-   "objectives": 32
-  },
-  "ratings": 73
+  "beats": [
+   {
+    "beat": "sold",
+    "tick": 200
+   },
+   {
+    "beat": "core_upgraded",
+    "tick": 982
+   },
+   {
+    "beat": "built:sink.core.level",
+    "tick": 982
+   },
+   {
+    "beat": "zone_cleared",
+    "tick": 1560
+   },
+   {
+    "beat": "built:zone.clear",
+    "tick": 1560
+   },
+   {
+    "beat": "captured",
+    "tick": 1665
+   },
+   {
+    "beat": "released",
+    "tick": 1968
+   }
+  ],
+  "signature": "v1-db571cf4",
+  "seconds": 4.213,
+  "seed": 2084281349,
+  "attempts": 1,
+  "rejects": {},
+  "ratings": 2
  },
  {
   "index": 13,
@@ -1251,7 +1279,7 @@
     "kind": "stockpile",
     "params": {
      "res": "res.material_basic",
-     "n": 11
+     "n": 27
     }
    },
    {
@@ -1265,7 +1293,7 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 389
+     "seconds": 440
     }
    }
   ],
@@ -1273,16 +1301,16 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 3,
-   "humanAll": 1
+   "human": 2,
+   "humanAll": 0.67
   },
   "starsByRung": {
    "good": 3,
    "average": 3,
    "weak": 3,
    "novice": 3,
-   "floor": 2,
-   "human": 3
+   "floor": 3,
+   "human": 2
   },
   "modules": [
    "build_pads",
@@ -1298,15 +1326,15 @@
   "goal": "stockpile",
   "template": "corridor",
   "target": 0.267,
-  "D": 0.36550062611050965,
-  "F": 0.7430048242230887,
-  "onTarget": false,
+  "D": 0.29932335582252473,
+  "F": 0.8162756693263659,
+  "onTarget": true,
   "margin": {
-   "good": 0.571017543859649,
-   "average": 0.5531384015594542,
-   "weak": 0.5417738791423002,
-   "novice": 0.4987719298245614,
-   "floor": 0.39384015594541905
+   "good": 0.5618465608465607,
+   "average": 0.5381657848324516,
+   "weak": 0.517231040564374,
+   "novice": 0.47917107583774254,
+   "floor": 0.41190476190476194
   },
   "winRate": {
    "good": 1,
@@ -1329,52 +1357,53 @@
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 368
+    "tick": 372
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 1634
+    "tick": 1713
    },
    {
     "beat": "built:conv.food_processor",
-    "tick": 1730
+    "tick": 1812
    },
    {
     "beat": "hired:role.operator",
-    "tick": 2654
+    "tick": 2770
    },
    {
     "beat": "hired:role.server",
-    "tick": 2990
+    "tick": 3149
    },
    {
     "beat": "built:conv.material_processor",
-    "tick": 3289
+    "tick": 3444
    },
    {
     "beat": "built:conv.alloy_works",
-    "tick": 4749
+    "tick": 4902
    },
    {
     "beat": "built:struct.conveyor",
-    "tick": 5202
+    "tick": 5362
    },
    {
     "beat": "built:struct.depot",
-    "tick": 6752
+    "tick": 6853
    }
   ],
-  "signature": "v1-2ad75dc7",
-  "seconds": 1127.088,
-  "seed": 903629261,
-  "attempts": 4,
+  "signature": "v1-f23cf41b",
+  "seconds": 432.656,
+  "seed": 1607978984,
+  "attempts": 7,
   "rejects": {
-   "objectives": 2,
-   "offTarget": 14,
-   "humanLost": 26,
-   "layout": 10
+   "humanLost": 18,
+   "probe": 7,
+   "objectives": 6,
+   "offTarget": 25,
+   "infeasible": 4
   },
-  "ratings": 20
+  "ratings": 42
  },
  {
   "index": 15,
@@ -1824,38 +1853,36 @@
   "index": 19,
   "id": "s1-L019",
   "file": "s1-L019.json",
-  "title": "Couriers and Hiring Drive",
+  "title": "Presses and Scaffolds",
   "phase": "mix",
   "introduced": [],
   "family": "industrialize",
   "secondary": null,
   "features": [
    "converter_levels",
-   "conveyors",
-   "depot",
    "material_processor",
    "tier2"
   ],
   "objectives": [
    {
     "id": "main",
-    "kind": "hire",
+    "kind": "build",
     "params": {
-     "n": 13
+     "target": "landmark"
     }
    },
    {
     "id": "challenge",
-    "kind": "heat_floor",
+    "kind": "hire",
     "params": {
-     "pct": 45
+     "n": 11
     }
    },
    {
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 508
+     "seconds": 325
     }
    }
   ],
@@ -1863,16 +1890,16 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 2.5,
-   "humanAll": 0.83
+   "human": 3,
+   "humanAll": 1
   },
   "starsByRung": {
    "good": 3,
    "average": 3,
    "weak": 3,
    "novice": 3,
-   "floor": 1.67,
-   "human": 2.5
+   "floor": 1.33,
+   "human": 3
   },
   "modules": [
    "build_pads",
@@ -1881,92 +1908,84 @@
    "core",
    "gather",
    "sales",
-   "supply_routing",
    "workers"
   ],
-  "goal": "hire",
-  "template": "crossroads",
+  "goal": "build",
+  "template": "crescent",
   "target": 0.368,
-  "D": 0.21502149636704695,
-  "F": 0.9242058899553571,
-  "onTarget": false,
+  "D": 0.40122529302065246,
+  "F": 0.9039708156632047,
+  "onTarget": true,
   "margin": {
-   "good": 0.5489666666666667,
-   "average": 0.5094126984126984,
-   "weak": 0.4594761904761904,
-   "novice": 0.36182539682539683,
-   "floor": 0.29600000000000004
+   "good": 0.5606521739130435,
+   "average": 0.5312801932367149,
+   "weak": 0.49434782608695654,
+   "novice": 0.41497584541062804,
+   "floor": -0.6242424242424243
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 1
+   "floor": 0
   },
   "botsPassed": [
    "good",
    "average",
    "weak",
-   "novice",
-   "floor"
+   "novice"
   ],
   "beats": [
    {
     "beat": "sold",
-    "tick": 279
+    "tick": 475
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 441
+    "tick": 934
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 2089
-   },
-   {
-    "beat": "built:struct.depot",
-    "tick": 2413
-   },
-   {
-    "beat": "hired:role.hauler",
-    "tick": 2909
+    "tick": 2246
    },
    {
     "beat": "built:conv.food_processor",
-    "tick": 3173
+    "tick": 2607
    },
    {
     "beat": "hired:role.operator",
-    "tick": 4488
+    "tick": 3468
    },
    {
     "beat": "hired:role.server",
-    "tick": 5008
+    "tick": 3778
    },
    {
     "beat": "built:conv.material_processor",
-    "tick": 5238
+    "tick": 4084
    },
    {
     "beat": "built:conv.alloy_works",
-    "tick": 7076
+    "tick": 4846
    },
    {
     "beat": "built:conv.level",
-    "tick": 8244
+    "tick": 6718
+   },
+   {
+    "beat": "built:struct.landmark",
+    "tick": 6934
    }
   ],
-  "signature": "v1-0d2895f6",
-  "seconds": 847.491,
-  "seed": 358307618,
-  "attempts": 7,
+  "signature": "v1-556bfefd",
+  "seconds": 35.181,
+  "seed": 261730341,
+  "attempts": 1,
   "rejects": {
-   "offTarget": 47,
-   "stall": 20,
-   "layout": 10
+   "layout": 1
   },
-  "ratings": 67
+  "ratings": 2
  },
  {
   "index": 20,
@@ -2559,7 +2578,7 @@
   "index": 25,
   "id": "s1-L025",
   "file": "s1-L025.json",
-  "title": "Belt Lines and All Lines Up",
+  "title": "Galleys and New Hands",
   "phase": "mix",
   "introduced": [],
   "family": "industrialize",
@@ -2572,24 +2591,21 @@
   "objectives": [
    {
     "id": "main",
-    "kind": "converters_running",
+    "kind": "hire",
     "params": {
-     "k": 2,
-     "seconds": 17
+     "n": 11
     }
    },
    {
     "id": "challenge",
-    "kind": "hire",
-    "params": {
-     "n": 10
-    }
+    "kind": "settlement_never_freezes",
+    "params": {}
    },
    {
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 416
+     "seconds": 370
     }
    }
   ],
@@ -2597,100 +2613,93 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 3,
-   "humanAll": 1
+   "human": 2,
+   "humanAll": 0.67
   },
   "starsByRung": {
    "good": 3,
    "average": 3,
    "weak": 3,
    "novice": 3,
-   "floor": 3,
-   "human": 3
+   "floor": 0,
+   "human": 2
   },
   "modules": [
    "build_pads",
    "carry",
    "converters",
-   "conveyors",
    "core",
    "gather",
    "sales",
    "workers"
   ],
-  "goal": "converters_running",
-  "template": "crossroads",
+  "goal": "hire",
+  "template": "north_fields",
   "target": 0.581,
-  "D": 0.39439859118299486,
-  "F": 0.9077073162239565,
-  "onTarget": false,
+  "D": 0.5506992031678921,
+  "F": 0.9012337354279623,
+  "onTarget": true,
   "margin": {
-   "good": 0.5456959064327486,
-   "average": 0.5044834307992203,
-   "weak": 0.42635477582846004,
-   "novice": 0.39994152046783626,
-   "floor": 0.3257699805068226
+   "good": 0.5665192307692308,
+   "average": 0.5531623931623931,
+   "weak": 0.5151495726495726,
+   "novice": 0.42617521367521366,
+   "floor": -0.6969696969696969
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 1
+   "floor": 0
   },
   "botsPassed": [
    "good",
    "average",
    "weak",
-   "novice",
-   "floor"
+   "novice"
   ],
   "beats": [
    {
     "beat": "sold",
-    "tick": 242
+    "tick": 596
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 408
+    "tick": 1248
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 1648
+    "tick": 2260
    },
    {
     "beat": "built:conv.food_processor",
-    "tick": 2025
-   },
-   {
-    "beat": "built:conv.material_processor",
-    "tick": 2878
+    "tick": 2635
    },
    {
     "beat": "hired:role.operator",
-    "tick": 4384
-   },
-   {
-    "beat": "built:conv.alloy_works",
-    "tick": 4870
-   },
-   {
-    "beat": "built:struct.conveyor",
-    "tick": 6965
+    "tick": 3553
    },
    {
     "beat": "hired:role.server",
-    "tick": 8079
+    "tick": 3999
+   },
+   {
+    "beat": "built:conv.material_processor",
+    "tick": 4285
+   },
+   {
+    "beat": "built:conv.alloy_works",
+    "tick": 5658
    }
   ],
-  "signature": "v1-dfcdcb4b",
-  "seconds": 459.298,
-  "seed": 642464410,
-  "attempts": 7,
+  "signature": "v1-7d838f2d",
+  "seconds": 55.439,
+  "seed": 179918960,
+  "attempts": 1,
   "rejects": {
-   "layout": 28,
-   "offTarget": 50
+   "stall": 1
   },
-  "ratings": 51
+  "ratings": 4
  }
 ]

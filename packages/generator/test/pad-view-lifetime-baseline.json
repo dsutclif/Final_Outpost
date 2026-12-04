@@ -1,14 +1,12 @@
 {
  "_doc": "Pads hidden (any point of the disc covered) during their active window per shipped level, walls and wall-line gates not counted. Test: pad-view-pack.test.ts. Only ever rewritten when the numbers go down.",
- "total": 2,
+ "total": 1,
  "levels": {
   "s1-L006": [
    "housing1"
   ],
   "s1-L009": [],
-  "s1-L012": [
-   "core_level0"
-  ],
+  "s1-L012": [],
   "s1-L015": [],
   "s1-L018": [],
   "s1-L021": [],

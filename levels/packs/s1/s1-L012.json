@@ -1,6 +1,6 @@
 {
   "id": "s1-L012",
-  "seed": 28499087,
+  "seed": 2084281349,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -8,11 +8,10 @@
     "h": 900,
     "zones": [
       "base",
-      "sources-nw",
-      "food-sw",
-      "fuel-ne",
-      "shop-e",
-      "landmark-se"
+      "sources-w",
+      "sources-e",
+      "shop-se",
+      "landmark-sw"
     ]
   },
   "modules": [
@@ -27,19 +26,19 @@
     "sales"
   ],
   "start": [
-    262,
-    602
+    218,
+    409
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        262,
-        510
+        229,
+        358
       ],
       "params": {
-        "fuel": 15,
+        "fuel": 19,
         "level": 1
       }
     },
@@ -47,36 +46,58 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        329,
-        648
+        224,
+        159
       ],
       "sells": [
         "res.food_raw_1"
       ],
+      "queue": [
+        [
+          285,
+          159
+        ],
+        [
+          309,
+          135
+        ],
+        [
+          333,
+          111
+        ],
+        [
+          357,
+          87
+        ]
+      ],
       "route": [
         [
           500,
-          723
+          579
         ],
         [
           477,
-          723
+          579
         ],
         [
-          393,
-          723
+          291,
+          579
         ],
         [
-          363,
-          693
+          291,
+          555
         ],
         [
-          279,
-          693
+          381,
+          399
         ],
         [
-          268,
-          648
+          381,
+          285
+        ],
+        [
+          309,
+          135
         ]
       ]
     },
@@ -84,57 +105,78 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        160,
-        484
+        330,
+        358
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        255,
-        427
+        233,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        212,
-        423
+        199,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        212,
-        390
+        267,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        242,
-        398
+        165,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        176,
-        415
+        305,
+        282
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        155,
-        390
+        229,
+        468
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        128,
-        414
+        263,
+        468
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        195,
+        468
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        161,
+        468
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        335,
+        277
       ]
     },
     {
@@ -144,58 +186,57 @@
       "costPerSection": 1,
       "points": [
         [
-          82,
-          310
+          123,
+          52
         ],
         [
-          202,
-          310
+          227,
+          52
         ],
         [
-          322,
-          310
+          332,
+          52
         ],
         [
-          442,
-          310
+          436,
+          52
         ],
         [
-          442,
-          443
+          436,
+          223
         ],
         [
-          442,
-          577
+          436,
+          395
         ],
         [
-          442,
-          710
+          436,
+          566
         ],
         [
-          322,
-          710
+          332,
+          566
         ],
         [
-          202,
-          710
+          227,
+          566
         ],
         [
-          82,
-          710
+          123,
+          566
         ],
         [
-          82,
-          577
+          123,
+          395
         ],
         [
-          82,
-          443
+          123,
+          223
         ]
       ],
       "closed": true,
       "gates": [
-        1,
-        6
+        7
       ],
       "prebuilt": [
         0,
@@ -216,45 +257,75 @@
       "type": "zone.blocked",
       "id": "pass",
       "rect": [
-        0,
-        110,
-        480,
+        230,
+        638,
+        100,
         44
       ]
     },
     {
-      "type": "capture.recruit_container",
-      "at": [
-        394,
-        56
+      "type": "zone.blocked",
+      "id": "pass_band0",
+      "rect": [
+        0,
+        638,
+        230,
+        44
       ],
-      "freeze": 159
+      "clearsWith": "pass"
+    },
+    {
+      "type": "zone.blocked",
+      "id": "pass_band1",
+      "rect": [
+        330,
+        638,
+        150,
+        44
+      ],
+      "clearsWith": "pass"
     },
     {
       "type": "capture.recruit_container",
       "at": [
-        284,
-        60
+        229,
+        818
       ],
-      "freeze": 174
+      "freeze": 143
     },
     {
       "type": "capture.recruit_container",
       "at": [
-        345,
-        210
+        140,
+        853
       ],
-      "freeze": 175
+      "freeze": 166
+    },
+    {
+      "type": "capture.recruit_container",
+      "at": [
+        377,
+        775
+      ],
+      "freeze": 176
+    },
+    {
+      "type": "capture.recruit_container",
+      "at": [
+        134,
+        753
+      ],
+      "freeze": 190
     },
     {
       "type": "pad.build",
       "id": "core_level0",
       "at": [
-        285,
-        620
+        316,
+        445
       ],
       "cost": {
-        "res.currency": 23
+        "res.currency": 25
       },
       "build": "sink.core.level"
     },
@@ -262,11 +333,11 @@
       "type": "pad.build",
       "id": "clear_pass",
       "at": [
-        332,
-        232
+        305,
+        613
       ],
       "cost": {
-        "res.currency": 14
+        "res.currency": 15
       },
       "build": "zone.clear",
       "target": "pass",
@@ -279,25 +350,32 @@
   "waves": [],
   "events": [],
   "params": {
-    "start.currency": 8,
-    "core.burn": 2.8,
-    "housing.base": 5,
+    "start.currency": 0,
+    "core.burn": 4.1,
+    "housing.base": 6,
     "lots.block": 60,
     "lots.street": 0,
-    "customers.spawn": 2.7,
+    "customers.spawn": 2.9,
     "customers.orderMin": 1,
-    "customers.orderMax": 2,
-    "level.budgetSeconds": 170
+    "customers.orderMax": 3,
+    "level.budgetSeconds": 240
   },
   "goal": {
     "type": "rescue_before_freeze",
-    "n": 3
+    "n": 4
   },
   "family": "rescue",
   "objectives": [
     {
       "id": "main",
       "kind": "rescue_before_freeze",
+      "params": {
+        "n": 4
+      }
+    },
+    {
+      "id": "challenge",
+      "kind": "tow_trip",
       "params": {
         "n": 3
       }
@@ -306,13 +384,8 @@
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 83
+        "seconds": 97
       }
-    },
-    {
-      "id": "challenge",
-      "kind": "rescue_all",
-      "params": {}
     }
   ],
   "fail": [
@@ -320,7 +393,7 @@
   ],
   "text": {
     "mars_greenhouse": {
-      "title": "Thin Ice",
+      "title": "Tow Lines and Beat the Frost",
       "goal": "rescue_before_freeze",
       "tips": [
         "Feed ore to the reactor. If it runs dry, the colony starts to freeze."
@@ -328,9 +401,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.373,
-    "fun": 0.675,
-    "botMargin": 0.703,
+    "difficulty": 0.253,
+    "fun": 0.766,
+    "botMargin": 0.756,
     "botsPassed": [
       "good",
       "average",
@@ -344,7 +417,8 @@
       "goodAll": 1,
       "human": 3,
       "humanAll": 1
-    }
+    },
+    "loopMax": 3
   },
   "lighting": "night"
 }

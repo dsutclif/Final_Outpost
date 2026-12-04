@@ -1,9 +1,9 @@
 {
  "_doc": "Pads hidden (75% or more of the disc covered) or partly hidden on screen per shipped level, tower pads included. Test: pad-view-pack.test.ts. Only ever rewritten when the numbers go down.",
  "total": {
-  "levelsAffected": 4,
-  "levelsHidden": 4,
-  "hiddenPads": 12,
+  "levelsAffected": 3,
+  "levelsHidden": 3,
+  "hiddenPads": 11,
   "partlyPads": 9
  },
  "levels": {
@@ -61,11 +61,9 @@
    "partlyPads": []
   },
   "s1-L012": {
-   "hidden": 1,
+   "hidden": 0,
    "partly": 0,
-   "hiddenPads": [
-    "core_level0"
-   ],
+   "hiddenPads": [],
    "partlyPads": []
   },
   "s1-L013": {

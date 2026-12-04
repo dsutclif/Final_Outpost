@@ -36,20 +36,20 @@
     "sales"
    ],
    "goal": "crates",
-   "rating": 0.029,
-   "fun": 0.378,
+   "rating": 0.201,
+   "fun": 0.809,
    "target": 0.183,
    "beats": [
     {
      "beat": "captured",
-     "tick": 89
+     "tick": 226
     },
     {
      "beat": "released",
-     "tick": 388
+     "tick": 476
     }
    ],
-   "signature": "v1-c593ed0f"
+   "signature": "v1-437a15cb"
   },
   {
    "id": "s1-L008",
@@ -96,48 +96,48 @@
     "workers"
    ],
    "goal": "converter_level",
-   "rating": 0.105,
-   "fun": 0.933,
+   "rating": 0.161,
+   "fun": 0.882,
    "target": 0.207,
    "beats": [
     {
      "beat": "sold",
-     "tick": 268
+     "tick": 600
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 448
+     "tick": 1128
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 1565
+     "tick": 2541
     },
     {
      "beat": "built:conv.food_processor",
-     "tick": 1970
+     "tick": 2724
     },
     {
      "beat": "hired:role.operator",
-     "tick": 2923
+     "tick": 3566
     },
     {
      "beat": "hired:role.server",
-     "tick": 3367
+     "tick": 4007
     },
     {
      "beat": "built:conv.material_processor",
-     "tick": 3538
+     "tick": 4327
     },
     {
      "beat": "built:conv.alloy_works",
-     "tick": 5084
+     "tick": 5683
     },
     {
      "beat": "built:conv.level",
-     "tick": 8202
+     "tick": 8431
     }
    ],
-   "signature": "v1-724871da"
+   "signature": "v1-9cc10fd2"
   },
   {
    "id": "s1-L010",
@@ -197,7 +197,7 @@
   {
    "id": "s1-L012",
    "file": "s1-L012.json",
-   "title": "Thin Ice",
+   "title": "Tow Lines and Beat the Frost",
    "family": "rescue",
    "modules": [
     "barrier_lines",
@@ -211,9 +211,40 @@
     "sales"
    ],
    "goal": "rescue_before_freeze",
-   "rating": 0.373,
-   "fun": 0.675,
-   "target": 0.243
+   "rating": 0.253,
+   "fun": 0.766,
+   "target": 0.243,
+   "beats": [
+    {
+     "beat": "sold",
+     "tick": 200
+    },
+    {
+     "beat": "core_upgraded",
+     "tick": 982
+    },
+    {
+     "beat": "built:sink.core.level",
+     "tick": 982
+    },
+    {
+     "beat": "zone_cleared",
+     "tick": 1560
+    },
+    {
+     "beat": "built:zone.clear",
+     "tick": 1560
+    },
+    {
+     "beat": "captured",
+     "tick": 1665
+    },
+    {
+     "beat": "released",
+     "tick": 1968
+    }
+   ],
+   "signature": "v1-db571cf4"
   },
   {
    "id": "s1-L013",
@@ -261,8 +292,8 @@
     "workers"
    ],
    "goal": "stockpile",
-   "rating": 0.366,
-   "fun": 0.743,
+   "rating": 0.299,
+   "fun": 0.816,
    "target": 0.267,
    "beats": [
     {
@@ -271,42 +302,42 @@
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 368
+     "tick": 372
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 1634
+     "tick": 1713
     },
     {
      "beat": "built:conv.food_processor",
-     "tick": 1730
+     "tick": 1812
     },
     {
      "beat": "hired:role.operator",
-     "tick": 2654
+     "tick": 2770
     },
     {
      "beat": "hired:role.server",
-     "tick": 2990
+     "tick": 3149
     },
     {
      "beat": "built:conv.material_processor",
-     "tick": 3289
+     "tick": 3444
     },
     {
      "beat": "built:conv.alloy_works",
-     "tick": 4749
+     "tick": 4902
     },
     {
      "beat": "built:struct.conveyor",
-     "tick": 5202
+     "tick": 5362
     },
     {
      "beat": "built:struct.depot",
-     "tick": 6752
+     "tick": 6853
     }
    ],
-   "signature": "v1-2ad75dc7"
+   "signature": "v1-f23cf41b"
   },
   {
    "id": "s1-L015",
@@ -449,7 +480,7 @@
   {
    "id": "s1-L019",
    "file": "s1-L019.json",
-   "title": "Couriers and Hiring Drive",
+   "title": "Presses and Scaffolds",
    "family": "industrialize",
    "modules": [
     "build_pads",
@@ -458,60 +489,55 @@
     "core",
     "gather",
     "sales",
-    "supply_routing",
     "workers"
    ],
-   "goal": "hire",
-   "rating": 0.215,
-   "fun": 0.924,
+   "goal": "build",
+   "rating": 0.401,
+   "fun": 0.904,
    "target": 0.368,
    "beats": [
     {
      "beat": "sold",
-     "tick": 279
+     "tick": 475
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 441
+     "tick": 934
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 2089
-    },
-    {
-     "beat": "built:struct.depot",
-     "tick": 2413
-    },
-    {
-     "beat": "hired:role.hauler",
-     "tick": 2909
+     "tick": 2246
     },
     {
      "beat": "built:conv.food_processor",
-     "tick": 3173
+     "tick": 2607
     },
     {
      "beat": "hired:role.operator",
-     "tick": 4488
+     "tick": 3468
     },
     {
      "beat": "hired:role.server",
-     "tick": 5008
+     "tick": 3778
     },
     {
      "beat": "built:conv.material_processor",
-     "tick": 5238
+     "tick": 4084
     },
     {
      "beat": "built:conv.alloy_works",
-     "tick": 7076
+     "tick": 4846
     },
     {
      "beat": "built:conv.level",
-     "tick": 8244
+     "tick": 6718
+    },
+    {
+     "beat": "built:struct.landmark",
+     "tick": 6934
     }
    ],
-   "signature": "v1-0d2895f6"
+   "signature": "v1-556bfefd"
   },
   {
    "id": "s1-L020",
@@ -720,61 +746,56 @@
   {
    "id": "s1-L025",
    "file": "s1-L025.json",
-   "title": "Belt Lines and All Lines Up",
+   "title": "Galleys and New Hands",
    "family": "industrialize",
    "modules": [
     "build_pads",
     "carry",
     "converters",
-    "conveyors",
     "core",
     "gather",
     "sales",
     "workers"
    ],
-   "goal": "converters_running",
-   "rating": 0.394,
-   "fun": 0.908,
+   "goal": "hire",
+   "rating": 0.551,
+   "fun": 0.901,
    "target": 0.581,
    "beats": [
     {
      "beat": "sold",
-     "tick": 242
+     "tick": 596
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 408
+     "tick": 1248
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 1648
+     "tick": 2260
     },
     {
      "beat": "built:conv.food_processor",
-     "tick": 2025
-    },
-    {
-     "beat": "built:conv.material_processor",
-     "tick": 2878
+     "tick": 2635
     },
     {
      "beat": "hired:role.operator",
-     "tick": 4384
-    },
-    {
-     "beat": "built:conv.alloy_works",
-     "tick": 4870
-    },
-    {
-     "beat": "built:struct.conveyor",
-     "tick": 6965
+     "tick": 3553
     },
     {
      "beat": "hired:role.server",
-     "tick": 8079
+     "tick": 3999
+    },
+    {
+     "beat": "built:conv.material_processor",
+     "tick": 4285
+    },
+    {
+     "beat": "built:conv.alloy_works",
+     "tick": 5658
     }
    ],
-   "signature": "v1-dfcdcb4b"
+   "signature": "v1-7d838f2d"
   }
  ]
 }
