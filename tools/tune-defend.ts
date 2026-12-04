@@ -9,8 +9,10 @@ import { tuneDefend, tuneTable } from "../packages/generator/src/defendTune.js";
 // hand edit per level; see packages/generator/src/defendTune.ts). Sizes the waves in order on the whole level (maxLive 1, never
 // past 0.9 x the best strategy's hold), runs the choice check on the waves every strategy can afford its first purchase
 // before, and appends one verdict line per level to results.jsonl.
-//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--level 21] [--search-seeds 1] [--seeds 4] [--no-modes] [--no-gate]
+//   pnpm exec vite-node tools/tune-defend.ts -- manifest.json [--level 21] [--search-seeds 1] [--seeds 4] [--no-modes] [--no-gate] [--per-mode]
 //     [--outdir C:/Users/dougl/fo-tune-data/defend/ladder] [--tag name] [--results results.jsonl] [--json out.json] [--out tuned.json]
+// --per-mode (Phase 4): each mode's stand-in plays that mode's version of the level (its "modes" overlay, applyModeOverlay) instead of the fixture multipliers;
+// the sizing rule is a hook (TuneOptions.modeSizes -> setWaveModeSizes), none is built in yet.
 // Ladder (outpost-ops#273): pile stock by arithmetic, then per wave a converging hold search (double to the first loss, bisect to x1.10), counter separation >= 1.25,
 // every measurement logged to <outdir>/<tag>-holds.jsonl, then the success grid (Cadet weak, Pilot average, Captain human) and the drop-one test.
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -30,7 +32,7 @@ try { sha = execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim(
 // Fingerprint (Phase 1): every logged number carries the commit, the content hash, the input level file and the run settings (the bot and seed are on each record).
 const fp = { sha, content: createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 12), file: createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12), searchSeeds: String(val("search-seeds", 1)) };
 const r = tuneDefend(m, content, {
-  searchSeeds: val("search-seeds", 1), ...(sv("growth") ? { growth: Number(sv("growth")) } : {}), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), gate: !args.includes("--no-gate"),
+  searchSeeds: val("search-seeds", 1), ...(sv("growth") ? { growth: Number(sv("growth")) } : {}), seeds, holdMargin: val("margin", 0.8), reshape: !args.includes("--keep-shapes"), modes: !args.includes("--no-modes"), perMode: args.includes("--per-mode"), gate: !args.includes("--no-gate"),
   fingerprint: fp,
   log: (x) => appendFileSync(holdLog, JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
   onWave: (w) => console.log(`w${w.k} ${w.shape ?? "-"}  ${Object.entries(w.holds).map(([s, h]) => `${s[0]} ${h.censored === "lo" ? "<" : h.censored === "hi" ? ">=" : ""}${h.hold.toFixed(2)}`).join("  ")}  full ${w.full ? w.full.hold.toFixed(2) : "-"}  final ${w.final.toFixed(2)} budget ${w.budget} ${w.scored ? "scored" : "unscored"} ${JSON.stringify(w.counts)} ${w.notes.join("; ")}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`),

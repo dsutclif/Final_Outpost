@@ -1,5 +1,6 @@
 import { CONTENT_VERSION, type Manifest } from "@fo/content";
 import { ENGINE_VERSION, FP, defendWarn, type DefendWarn, padCost, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
+import { MODES, MODE_BLURB, MODE_LABEL, effectiveMode, levelForMode, needsPicker, recordFail, recordWin, type Mode } from "./modes.js";
 import { viewWFor, createCamera, worldToScreenPlane, type Camera } from "@fo/render-3d";
 import { getSkin, levelTitle, nameOf, purposeOf, uiText, type Skin } from "@fo/skins";
 import { Coach, toWorld } from "./coach.js";
@@ -39,6 +40,11 @@ type Screen = "title" | "levels" | "intro" | "menu" | "playing" | "result" | "se
 
 interface Session {
   meta: LevelMeta;
+  /** The mode this attempt plays and the level version it loaded (telemetry). */
+  mode: Mode;
+  version: string;
+  /** Mission Control stepped the level easier after this attempt (the result card says so). */
+  stepNote?: Mode;
   manifest: Manifest;
   sim: Sim;
   renderer: GameRenderer;
@@ -430,6 +436,17 @@ export class App {
     return new Promise((done) => this.wire(ov, { yes: () => done("new"), no: () => done("returning"), skip: () => done("skip") }));
   }
 
+  /** Level 11: pick a difficulty mode (Levels 1-10 were Cadet). Changeable later in Settings. */
+  private askMode(): Promise<Mode> {
+    const ov = this.el.ov["title"]!;
+    for (const [k, el] of Object.entries(this.el.ov)) el.hidden = k !== "title";
+    ov.innerHTML = `<div class="title-wrap">
+        <div class="card center choice"><h2>Choose your mode</h2><p>You have been flying as a Cadet. Pick how hard the raids hit from here. You can change it later in Settings.</p>
+          ${MODES.map((m) => `<button class="wide-btn${m === "cadet" ? " go" : ""}" data-a="${m}">${MODE_LABEL[m]}<br><small>${esc(MODE_BLURB[m])}</small></button>`).join("")}</div>
+      </div>`;
+    return new Promise((done) => this.wire(ov, Object.fromEntries(MODES.map((m) => [m, () => done(m)]))));
+  }
+
   /** Keep level progress from the older pack, or start the levels over. */
   private askProgressChoice(): Promise<ProgressMode> {
     const ov = this.el.ov["title"]!, s = this.skin;
@@ -774,6 +791,8 @@ export class App {
         <select data-k="timeTargetPct">${TIME_TARGET_STEPS.map((p) => `<option value="${p}" ${st.timeTargetPct === p ? "selected" : ""}>${p}%</option>`).join("")}</select></label>
       <label class="set"><span>${esc(uiText(s, "settingsQuality"))}</span>
         <select data-k="quality">${(["auto", "low", "medium", "high"] as const).map((q) => `<option value="${q}" ${st.quality === q ? "selected" : ""}>${esc(uiText(s, `quality_${q}`))}</option>`).join("")}</select></label>
+      <label class="set"><span>Mode (from Level 11)</span>
+        <select data-k="mode">${MODES.map((m) => `<option value="${m}" ${(st.mode ?? "cadet") === m ? "selected" : ""}>${MODE_LABEL[m]}</option>`).join("")}</select></label>
       <label class="set"><span>${esc(uiText(s, "settingsNewPlayer"))}</span>
         <select data-k="newPlayer">${(["new", "returning", "skip"] as const).map((v) => `<option value="${v}" ${st.newPlayer === v ? "selected" : ""}>${esc(uiText(s, `newPlayer_${v}`))}</option>`).join("")}</select></label>
       <p class="note offline" data-offline>${esc(this.offlineLine())}</p>
@@ -852,10 +871,18 @@ export class App {
   /** `retrying`: from the story's Try again prompt, which may restart closer in (StoryLevel.retryFrom). */
   private async openLevel(meta: LevelMeta, retrying = false): Promise<void> {
     this.endSession();
+    if (needsPicker(meta.index, this.settings.mode)) {
+      this.settings.mode = await this.askMode();
+      void this.deps.store.setSettings(this.settings);
+      this.reporter?.emit("lifecycle", { what: "mode_pick", mode: this.settings.mode, levelId: meta.id });
+    }
+    const mode = effectiveMode(meta.id, meta.index, this.settings.mode, this.progress), isStory = !!this.skin.story?.levels[meta.id];
+    let version = "base";
     const retryFrom = retrying ? this.skin.story?.levels[meta.id]?.retryFrom : undefined;
     let manifest: Manifest, sim: Sim;
     try {
       manifest = await this.source.load(meta.id);
+      if (!isStory) ({ manifest, version } = levelForMode(manifest, mode));
       manifest = applyTimeTarget(manifest, this.settings.timeTargetPct);
       if (retryFrom) manifest = { ...manifest, start: [retryFrom[0], retryFrom[1]] };
       sim = createSim(manifest);
@@ -867,7 +894,7 @@ export class App {
     if (!renderer) return;
     const coach = new Coach(sim.compiled.manifest.modules, this.progress.coach, undefined, !!sim.compiled.gate);
     this.session = {
-      meta, manifest: sim.compiled.manifest, sim, renderer, cam: createCamera(), stepper: new FixedStepper(), coach, director: null, ended: false,
+      meta, mode, version, manifest: sim.compiled.manifest, sim, renderer, cam: createCamera(), stepper: new FixedStepper(), coach, director: null, ended: false,
       earned: 0, lastCurrency: sim.state.currency, wavesCleared: 0, lifeMin: sim.state.meters.lifeline, played: 0,
       guide: null, guideOn: false, guideTarget: null, stuck: new StuckTimer(), overview: null, log: [],
     };
@@ -879,7 +906,7 @@ export class App {
       const want = startWaveParam(location.search);
       if (want !== null && !this.skin.story?.levels[meta.id]) this.skipToWave(this.session, want);
     }
-    this.reporter?.levelStart(meta.id, (this.progress.tries[meta.id] ?? 0) + 1);
+    this.reporter?.levelStart(meta.id, (this.progress.tries[meta.id] ?? 0) + 1, { mode, version });
     this.startGuide(this.session);
     this.progress.current = meta.id;
     void this.deps.store.setProgress(this.progress);
@@ -1156,7 +1183,9 @@ export class App {
     const prevBest = this.progress.best[id];
     let stars = 0;
     this.countTry(id);
+    if (!won) { const step = recordFail(id, s.meta.index, this.settings.mode, this.progress); if (step) s.stepNote = step; }
     if (won) {
+      recordWin(id, this.progress);
       this.progress.cleared[id] = true;
       delete this.progress.skipped[id];
       if (prevBest === undefined || ticks < prevBest) this.progress.best[id] = ticks;
@@ -1215,6 +1244,7 @@ export class App {
       ${objList}
       <div class="stats">${stats.map(([k, v], i) => `<div class="stat-cell" style="animation-delay:${0.15 + i * 0.08}s"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
       ${won && best !== undefined ? `<p class="bestline">${newBest ? `<span class="newbest">${esc(uiText(sk, "newBest"))}</span> ` : ""}${esc(uiText(sk, "best"))} ${formatTicks(best)}</p>` : ""}
+      ${s.stepNote ? `<p class="tip"><b>Mission Control:</b> the next try is on ${esc(MODE_LABEL[s.stepNote])}.</p>` : ""}
       ${tip ? `<p class="tip"><b>${esc(uiText(sk, "tipLabel"))}:</b> ${esc(tip)}</p>` : ""}
       <div class="rate"><span>${esc(uiText(sk, "rateQuestion"))}</span>
         <button class="thumb" data-a="up" aria-label="${esc(uiText(sk, "rateYes"))}">${esc(uiText(sk, "rateUp"))}</button>

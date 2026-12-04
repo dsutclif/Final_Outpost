@@ -48,7 +48,7 @@ const play = (b: Row, k: number, g: number, seed: number, cut: number): any => {
     if (Object.keys(c).length === 0) c["hostile.creature"] = 1;
     w.counts = c;
     w.t = Number(w.t) + DT[seed - 1]!;
-    w.gap = (j === k ? scaleGap(Number(w.gap), g) : Number(w.gap)) * DG[seed - 1]!; // density: a wave m times bigger spawns m times faster (as the tuner)
+    w.gap = (j === k && !process.env.E_FIXGAP ? scaleGap(Number(w.gap), g) : Number(w.gap)) * DG[seed - 1]!; // density: a wave m times bigger spawns m times faster (as the tuner)
   }
   const endT = Math.max(...x.waves.map((w: any) => Number(w.t) + Object.values(w.counts as Record<string, number>).reduce((a, n) => a + n, 0) * Number(w.gap ?? 0.7)));
   return playBot(x, profileOf(b), seed, { maxTicks: Math.round((endT + 900) * TPS) });

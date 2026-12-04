@@ -1,8 +1,8 @@
 import { FP, TPS, digLocked, blockedAt, downLeft, depotDrop, gatherTicks, converterRunnable, operated,playerCap, jobDone, jobOf, nextU32, outsideLines, outsidePerimeter, freeSlots, padCost, pointInPoly, safeRadius, type Compiled, type PadState, type Rng, type State, type Vec } from "@fo/sim";
 import { Nav, type Circle } from "./nav.js";
-import { DEFAULT_POLICIES, type Plan, type PlanStep, type Policies } from "./plan.js";
+import { DEFAULT_POLICIES, warlordCard, type Plan, type PlanStep, type Policies } from "./plan.js";
 import type { BotProfile, Strategy } from "./profiles.js";
-import type { Content } from "@fo/content";
+import type { Content, Manifest } from "@fo/content";
 import { Judge } from "./judgment.js";
 
 // Utility controller. Every few ticks it scores the tasks the state offers, picks the best
@@ -82,6 +82,10 @@ export class Brain {
     this.hostileHp = (t) => content?.hostiles[t]?.hp ?? 1;
     // defend S3: a profile with judgment (and no fixed strategy) chooses its strategy by the defend model; needs the content tables
     this.judge = content && prof.judgment !== undefined && prof.strategy === undefined && cp.waves.length > 0 ? new Judge(cp, content, prof.judgment, rng.state, prof.counterAware === true) : null;
+    this.standIn = prof.standInLag !== undefined && !prof.counterAware && prof.strategy === undefined && !prof.only && !prof.without
+      && cp.waves.length > 0 && (cp.manifest as { family?: string }).family === "defend" && !String(cp.manifest.id).startsWith("story");
+    this.towerPads = cp.manifest.entities.filter((e) => e.type === "pad.build" && e.build === "struct.ranged_defense").length;
+    this.card = content ? warlordCard(cp.manifest as unknown as Manifest, content) : false;
     this.nav = new Nav(cp);
     this.pol = plan.policies ?? DEFAULT_POLICIES;
     this.judge?.attach({ plan, hiresByPad: this.hiresByPad });
@@ -91,6 +95,19 @@ export class Brain {
   }
 
   readonly judge: Judge | null;
+  /** Stand-in bot rule 1b is on (profile.standInLag, a defend level that is not a story level). */
+  private readonly standIn: boolean;
+  private readonly towerPads: number;
+
+  /** Rule 1b, from what a player sees: counters still short of the target (towers below all-pads minus lag; the drone bay once a swarm wave has been seen). */
+  private counterShort(st: State): { towers: boolean; drone: boolean; owned: number } {
+    if (!this.standIn) return { towers: false, drone: false, owned: 0 };
+    const owned = st.pads.filter((p) => p.done && (this.cp.entityById[p.id] as { build?: string } | undefined)?.build === "struct.ranged_defense").length;
+    const hasDrone = this.cp.manifest.entities.some((e) => e.type === "pad.build" && e.build === "struct.barracks.t2");
+    return { towers: owned < this.towerPads - (this.prof.standInLag ?? 0), drone: hasDrone && this.swarmSeen(st) && !this.counterOwned(st, "drones_first"), owned };
+  }
+  /** A swarm wave has already started (the types of waves seen are on screen; the waves to come are not read). */
+  private swarmSeen(st: State): boolean { return this.cp.waves.slice(0, st.waves.idx).some((w) => w.types.includes("hostile.swarmling")); }
   /** The strategy in force: a fixed profile strategy, else the judgment bot's current pick, else none (today's order). */
   private hostileHp: (t: string) => number;
   /**
@@ -126,6 +143,7 @@ export class Brain {
   private strat(): Strategy | undefined { return this.prof.strategy ?? this.judge?.chosen; }
 
   private readonly pol: Policies;
+  private readonly card: boolean;
   /** Closed barrier rings as polygons (fixed point). */
   private readonly rings: Vec[][];
 
@@ -206,6 +224,10 @@ export class Brain {
       if ((cn === "guards_first" && guardHire) || (cn === "turrets_first" && tow) || (cn === "drones_first" && dr)) return 0;
       if (guardHire || tow || dr) return 2;
     }
+    if (this.standIn && st) {
+      const r = this.standInRank(e, st, s.goalPath === true);
+      if (r !== undefined) return r;
+    }
     if (e.type === "pad.hire") {
       if (this.cp.roles[e.role.role]?.behavior !== "guard") return -1;
       if ((this.hiresByPad[s.pad] ?? 0) < FIRST_GUARDS && strat !== undefined) return 0;
@@ -217,6 +239,32 @@ export class Brain {
     if (strat === undefined) return 1;
     // after the first guards: the strategy's own purchase first, then the others in its order
     return strat === "turrets_first" ? (tower ? 1 : 3) : strat === "guards_first" ? (tower ? 2 : 3) : drones ? 1 : 3;
+  }
+
+  /**
+   * Stand-in bot rule 1b. Guards come first only up to what the goal card needs (a warlord on the card: as many as it names, at least 2; else 1); then the counters short of their target
+   * (towers, the drone bay once mites were seen) before any other defence buy, and while one is short nothing else is bought (the coin is held for it).
+   * Only the goal card, the warlord bit, the waves seen and the new-wave warning are read, never the attacker type of a wave to come.
+   */
+  private standInRank(e: { type: string; build?: string; role?: { role: string } }, st: State, goalPath: boolean): number | undefined {
+    const guardHire = e.type === "pad.hire" && this.cp.roles[e.role?.role ?? ""]?.behavior === "guard";
+    const tower = e.type === "pad.build" && e.build === "struct.ranged_defense", drone = e.type === "pad.build" && e.build === "struct.barracks.t2";
+    // a purchase goal (a tower level, N guards, a building) on the card is bought toward first, as for every judgment bot
+    if (goalPath && PURCHASE_GOALS.has(this.cp.manifest.goal.type) && e.type === "pad.build") return 1;
+    const cs = this.counterShort(st), short = cs.towers || cs.drone;
+    if (guardHire) {
+      const g = this.cp.manifest.goal as { type: string; n?: number }, bossN = g.type === "boss" ? Number(g.n ?? 1) : 1;
+      const cap = this.card ? Math.max(3, bossN) : 1; // the card's warlord count is the guards it asks for
+      const hired = Object.entries(this.hiresByPad).reduce((a, [p, n]) => a + ((this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined)?.type === "pad.hire" && this.cp.roles[(this.cp.entityById[p] as { role: { role: string } }).role.role]?.behavior === "guard" ? n : 0), 0);
+      if (hired < cap) return 0;
+      // a warlord on the card: the guards that kill it come right after the counters, before tower upgrades
+      return short ? 4 : this.card ? 1 : undefined;
+    }
+    // the first two towers come before the drone bay (it costs five times as much); once a swarm wave has been seen the bay comes before the rest of the towers
+    if (tower) return cs.towers ? (cs.drone && cs.owned >= 2 ? 2 : 1) : undefined;
+    if (drone) return cs.drone ? (cs.towers && cs.owned < 2 ? 2 : 1) : undefined;
+    if (e.type === "pad.build" && e.build?.startsWith("struct.ranged_defense")) return short ? 4 : undefined;
+    return undefined;
   }
 
   /**

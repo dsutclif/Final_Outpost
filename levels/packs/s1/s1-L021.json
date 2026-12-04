@@ -718,6 +718,54 @@
       }
     },
     {
+      "type": "pad.build",
+      "id": "tower_n5",
+      "at": [
+        662,
+        430
+      ],
+      "cost": {
+        "res.salvage": 5
+      },
+      "build": "struct.ranged_defense",
+      "site": [
+        700,
+        430
+      ]
+    },
+    {
+      "type": "pad.build",
+      "id": "tower_n5_up",
+      "at": [
+        662,
+        430
+      ],
+      "cost": {
+        "res.salvage": 11
+      },
+      "build": "struct.ranged_defense.t2",
+      "target": "tower_n5",
+      "requires": {
+        "pad": "tower_n5"
+      }
+    },
+    {
+      "type": "pad.build",
+      "id": "tower_n5_up3",
+      "at": [
+        662,
+        430
+      ],
+      "cost": {
+        "res.salvage": 22
+      },
+      "build": "struct.ranged_defense.t3",
+      "target": "tower_n5",
+      "requires": {
+        "pad": "tower_n5_up"
+      }
+    },
+    {
       "type": "pad.hire",
       "id": "train",
       "at": [
@@ -791,8 +839,7 @@
     {
       "t": 76,
       "counts": {
-        "hostile.raider_humanoid": 15,
-        "hostile.creature": 4
+        "hostile.raider_humanoid": 15
       },
       "side": "n",
       "gap": 0.7,
@@ -834,7 +881,7 @@
   },
   "goal": {
     "type": "boss",
-    "n": 1
+    "n": 3
   },
   "family": "defend",
   "objectives": [
@@ -842,7 +889,7 @@
       "id": "main",
       "kind": "boss",
       "params": {
-        "n": 1
+        "n": 3
       }
     },
     {

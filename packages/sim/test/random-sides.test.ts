@@ -34,13 +34,21 @@ function run(params: Loose, seed?: number, secs = 260): Run {
 }
 
 describe("defense.sideMode", () => {
-  it("rotate (default) is unchanged: no warning, no nextSide, same hash as sideMode 0 spelled out", () => {
+  it("rotate (default): the general new-wave warning shows (defend phase 5): one per wave, fixed side, never the attacker type", () => {
     const a = run({}), b = run({ "defense.sideMode": 0 });
-    expect(a.warnings).toEqual([]);
-    expect(a.nextSideSeen).toBe(false);
+    expect(a.warnings.length).toBe(a.starts.length);
     expect(a.starts.length).toBeGreaterThanOrEqual(3);
-    expect(a.hash).toBe("d7f047fb"); // same on the S1 base (05b40e55): rotate mode does not move
+    expect(a.nextSideSeen).toBe(true);
+    for (const w of a.warnings) expect(w.side).toBe(POOL[0]); // a rotating wave's first side, no rng drawn
     expect(a.hash).toBe(b.hash);
+    // the event carries only idx, side and the countdown
+    const sim = createSim(level({}));
+    const evs: SimEvent[] = [];
+    for (let i = 0; i < 60 * TPS; i++) evs.push(...sim.step({ dx: 0, dy: 0 }));
+    const w = evs.find((e) => e.t === "wave_warning")!;
+    expect(Object.keys(w).sort()).toEqual(["idx", "inTicks", "side", "t"]);
+    expect(JSON.stringify(w)).not.toMatch(/hostile|swarmling|raider|boss/);
+    expect(w.inTicks).toBeLessThanOrEqual(42 * TPS);
   });
 
   it("random: one warning per wave, side drawn from the pool, deterministic for a seed", () => {
