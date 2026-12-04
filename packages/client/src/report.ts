@@ -20,7 +20,7 @@ export interface AttemptEnd { outcome: "win" | "lose" | "quit" | "skip"; reason:
 
 export class Reporter {
   readonly session = randomId();
-  private cur: { levelId: string; attempt: number; shape: ShapeAcc; frames: number[]; worstMs: number; worstAfter: string; lastEvent: string } | null = null;
+  private cur: { levelId: string; attempt: number; mode?: string; version?: string; shape: ShapeAcc; frames: number[]; worstMs: number; worstAfter: string; lastEvent: string } | null = null;
   /** The attempt the result card is showing, for its rating. */
   private ended: { levelId: string; attempt: number; outcome: string } | null = null;
   private errors = 0;
@@ -35,10 +35,10 @@ export class Reporter {
     });
   }
 
-  levelStart(levelId: string, attempt: number): void {
-    this.cur = { levelId, attempt, shape: createShape(), frames: [], worstMs: 0, worstAfter: "", lastEvent: "" };
+  levelStart(levelId: string, attempt: number, tag?: { mode: string; version: string }): void {
+    this.cur = { levelId, attempt, ...(tag ?? {}), shape: createShape(), frames: [], worstMs: 0, worstAfter: "", lastEvent: "" };
     this.ended = null;
-    this.emit("level_start", { levelId, attempt });
+    this.emit("level_start", { levelId, attempt, ...(tag ?? {}) });
   }
 
   tick(state: State, events: readonly SimEvent[]): void {
@@ -61,7 +61,7 @@ export class Reporter {
     const c = this.cur;
     if (!c) return;
     this.cur = null;
-    const base = { levelId: c.levelId, attempt: c.attempt, outcome: end.outcome };
+    const base = { levelId: c.levelId, attempt: c.attempt, outcome: end.outcome, ...(c.mode ? { mode: c.mode, version: c.version } : {}) };
     this.emit("level_end", { ...base, reason: end.reason, ticks: end.ticks, quits: end.quits, stars: end.stars });
     this.emit("play_shape", { ...base, ...shapeResult(c.shape) });
     if (c.frames.length) this.emit("perf", { ...base, ...frameStats(c.frames), worstAfter: c.worstAfter });

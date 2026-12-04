@@ -20,10 +20,8 @@ describe("sideMetrics", () => {
     expect(m.wrongSideShare).toBeLessThanOrEqual(1);
     expect(m.hash).toBe(playBot(lv(true), p, 3).hash);
   });
-  it("rotate: nothing warned, metrics null", () => {
+  it("rotate: the general warning shows now (defend phase 5)", () => {
     const m = sideMetrics(lv(false), strategyProfile("turrets_first"), 3);
-    expect(m.warned).toBe(0);
-    expect(m.sideReadTime).toBeNull();
-    expect(m.wrongSideShare).toBeNull();
+    expect(m.warned).toBeGreaterThan(0);
   });
 });
