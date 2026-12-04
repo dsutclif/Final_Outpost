@@ -38,6 +38,12 @@ export interface BotProfile {
    * profile, hand-built profiles) = today's behaviour. Every ladder rung has one; none keeps a fixed order.
    */
   judgment?: number;
+  /**
+   * Stand-in bot rule 1b (docs/process/DEFEND-LEVEL-RULES.md, outpost-ops): a player who reads the goal card and the new-wave warning. Buys guards only up to
+   * what the card needs, then puts every counter (towers, and the drone bay once mites have been seen) ahead of every other defence buy until it owns all the
+   * level's tower pads minus this many purchases (weak 2, average 1, human 0). Only on defend levels (not the story levels); absent = off.
+   */
+  standInLag?: number;
 }
 
 export type Strategy = "turrets_first" | "guards_first" | "drones_first";
@@ -60,8 +66,8 @@ export const FULL_BOT: BotProfile = { name: "good:full", reactionTicks: 3, route
 
 export const LADDER: readonly BotProfile[] = [
   { name: "good", reactionTicks: 3, routeNoise: 0, priorityErr: 0, multitask: true, learn: 0.3, evalTicks: 4, judgment: 1 },
-  { name: "average", reactionTicks: 10, routeNoise: 0.2, priorityErr: 0.06, multitask: true, learn: 0.3, evalTicks: 6, judgment: 0.8 },
-  { name: "weak", reactionTicks: 20, routeNoise: 0.4, priorityErr: 0.15, multitask: false, learn: 0.3, evalTicks: 8, judgment: 0.6 },
+  { name: "average", reactionTicks: 10, routeNoise: 0.2, priorityErr: 0.06, multitask: true, learn: 0.3, evalTicks: 6, judgment: 0.8, standInLag: 1 },
+  { name: "weak", reactionTicks: 20, routeNoise: 0.4, priorityErr: 0.15, multitask: false, learn: 0.3, evalTicks: 8, judgment: 0.6, standInLag: 2 },
   { name: "novice", reactionTicks: 40, routeNoise: 0.6, priorityErr: 0.28, multitask: false, learn: 0.3, evalTicks: 12, judgment: 0.4 },
   { name: "floor", reactionTicks: 70, routeNoise: 0.8, priorityErr: 0.42, multitask: false, learn: 0.3, evalTicks: 16, judgment: 0.2 },
 ];
@@ -71,7 +77,7 @@ export const LADDER: readonly BotProfile[] = [
  * Half a second to react, a little wander and misjudgement, and it perceives only what a player can
  * (src/view.ts). Star challenges must be earned by this bot, not by the omniscient good bot.
  */
-export const HUMAN: BotProfile = { name: "human", reactionTicks: 15, routeNoise: 0.15, priorityErr: 0.05, multitask: true, learn: 0.3, evalTicks: 6, view: true, judgment: 0.85 };
+export const HUMAN: BotProfile = { name: "human", reactionTicks: 15, routeNoise: 0.15, priorityErr: 0.05, multitask: true, learn: 0.3, evalTicks: 6, view: true, judgment: 0.85, standInLag: 0 };
 
 export const PROFILES: Readonly<Record<string, BotProfile>> = Object.fromEntries([...LADDER, HUMAN].map((p) => [p.name, p]));
 
