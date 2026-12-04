@@ -20,7 +20,7 @@ const count = (y: any, k: number, c: string): number => {
   const d = y.defend;
   if (c === "raiders") return d.towers[k] ?? 0;
   if (c === "warlord") return d.guardsAtWarlord ?? 0;
-  return d.buys.filter((b: string) => { const [w, f] = b.split(":"); return f.startsWith("d") && Number(w) < k; }).length > 0 ? 1 : 0;
+  return d.buys.filter((b: string) => { const [w, f = ""] = b.split(":"); return f.startsWith("d") && Number(w) < k; }).length > 0 ? 1 : 0;
 };
 const from = Number(sv("from", "1")), to = Number(sv("to", "30"));
 const run = (p: any, s: number) => playBot(m, p, s, { maxTicks: Math.round((last + 900) * TPS) });

@@ -225,7 +225,7 @@ export class Brain {
       if (guardHire || tow || dr) return 2;
     }
     if (this.standIn && st) {
-      const r = this.standInRank(e, st);
+      const r = this.standInRank(e, st, s.goalPath === true);
       if (r !== undefined) return r;
     }
     if (e.type === "pad.hire") {
@@ -246,21 +246,23 @@ export class Brain {
    * (towers, the drone bay once mites were seen) before any other defence buy, and while one is short nothing else is bought (the coin is held for it).
    * Only the goal card, the warlord bit, the waves seen and the new-wave warning are read, never the attacker type of a wave to come.
    */
-  private standInRank(e: { type: string; build?: string; role?: { role: string } }, st: State): number | undefined {
+  private standInRank(e: { type: string; build?: string; role?: { role: string } }, st: State, goalPath: boolean): number | undefined {
     const guardHire = e.type === "pad.hire" && this.cp.roles[e.role?.role ?? ""]?.behavior === "guard";
     const tower = e.type === "pad.build" && e.build === "struct.ranged_defense", drone = e.type === "pad.build" && e.build === "struct.barracks.t2";
+    // a purchase goal (a tower level, N guards, a building) on the card is bought toward first, as for every judgment bot
+    if (goalPath && PURCHASE_GOALS.has(this.cp.manifest.goal.type) && e.type === "pad.build") return 1;
     const cs = this.counterShort(st), short = cs.towers || cs.drone;
     if (guardHire) {
       const g = this.cp.manifest.goal as { type: string; n?: number }, bossN = g.type === "boss" ? Number(g.n ?? 1) : 1;
-      const cap = this.card ? Math.max(FIRST_GUARDS, bossN) : 1; // the card's warlord count is the guards it asks for
+      const cap = this.card ? Math.max(3, bossN) : 1; // the card's warlord count is the guards it asks for
       const hired = Object.entries(this.hiresByPad).reduce((a, [p, n]) => a + ((this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined)?.type === "pad.hire" && this.cp.roles[(this.cp.entityById[p] as { role: { role: string } }).role.role]?.behavior === "guard" ? n : 0), 0);
       if (hired < cap) return 0;
       // a warlord on the card: the guards that kill it come right after the counters, before tower upgrades
       return short ? 4 : this.card ? 1 : undefined;
     }
     // the first two towers come before the drone bay (it costs five times as much); once a swarm wave has been seen the bay comes before the rest of the towers
-    if (tower) return cs.towers ? (cs.drone && cs.owned >= 2 ? 1 : 0) : undefined;
-    if (drone) return cs.drone ? (cs.towers && cs.owned < 2 ? 1 : 0) : undefined;
+    if (tower) return cs.towers ? (cs.drone && cs.owned >= 2 ? 2 : 1) : undefined;
+    if (drone) return cs.drone ? (cs.towers && cs.owned < 2 ? 2 : 1) : undefined;
     if (e.type === "pad.build" && e.build?.startsWith("struct.ranged_defense")) return short ? 4 : undefined;
     return undefined;
   }
