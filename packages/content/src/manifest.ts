@@ -327,6 +327,22 @@ export const SkinText = z.object({
   tips: z.array(z.string()).default([]),
 });
 
+// Per-mode versions of a level (defend framework Phase 4): an overlay each of Cadet, Pilot and Captain applies on top of the level
+// by applyModeOverlay. Absent on every level that has no per-mode versions, and on every story level.
+export const MODE_NAMES = ["cadet", "pilot", "captain"] as const;
+export type ModeKey = (typeof MODE_NAMES)[number];
+export const ModeOverlay = z.object({
+  // Attacker size scale: one number for every wave, or one per wave index (missing = 1). Warlords are never scaled.
+  waveScale: z.union([z.number().positive(), z.array(z.number().positive())]).optional(),
+  // How many colonists (idle people) the mode starts with.
+  colonists: z.number().int().nonnegative().optional(),
+  // Level params for this mode: same keys as the level `params`, checked against the content defaults.
+  params: z.record(z.string(), z.number()).optional(),
+}).strict();
+export type ModeOverlay = z.infer<typeof ModeOverlay>;
+export const Modes = z.object({ cadet: ModeOverlay.optional(), pilot: ModeOverlay.optional(), captain: ModeOverlay.optional() }).strict();
+export type Modes = z.infer<typeof Modes>;
+
 export const Manifest = z.object({
   id: z.string().min(1),
   seed: z.number().int().nonnegative(),
@@ -340,6 +356,7 @@ export const Manifest = z.object({
   waves: z.array(Wave).default([]),
   events: z.array(LevelEvent).default([]),
   params: z.record(z.string(), z.number()).default({}),
+  modes: Modes.optional(),
   goal: Goal,
   // Level family (REDESIGN-R2 §5) and three star objectives; the first mirrors `goal`.
   family: Family.optional(),
@@ -606,4 +623,37 @@ export function checkManifest(m: Manifest, c: Content): void {
     else if (c.objectives[o.kind]?.guard) fail(`${e.type}: hiddenUntil cannot wait on guard objective ${until}`);
   }
   for (const k of Object.keys(m.params)) if (!(k in c.defaults)) fail(`param ${k} has no content default`);
+  for (const mode of MODE_NAMES) {
+    const o = m.modes?.[mode];
+    if (!o) continue;
+    for (const k of Object.keys(o.params ?? {})) if (!(k in c.defaults)) fail(`modes.${mode}: param ${k} has no content default`);
+    if (Array.isArray(o.waveScale) && o.waveScale.length > m.waves.length) fail(`modes.${mode}: waveScale has ${o.waveScale.length} entries for ${m.waves.length} waves`);
+  }
+}
+
+/** The one shared apply function: the level as played in `mode`. Pure; returns the level itself when it has no `modes`
+ * (so a mode-less or story level is untouched), otherwise a copy without `modes` (so applying twice changes nothing).
+ * waveScale multiplies each wave's attacker counts (rounded, at least 1); counts of a warlord (isWarlord) are never scaled.
+ * colonists sets the number of idle people; params overlay the level params. */
+export function applyModeOverlay<L extends object>(level: L, mode: ModeKey, isWarlord: (hostile: string) => boolean = (h) => h === "hostile.boss_armoured"): L {
+  const lv = level as unknown as { modes?: Modes; waves?: { counts: Record<string, number> }[]; people?: { role: string }[]; params?: Record<string, number> };
+  if (lv.modes === undefined) return level;
+  const x = JSON.parse(JSON.stringify(level)) as typeof lv;
+  const o = x.modes?.[mode];
+  delete x.modes;
+  if (o) {
+    if (o.waveScale !== undefined) (x.waves ?? []).forEach((w, k) => {
+      const f = typeof o.waveScale === "number" ? o.waveScale : (o.waveScale as number[])[k] ?? 1;
+      for (const [h, n] of Object.entries(w.counts)) if (!isWarlord(h)) w.counts[h] = Math.max(1, Math.round(n * f));
+    });
+    if (o.colonists !== undefined) {
+      const people = x.people ?? [];
+      let idle = people.filter((p) => p.role === "idle").length;
+      while (idle > o.colonists) { people.splice(people.map((p) => p.role).lastIndexOf("idle"), 1); idle--; }
+      while (idle < o.colonists) { people.push({ role: "idle" }); idle++; }
+      x.people = people;
+    }
+    if (o.params) x.params = { ...(x.params ?? {}), ...o.params };
+  }
+  return x as unknown as L;
 }

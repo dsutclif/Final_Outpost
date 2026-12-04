@@ -1,4 +1,4 @@
-import type { Content } from "@fo/content";
+import { applyModeOverlay, type Content } from "@fo/content";
 import { repin } from "@fo/rater";
 import { playBot, onlyProfile, commanderOnlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
 import { GAP_STRATEGIES, PROFILES, type ModelStrategy } from "@fo/bots";
@@ -58,6 +58,10 @@ export interface TuneOptions {
   commanderPolicy?: "worker" | "surge";
   /** Measurement only, with perSeed: extra per-seed bots: "commander" (buys no defence), "full_worker", "full_surge". */
   extraBots?: string[];
+  /** Phase 4: each mode's stand-in plays that mode's version (the level's `modes` overlay, via applyModeOverlay) instead of the hand-made fixture multipliers. Default off. */
+  perMode?: boolean;
+  /** With perMode: called for every scored wave once its size is final; the sizes it returns (a wave size multiplier per mode, same scale as TuneWave.final) are written into the overlay by setWaveModeSizes. No rule is built in: absent = the overlay is left as the level file has it. */
+  modeSizes?: (w: TuneWave) => Partial<Record<ModeName, number>> | undefined;
   /** Stamped on every logged record (commit, content hash, ...); the tool fills it. The level id, bot and seed are on the record already. */
   fingerprint?: Record<string, string>;
 }
@@ -198,10 +202,28 @@ export const MODE_GRID: Record<ModeName, { bot: string; clear: number; star2: nu
 };
 /** Mode rules in code: none. The modes exist only as hand-made fixtures (tools/make-mode-fixtures.ts): defend swarmlings x0.8 Cadet, x1.2 Captain. The tuner applies the same. */
 const MODE_SWARM: Record<ModeName, number> = { cadet: 0.8, pilot: 1, captain: 1.2 };
-export function modeManifest(m: Json, mode: ModeName): Json {
+export function modeManifest(m: Json, mode: ModeName, perMode = false): Json {
+  if (perMode) return applyModeOverlay(m, mode);
   const x = JSON.parse(JSON.stringify(m)) as Json;
   for (const w of x["waves"] as Json[]) { const c = w["counts"] as Record<string, number>; if (c["hostile.swarmling"]) c["hostile.swarmling"] = Math.round(c["hostile.swarmling"] * MODE_SWARM[mode]); }
   return x;
+}
+
+/** Hook for the per-mode sizing rule: write per-mode target sizes for wave k into the level's `modes` overlay. The level file's wave k is at size
+ * `final`; a mode's overlay scale is target / final (1 = same as the file), stored in modes.<mode>.waveScale[k] (an existing single number is
+ * first spread to one entry per wave). Modes absent from `sizes` are left alone. Mutates `m`. */
+export function setWaveModeSizes(m: Json, k: number, sizes: Partial<Record<ModeName, number>>, final: number): void {
+  const n = (m["waves"] as unknown[]).length;
+  const modes = ((m["modes"] ??= {}) as Record<string, Json>);
+  for (const [mode, target] of Object.entries(sizes)) {
+    if (target === undefined) continue;
+    const o = (modes[mode] ??= {}) as Json;
+    const cur = o["waveScale"];
+    const arr: number[] = Array.isArray(cur) ? [...(cur as number[])] : Array.from({ length: n }, () => (typeof cur === "number" ? cur : 1));
+    while (arr.length < n) arr.push(1);
+    arr[k] = Math.round((target / final) * 10000) / 10000;
+    o["waveScale"] = arr;
+  }
 }
 
 /** hold: the bracket middle (a hold estimate); lastWin: the largest size actually measured as a win (0 if none). */
@@ -479,6 +501,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (!scored) notes.push(k === 0 ? "opening (not scored)" : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
     const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(perSeed ? { perSeed } : {}), ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
+    if (o.perMode && o.modeSizes && scored) { const sz = o.modeSizes(tw); if (sz) setWaveModeSizes(m, k, sz, final); }
     if (scored && cens.length) loud(k, `CENSORED: size set by a censored hold (${cens.join(", ")})`);
     if (starved.length) loud(k, `PROBE-STARVED: probe budget below the first buy (${starved.join("; ")})`);
     if (replay) loud(k, replay);
@@ -507,7 +530,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const wk = waves.findIndex((w) => ((w["counts"] as Record<string, number>)[WARLORD] ?? 0) > 0);
     const guardNeed = wk >= 0 ? 2 * counterNeed(m, wk, "guards_first") : 0;
     const check = (x: Json, min: number, max: number, phase: string): ModeCheck[] => (["cadet", "pilot", "captain"] as ModeName[]).map((mode) => {
-      const g = MODE_GRID[mode], mm = modeManifest(x, mode), prof = PROFILES[g.bot]!;
+      const g = MODE_GRID[mode], mm = modeManifest(x, mode, o.perMode), prof = PROFILES[g.bot]!;
       let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0, goalUnmet = 0, guardsUnaffordable = 0;
       const deaths: number[] = [];
       const r = rateVs((sd) => {
