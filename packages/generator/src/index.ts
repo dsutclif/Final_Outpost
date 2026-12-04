@@ -3,6 +3,7 @@ import { HUMAN, LADDER, PROFILES, TIME_FIXED_GOALS, playBot, type BotResult } fr
 import { measure, score, playShapeNumbers, type Metrics, type Rating, type ReferenceStats, type HistoryEntry as RaterHistory, type Measurement } from "@fo/rater";
 import referenceData from "../data/reference.json";
 import genData from "../data/generator.json";
+import { bandHalf, inDifficultyBand } from "./band.js";
 import startData from "../data/start.json";
 import { ENGINE_VERSION, TPS } from "@fo/sim";
 import { DEFAULT_CONFIG, closure, conflicts } from "@fo/sequencer";
@@ -46,7 +47,8 @@ export interface GenOptions {
   content?: Content;
   history?: readonly RaterHistory[];
   funThreshold?: number;
-  tolerance?: number;
+  /** Half-width of the difficulty band for this run; default is the family's entry in data/generator.json (search.band). */
+  bandHalf?: number;
   maxIterations?: number;
   log?: (line: string) => void;
   reference?: ReferenceStats;
@@ -319,8 +321,10 @@ function earned(o: Obj, r: BotResult): boolean {
     case "rescue": return s.rescued >= Number(o.params["n"]);
     case "admit": return s.admitted >= Number(o.params["n"]);
     case "kills": return s.kills >= Number(o.params["n"]);
+    case "waves_survived": return s.wavesCleared >= Number(o.params["n"]);
     case "salvage": return s.salvage >= Number(o.params["n"]);
     case "turret_level": return s.turretMax >= Number(o.params["n"]);
+    case "build_count": return s.defensesBuilt >= Number(o.params["n"]);
     default: return false;
   }
 }
@@ -353,9 +357,11 @@ function challengeCandidates(fam: Family, goodRuns: BotResult[], allowed: readon
         if (n >= 2) add(k, { n });
         break;
       }
+      case "waves_survived": { const n = Math.floor(pctile(S.map((s) => s.wavesCleared), 0.3)); if (n >= 2) add(k, { n }); break; }
       case "rescue": { const n = Math.floor(pctile(S.map((s) => s.rescued), 0.3)); if (n >= 2) add(k, { n }); break; }
       case "streak": { const n = Math.floor(pctile(S.map((s) => s.streakMax), 0.3) * 0.9); if (n >= 4) add(k, { n: Math.min(STAR_CAPS.streak, n) }); break; }
       case "hire": { const n = Math.floor(pctile(S.map((s) => s.hired), 0.3)); if (n >= 2) add(k, { n }); break; }
+      case "build_count": { const n = Math.floor(pctile(S.map((s) => s.defensesBuilt), 0.3)); if (n >= 2) add(k, { build: "struct.ranged_defense", n }); break; }
       case "turret_level": { const n = Math.floor(pctile(S.map((s) => s.turretMax), 0.3)); if (n >= 2) add(k, { n }); break; }
       default: add(k);
     }
@@ -386,7 +392,13 @@ export function settleObjectives(m: Manifest, ms: Measurement, allowed: readonly
   // With the human-view bot, challenges are sized from its runs and kept only when it earns them on
   // minEarned of its seeds: the omniscient good bot no longer decides what a person can do.
   const humanOk = (o: Obj) => human!.filter((r) => earned(o, r)).length >= HUMAN_STARS.minEarned;
-  const sized = challengeCandidates(fam, human ? [...human] : good, allowed, kind);
+  // Wall-free defend levels (outpost-ops#209): the first star is a survive star (waves cleared or attackers defeated), and no
+  // star depends on walls. Walled levels keep today's stars.
+  const wallFree = fam === "defend" && !m.entities.some((e) => e.type === "barrier.line");
+  const starKinds = wallFree
+    ? [...GEN.defendFree.surviveStars, ...allowed.filter((k) => !GEN.defendFree.surviveStars.includes(k) && !GEN.defendFree.wallDependentStars.includes(k))]
+    : allowed;
+  const sized = challengeCandidates(fam, human ? [...human] : good, starKinds, kind);
   const all = sized.filter(human ? humanOk : (o) => goodShare(o) >= 0.6);
   log(`challenges: ${sized.map((o) => `${o.kind}${Object.keys(o.params).length ? JSON.stringify(o.params) : ""} good ${good.filter((r) => earned(o, r)).length}/${good.length}${human ? ` human ${human.filter((r) => earned(o, r)).length}/${human.length}` : ""}${all.includes(o) ? "" : " dropped"}`).join("; ")}`);
   // #251: the numbers behind a failure, for the candidate log only (the same checks, read twice; nothing here decides anything)
@@ -396,15 +408,21 @@ export function settleObjectives(m: Manifest, ms: Measurement, allowed: readonly
   const cands = strict.length > 0 || !teach ? strict : all;
   const rot = (xs: Obj[]) => xs.map((o, i) => ({ o, k: (i + seed) % Math.max(1, xs.length) })).sort((a, b) => a.k - b.k).map((x) => x.o);
   // The family's own challenges first (the first three listed), fallbacks sized from the runs after.
-  const ordered = [...rot(cands.filter((o) => allowed.indexOf(o.kind) < 3)), ...rot(cands.filter((o) => allowed.indexOf(o.kind) >= 3))];
+  const ordered0 = [...rot(cands.filter((o) => starKinds.indexOf(o.kind) < 3)), ...rot(cands.filter((o) => starKinds.indexOf(o.kind) >= 3))];
+  // wall-free defend: a survive star always comes first (the rotation only orders the rest)
+  const surviveFirst = (o: Obj) => (wallFree && GEN.defendFree.surviveStars.includes(o.kind) ? 0 : 1);
+  const ordered = [...ordered0].sort((a, b) => surviveFirst(a) - surviveFirst(b));
   if (ordered.length === 0) return `no family challenge the ${human ? "human-view" : "good"} bot earns that the ladder can miss`;
   let second: Obj;
   if (fam === "defend") {
     // R5 #20: a defend level ends on the wave clock, so it gets no time star: a defence purchase star instead,
     // the easiest the human-view (or good) bot earns (the one the most ladder runs earn too).
-    const picks = challengeCandidates(fam, human ? [...human] : good, DEFEND_SECOND, kind)
+    // Wall-free levels (outpost-ops#209) take a build-or-upgrade-defenses star first (build_count of ranged defenses or turret_level).
+    const secondKinds = wallFree ? [...GEN.defendFree.buildStars, ...DEFEND_SECOND] : DEFEND_SECOND;
+    const picks = challengeCandidates(fam, human ? [...human] : good, secondKinds, kind)
       .filter((o) => o.kind !== ordered[0]!.kind && (human ? humanOk(o) : goodShare(o) >= 0.6));
-    const easiest = picks.map((o) => ({ o, n: ladder.filter((r) => earned(o, r)).length })).sort((a, b) => b.n - a.n)[0]?.o;
+    const easyOf = (xs: Obj[]) => xs.map((o) => ({ o, n: ladder.filter((r) => earned(o, r)).length })).sort((a, b) => b.n - a.n)[0]?.o;
+    const easiest = (wallFree ? easyOf(picks.filter((o) => GEN.defendFree.buildStars.includes(o.kind))) : undefined) ?? easyOf(picks);
     log(`defend second: ${picks.map((o) => `${o.kind}${JSON.stringify(o.params)}`).join("; ") || "none"}`);
     const pick = easiest ?? ordered[1];
     if (!pick) return "defend level needs a hire, turret level or salvage star";
@@ -474,7 +492,8 @@ export function idleFeatures(req: GenRequest, idleModules: readonly string[]): s
 export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDetail {
   const c = opts.content ?? defaultContent;
   const S = GEN.search;
-  const tol = opts.tolerance ?? S.tolerance;
+  const half = opts.bandHalf ?? bandHalf(S.band, req.family);
+  const verifyWithin = half + S.band.verifyMargin;
   const fmin = req.funThreshold ?? opts.funThreshold ?? S.funThreshold;
   const reference = opts.reference ?? GENERATOR_REFERENCE;
   const maxIt = opts.maxIterations ?? S.maxIterations;
@@ -597,8 +616,8 @@ export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDet
             attachRating(fin.m, fin.r, req.introduced ?? [], fin.v.summary, fin.loopMax);
             const cand: Candidate = { manifest: fin.m, rating: fin.r, p, err: fin.err, stars: fin.v.summary, starsByRung: fin.v.byRung };
             if (!best || cand.err < best.err) { best = cand; rec!.kept = true; }
-            if (fin.err <= tol && fin.r.F >= fmin) { rec!.shipped = true; flush(); return { r, done: { manifest: fin.m, best: cand, stats } }; }
-            if (fin.err <= tol) { reject("lowFun", { F: round3(fin.r.F), min: fmin }); memory.settled = true; } else reject("offTarget", { D: round3(fin.r.D), target: req.target, gap: round3(fin.r.D - req.target), tol });
+            if (inDifficultyBand(fin.r.D, req.target, half) && fin.r.F >= fmin) { rec!.shipped = true; flush(); return { r, done: { manifest: fin.m, best: cand, stats } }; }
+            if (inDifficultyBand(fin.r.D, req.target, half)) { reject("lowFun", { F: round3(fin.r.F), min: fmin }); memory.settled = true; } else reject("offTarget", { D: round3(fin.r.D), target: req.target, gap: round3(fin.r.D - req.target), half });
           }
         }
       }
@@ -733,14 +752,14 @@ export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDet
     if (hardFlags.length > 0) { p = clamp01(p + (mrand.float() - 0.5) * 0.2); continue; }
     const err = Math.abs(r.D - req.target);
     // Quick ratings run a little off the full one, so a near miss may be on target; one no closer than the best has nothing to add.
-    if (err <= S.verifyWithin && (!best || err < best.err)) {
+    if (err <= verifyWithin && (!best || err < best.err)) {
       const v = verify(m, p, req.seed);
       if (v.done) { saveMemory(); return v.done; }
       if (v.repetitive) continue;
       r = v.r;
     } else {
       // Most candidates this far off never ship: the full check waits for the closest when the search ends.
-      reject("offTarget", { D: round3(r.D), target: req.target, gap: round3(r.D - req.target), verifyWithin: S.verifyWithin, best: best ? round3(best.err) : null });
+      reject("offTarget", { D: round3(r.D), target: req.target, gap: round3(r.D - req.target), verifyWithin, best: best ? round3(best.err) : null });
       memory.pool.push({ m, p, err, seed: req.seed, knobs: rec.knobs });
     }
     if (r.D < req.target) lo = p; else hi = p;
@@ -841,3 +860,4 @@ export function calibrationSample(req: GenRequest, opts: { content?: Content } =
 }
 export { BASE_BUILD_SCALE, GAME_PAD, PLOT_PADS, computePlots, modelBounds, type PlotData, type PlotInput } from "./plots.js";
 export { padVisibility, padVisibilityReport, flattenHidingScrap, occluders, viewOf, hides, segHitsBox, discPoints, SIGHT, HIDDEN_AT, PAD_RADIUS, type PadView, type PadVisibilityReport, type ViewEnt, type ViewOpts, type Occluder } from "./viewVisibility.js";
+export { bandHalf, inDifficultyBand, type BandData } from "./band.js";

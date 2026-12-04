@@ -10,9 +10,9 @@
      0      0.0  #1               camera      {"to":{"at":[900,700]},"pan":0.9,"hold":2.2,"back":0.8}
      0      0.0  #10              cue         start=true
      0      0.0  #10              light       
-     0      0.0  #11              cue         start=true
-     0      0.0  #11              pickupHold  
-     0      0.0  #11              arrow       off
+     0      0.0  #13              cue         start=true
+     0      0.0  #13              pickupHold  
+     0      0.0  #13              arrow       off
      0      3.9  #1               ridgeFlash  
      0      3.9  #1               line        okafor: Raiders, coming down off the ridge. They'll go for the gate. [at 360,663 69 from centre, in frame; cmdr 410,640]
      0      3.9  #1               held        3.9 s (camera)
@@ -39,67 +39,120 @@
   1142     60.0  #4               cue         event=gate_arrival
   1142     60.0  #4               camera      {"to":{"at":[480,1070]},"zoom":0.72,"pan":0.8,"hold":6,"back":0.8,"freeze":false}
   1142     60.0  #4               wait        1
-  1171     61.0  #4               line        settler: Let us in! They burned our camp on the road! [at 485,1050 20 from centre, in frame; cmdr 467,864]
+  1171     61.0  #4               line        settler: Let us in! They burned our camp on the road! [at 497,1051 26 from centre, in frame; cmdr 467,864]
   1171     63.0  #4               line        kiln: Two at the gate. Stand by it to let them in.
   1171     65.1  #4               goal        arrive
   1171     65.1  #4               guide_cue   true {"entity":"gate"}
   1172     65.1  #4               arrow       story@490,728
-  1366     71.5  arrived          cue         goal=arrive is=done
-  1366     71.5  #4               objective   arrive done
+  1464     74.8  arrived          cue         goal=arrive is=done
+  1464     74.8  #4               objective   arrive done
+  1464     74.8  #4               arrow       story@760,727
   1800     86.0  wave2            cue         event=wave_started match={"idx":2}
   1800     86.0  trainOpen        cue         event=wave_started match={"idx":2} after=arrived
   1800     86.0  trainOpen        goal        train
   1800     86.0  trainOpen        dots        
   1800     86.0  trainOpen        stage       okafor
-  1800     86.0  #13              cue         hostile=hostile.swarmling r=800 at={"at":[1000,800]}
+  1800     86.0  #15              cue         hostile=hostile.swarmling r=800 at={"at":[1000,800]}
   1800     86.0  trainOpen        arrow       off
-  1800     88.4  trainOpen        line        okafor: Good. Train one as a guard to hold the gate with me. [at 238,1019 75 from centre, in frame; cmdr 252,1127]
-  1800     88.4  trainOpen        held        2.4 s (stage)
-  1800     90.4  #13              stage       okafor
-  1800     90.4  #13              line        okafor: Dust mites! The noise is bringing them up out of the sand. [at 238,1019 75 from centre, in frame; cmdr 252,1127]
-  2963    131.1  #20              cue         near={"entity":"helmet"} r=50
-  2963    131.1  #20              dotsOff     
-  4564    184.5  #20              arrow       story@555,840
-  4602    185.8  #20              arrow       off
-  4603    185.8  #20              arrow       story@555,840
-  4903    195.8  #14              cue         hostile=hostile.boss r=5000 seen=true
-  4903    195.8  #14              wait        2.5
-  4916    196.3  fall             cue         event=retreated
-  4916    196.3  dawn             cue         goal=hold is=done
-  4916    196.3  dawn             guide_cue   true {"entity":"helmet"}
-  4916    196.3  dawn             objective   hold done
-  4916    196.3  dawn             arrow       story@866,739
-  4978    198.3  #14              stage       lieutenant
-  4978    198.3  #14              arrow       off
-  4978    201.9  #14              line        lieutenant: You should have stayed asleep, Commander. [at 524,957 106 from centre, in frame; cmdr 533,936]
-  4978    201.9  #14              held        3.5 s (stage)
-  4978    203.9  fall             fall        hostile.boss
-  4978    209.9  fall             arrow       story@866,739
-  5011    210.9  retreat          cue         after=fall ticks=95
-  5011    210.9  retreat          ridge       
-  5011    210.9  retreat          guide_cue   true {"entity":"helmet"}
-  5011    210.9  retreat          dots        
-  5011    210.9  retreat          line        kiln: They're running. It's over for tonight.
-  5011    210.9  retreat          arrow       off
-  5011    212.9  retreat          line        kiln: But the signal hasn't stopped. That was never them.
-  5011    214.9  retreat          arrow       story@866,739
-  5066    216.8  #19              cue         after=dawn ticks=150
-  5066    216.8  #19              dots        
-  5112    218.3  #17              cue         near={"entity":"helmet"} r=100 after=retreat seen=true
-  5112    218.3  #17              line        kiln: They dropped something.
-  5112    218.3  #17              arrow       off
-  5112    220.3  #17              pickupHold  
-  5112    220.3  #17              arrow       story@866,739
-  5126    220.7  #21              cue         event=captured
-  5126    220.7  #21              dotsOff     
-  5126    220.7  #21              kneel       
-  5126    220.7  #21              objective   main done
-  5126    220.7  #21              arrow       off
-  5126    226.7  #21              film        helmet_reveal
-  5126    232.7  #21              line        commander: Vale? [at 854,745 67 from centre, in frame; cmdr 854,745]
-  5126    234.7  #21              light       
-  5126    234.7  #21              wait        4.5
-  5212    237.6  #21              objective   train done
-  5212    237.6  #21              level_end   won (goal)
-  5212    239.1  #21              result_held the result waits for the story queue
-  5212    239.2  #21              result      shown
+  1800     89.9  trainOpen        line        okafor: Good. Train one as a guard to hold the gate with me. [at 403,823 67 from centre, in frame; cmdr 421,930]
+  1800     89.9  trainOpen        held        3.9 s (stage)
+  1800     91.9  #15              stage       okafor
+  1800     91.9  #15              line        okafor: Dust mites! The noise is bringing them up out of the sand. [at 403,823 67 from centre, in frame; cmdr 421,930]
+  1800     93.9  #15              arrow       story@760,727
+  2963    132.7  #23              cue         near={"entity":"helmet"} r=50
+  2963    132.7  #23              dotsOff     
+  4512    184.3  #23              arrow       story@555,840
+  4578    186.5  #11              cue         hpAtMost=5
+  4578    186.5  #11              line        kiln: You're hurt. Get to Rhee: stand beside her and she'll patch you up. If
+  4578    186.5  #11              arrow       off
+  4578    188.5  #11              arrow       story@746,712
+  4579    188.5  #11              arrow       story@744,711
+  4580    188.6  #11              arrow       story@741,711
+  4581    188.6  #11              arrow       story@739,710
+  4582    188.6  #11              arrow       story@736,710
+  4583    188.7  #11              arrow       story@733,709
+  4584    188.7  #11              arrow       story@731,709
+  4585    188.7  #11              arrow       story@728,709
+  4586    188.8  #11              arrow       story@725,708
+  4587    188.8  #11              arrow       story@723,708
+  4588    188.8  #11              arrow       story@720,707
+  4589    188.9  #11              arrow       story@718,707
+  4590    188.9  #11              arrow       story@715,706
+  4591    188.9  #11              arrow       story@712,706
+  4592    189.0  #11              arrow       story@710,705
+  4593    189.0  #11              arrow       story@707,705
+  4594    189.0  #11              arrow       story@704,704
+  4595    189.1  #11              arrow       story@702,704
+  4596    189.1  #11              arrow       story@699,703
+  4597    189.1  #11              arrow       story@697,703
+  4598    189.2  #11              arrow       story@694,703
+  4599    189.2  #11              arrow       story@691,702
+  4600    189.2  #11              arrow       story@689,702
+  4601    189.3  #11              arrow       story@686,701
+  4602    189.3  #11              arrow       story@683,701
+  4603    189.3  #11              arrow       story@681,700
+  4604    189.4  #11              arrow       story@678,700
+  4605    189.4  #11              arrow       story@676,699
+  4606    189.4  #11              arrow       story@673,699
+  4607    189.5  #11              arrow       story@670,698
+  4608    189.5  #11              arrow       story@668,698
+  4609    189.5  #11              arrow       story@665,697
+  4610    189.6  #11              arrow       story@662,697
+  4611    189.6  #11              arrow       story@660,696
+  4612    189.6  #11              arrow       story@657,696
+  4613    189.7  #11              arrow       story@655,696
+  4614    189.7  #11              arrow       story@652,695
+  4615    189.7  #11              arrow       story@649,695
+  4616    189.8  #11              arrow       story@647,694
+  4617    189.8  #11              arrow       story@644,694
+  4618    189.8  #11              arrow       story@641,693
+  4619    189.9  #11              arrow       story@639,693
+  4620    189.9  #11              arrow       story@636,692
+  4621    189.9  #11              arrow       story@634,692
+  4622    190.0  #12              cue         event=downed
+  4622    190.0  #12              line        kiln: You're down. Hold on: Rhee is coming to patch you up.
+  4622    190.0  #12              arrow       off
+  4622    192.0  #12              arrow       story@760,727
+  4623    192.0  #12              arrow       story@555,840
+  4727    195.4  warlordNear      cue         hostile=hostile.boss r=400
+  4727    195.4  warlordNear      camera      {"to":{"at":[868,730]},"zoom":0.85,"pan":0.6,"hold":4,"back":0.8,"freeze":false}
+  4727    195.4  warlordNear      wait        0.8
+  4750    196.2  warlordNear      wait        3
+  4751    196.3  warlordNear      line        lieutenant: You should have stayed asleep, Commander. [at 866,736 7 from centre, in frame; cmdr 480,721]
+  4751    196.3  warlordNear      arrow       off
+  4751    198.3  warlordNear      arrow       story@555,840
+  4906    203.4  fall             cue         event=retreated
+  4906    203.4  fall             fall        hostile.boss
+  4906    203.4  dawn             cue         goal=hold is=done
+  4906    203.4  dawn             guide_cue   true {"entity":"helmet"}
+  4906    203.4  dawn             objective   hold done
+  4906    203.4  dawn             arrow       off
+  4906    209.4  dawn             arrow       story@862,736
+  5001    212.6  retreat          cue         after=fall ticks=95
+  5001    212.6  retreat          ridge       
+  5001    212.6  retreat          guide_cue   true {"entity":"helmet"}
+  5001    212.6  retreat          dots        
+  5001    212.6  retreat          line        kiln: They're running. It's over for tonight.
+  5001    212.6  retreat          arrow       off
+  5001    214.6  retreat          line        kiln: But the signal hasn't stopped. That was never them.
+  5001    216.6  retreat          arrow       story@862,736
+  5056    218.4  #22              cue         after=dawn ticks=150
+  5056    218.4  #22              dots        
+  5108    220.1  #20              cue         near={"entity":"helmet"} r=100 after=retreat seen=true
+  5108    220.1  #20              line        kiln: They dropped something.
+  5108    220.1  #20              arrow       off
+  5108    222.1  #20              pickupHold  
+  5108    222.1  #20              arrow       story@862,736
+  5122    222.6  #24              cue         event=captured
+  5122    222.6  #24              dotsOff     
+  5122    222.6  #24              kneel       
+  5122    222.6  #24              objective   main done
+  5122    222.6  #24              arrow       off
+  5122    228.6  #24              film        helmet_reveal
+  5122    234.6  #24              line        commander: Vale? [at 850,743 67 from centre, in frame; cmdr 850,743]
+  5122    236.6  #24              light       
+  5122    236.6  #24              wait        4.5
+  5209    239.4  #24              objective   train done
+  5209    239.4  #24              level_end   won (goal)
+  5209    240.9  #24              result_held the result waits for the story queue
+  5209    241.1  #24              result      shown

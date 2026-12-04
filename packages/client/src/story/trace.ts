@@ -1,6 +1,6 @@
 import { PLOT, viewWidth } from "@fo/content";
 import { Brain, PROFILES, planBot } from "@fo/bots";
-import { createSim, FP, seedRng, TPS, type SimEvent, type State } from "@fo/sim";
+import { createSim, FP, padCost, seedRng, TPS, type SimEvent, type State } from "@fo/sim";
 import { marsGreenhouse, type SkinStory, type StoryAction, type StoryCue, type StoryLevel } from "@fo/skins";
 import { Interp } from "@fo/render-3d/interp";
 import { FACE_TOLERANCE, angleDiff, turnToward, yawTo } from "@fo/render-3d/facing";
@@ -134,6 +134,7 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
       if (e?.at) return { x: e.at[0]!, y: e.at[1]! };
       return e?.rect ? { x: e.rect[0]! + e.rect[2]! / 2, y: e.rect[1]! + e.rect[3]! / 2 } : null;
     },
+    padCost: (pid, s2) => { const e = cp.entityById[pid]; return e && (e.type === "pad.hire" || e.type === "pad.build") ? padCost(s2, cp, e) : null; },
     entityGone: (eid) => {
       const ents = manifest.entities;
       const e = ents.find((x) => x.id === eid);
@@ -361,11 +362,12 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
     return g ? { at: g.at, from: `guide ${g.kind}` } : null;
   };
   const staleArrowSeen = new Set<string>();
+  let pendingBad = "";
   const checkArrow = (scene: boolean): void => {
     const a = scene ? null : arrowNow();
     const key = a ? `${a.from}@${Math.round(a.at.x)},${Math.round(a.at.y)}` : "off";
     if (key !== arrowKey) { arrowKey = key; row("arrow", key); }
-    if (!a) return;
+    if (!a) { pendingBad = ""; return; }
     const near = (p: { x: number; y: number }, r = 14): boolean => (p.x / FP - a.at.x) ** 2 + (p.y / FP - a.at.y) ** 2 <= r * r;
     const pad = st.pads.find((p) => near(p.pos));
     const cap = st.captures.find((c) => near(c.pos));
@@ -374,7 +376,10 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
     if (pad?.done && !st.pads.some((p) => !p.done && near(p.pos)) && !st.nodes.some((n) => near(n.pos))) bad = `a pad already done (${pad.id})`;
     else if (pad && !pad.visible) bad = `a hidden pad (${pad.id})`;
     else if (cap?.state === "hidden") bad = `a capture not yet revealed (${cap.id})`;
-    if (bad && !staleArrowSeen.has(key)) { staleArrowSeen.add(key); fail("d", `arrow (${a.from}) points at ${bad}`); }
+    // the director sets the arrows at the start of a frame, so the frame the pad is finished in still shows the old arrow (16 ms): flag only one that outlasts it
+    if (!bad) { pendingBad = ""; return; }
+    if (pendingBad !== key) { pendingBad = key; return; }
+    if (!staleArrowSeen.has(key)) { staleArrowSeen.add(key); fail("d", `arrow (${a.from}) points at ${bad}`); }
   };
 
   // ---- frozen stretches (c)

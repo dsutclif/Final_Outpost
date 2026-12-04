@@ -41,6 +41,7 @@
     "coldStart": { "medianMs": 5000, "minSessions": 5, "severity": 2 },
     "errors": { "severity": 3 },
     "realShape": { "minPlays": 5, "severity": 2 },
+    "modelB": { "minInstalls": 30, "minAttempts": 30, "minLevels": 8 },
     "health": { "minRatingsTotal": 10, "minLevelEnds": 20, "ratingRateMin": 0.1, "newPlayerShareMin": 0.15, "minInstalls": 10, "perfCoverageMin": 0.5, "unansweredShareMax": 0.5 }
   },
   "calibrate": { "minLevels": 8, "minRatingsPerLevel": 5, "badShare": 0.4, "minRho": 0.3, "minJ": 0.4, "minPerClass": 3 }

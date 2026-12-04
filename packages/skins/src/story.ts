@@ -19,6 +19,8 @@ export type StoryTrigger =
   | { goal: string; is: "done" | "failed"; after?: string }
   /** The player came within `r` world units (once the cue `after` has fired, when given); with `seen`, only while that place is also on screen, so a line that names it never plays before it can be seen. */
   | { near: StoryPlace; r: number; after?: string; seen?: boolean }
+  /** The commander's health fell to this many hit points or fewer while he is still on his feet. */
+  | { hpAtMost: number }
   /** `ticks` sim ticks after the cue `after` fired (from tick 0 without it). Sim time, so freezes don't count. */
   | { after?: string; ticks: number }
   /**
@@ -100,7 +102,7 @@ export type StoryAction =
   /** A live scene in a small frame over play; the queue carries on beside it (lines keep coming). */
   | { inset: string }
   /** Beat: wait this many seconds (play carries on), e.g. for an inset to reach its moment. With `seen`, the wait ends early as soon as that place is on screen and the seconds are only the time-out, so a line after it never names what the player cannot see (and it cannot hang). */
-  | { wait: number; seen?: StoryPlace }
+  | { wait: number; seen?: StoryPlace | { hostile: string } }
   /** Show a goal whose StoryGoal has `hold`. */
   | { goal: string }
   | { hide: readonly StoryHudPart[] }
@@ -176,22 +178,40 @@ export type StoryCond =
   /** No cue with this id has fired yet. */
   | { not: string }
   /** The commander carries this resource. */
-  | { carrying: string }
+  | { carrying: string; atLeast?: number }
+  /** None of this resource anywhere the commander could pick it up: not carried, not lying on the ground. */
+  | { none: string }
+  /** A raider is alive. */
+  | { raiders: true }
+  /** The commander carries enough to pay this pad now (its price climbs with each defence bought, so a fixed count is wrong). */
+  | { canPay: string }
+  /** A wave is on the field or its raiders are queued to spawn (true through the lulls between kills within a wave, false in the countdown before one). */
+  | { wave: true }
   /** At least this many credits in hand. */
   | { credits: number }
   /** The pad with this id is on the map (not hidden behind a step still to do). */
   | { padVisible: string }
+  /** The pad is on the map and can be used now (a hire pad is locked while nobody is free to hire). */
+  | { padUsable: string }
   /** Coins wait at the register for the commander to collect. */
   | { coinsWaiting: true }
   /** A finished good waits at the output of a converter of this type (conv.food_processor) for the commander to pick up. */
   | { outputWaiting: string }
   /** Every shelf of the kiosk is at its cap: more goods cannot be put on it. */
   | { shelfFull: true }
+  /** The kiosk has sold out: nothing is left on any shelf. */
+  | { shelfEmpty: true }
+  /** Some good is on a shelf of the kiosk. */
+  | { shelfHas: true }
+  /** The commander carries nothing. */
+  | { backpackEmpty: true }
+  /** The commander is on his feet with this many hit points or fewer. */
+  | { hpAtMost: number }
   /** A goal (sim objective or story step) is done / still open. */
   | { goal: string; is: "done" | "open" };
 
 /** The arrows go to `to` (or off) whenever every condition holds; the first matching rule wins each frame. */
-export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean }
+export interface StoryGuideRule { when: readonly StoryCond[]; to?: StoryPlace; off?: boolean; /** the arrows stand on the coin pile at the register */ toPile?: true; /** the arrows lead to the resident of this role nearest the commander (the medic, for a hurt commander) */ toRole?: string }
 
 export interface StoryCue {
   /** Needed only when another cue's `after` names it. */
@@ -218,6 +238,8 @@ export interface StoryGoal {
   tryAgain?: boolean;
   /** Wait for a `{ goal: id }` action before appearing. The slot still shows. */
   hold?: boolean;
+  /** Shown as the goal line while this goal is still held back, so the line under the stars is never empty (no card, no star yet). */
+  soon?: string;
   /** The goal's wording here and on the result screen, instead of the skin's generic one. `{left}` is the time left on a timed goal; `{waves}` is "n waves left" on a waves goal. */
   label?: string;
   /**
@@ -295,6 +317,9 @@ export interface StoryLevel {
   /** Captures that wait on a `hiddenUntil` are drawn dark where they lie (no glow, no pointer), and cannot be towed until
    *  revealed (story level 2: the lander's escape pod, lit by KILN's line after the pair). */
   darkPods?: boolean;
+  /** Cast keys lit while their line is up: a pale key light on them from the camera's side plus a cold rim from behind, so a
+   *  speaker standing in the night reads clearly (story level 5: the warlord's "stayed asleep" line under his hit particles). */
+  spotTalkers?: readonly string[];
 }
 
 export interface StorySpeaker {

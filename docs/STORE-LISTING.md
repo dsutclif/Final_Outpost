@@ -84,9 +84,11 @@ Expected result: 4+ (Apple), PEGI 7 / ESRB Everyone (IARC on Google Play, mild f
 
 - Data used to track you: **None**.
 - Data linked to you: **None**.
-- Data not linked to you: **None collected** in v1. Play records stay on the device and are only
-  exported by the player as a file. If a later version posts telemetry (`VITE_TELEMETRY_URL`),
-  declare "Gameplay content / Product interaction — App functionality, Analytics — not linked".
+- Data not linked to you: **Gameplay content / Product interaction** and **Diagnostics** (frame times, error messages),
+  for App functionality and Analytics. The game posts play data to `/api/telemetry` in production builds
+  (`VITE_TELEMETRY_URL`; `api/telemetry.js`, stored in our Supabase table). It carries a random install id the
+  game makes itself (`settings.installId`; the player can reset it in Settings), no IP address, name or device
+  identifier. Not used to track.
 - `PrivacyInfo.xcprivacy`: no tracking, no collected types, UserDefaults reason CA92.1.
 - Export compliance: uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption = false`).
 
@@ -94,9 +96,9 @@ Expected result: 4+ (Apple), PEGI 7 / ESRB Everyone (IARC on Google Play, mild f
 
 | Question | Answer |
 |---|---|
-| Does the app collect or share any required user data types? | No |
-| Is all user data encrypted in transit? | Yes (HTTPS for game files; no user data sent) |
-| Can users request data deletion? | Yes: Reset progress in Settings, or uninstall |
+| Does the app collect or share any required user data types? | Collects (not shared): App activity (level results, ratings), App info and performance (frame times, errors), and a random install id as Device or other IDs. Not linked to the user, not shared with third parties |
+| Is all user data encrypted in transit? | Yes (HTTPS for game files and play data) |
+| Can users request data deletion? | Yes: Reset progress or reset play-data ID in Settings, or write to the privacy address and quote the ID |
 | Ads | No |
 | Target audience | 13+ recommended (avoids Families policy work); content is all-ages |
 | Permissions | Vibrate only (haptics) |

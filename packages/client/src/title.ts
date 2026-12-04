@@ -1,5 +1,5 @@
 import { alpha, mix, type Skin } from "@fo/skins";
-import { TITLE_LOOP_POSTER, TITLE_LOOP_VIDEO } from "./cinematics.js";
+import { TITLE_LOOP_HEVC, TITLE_LOOP_HEVC_TYPE, TITLE_LOOP_POSTER, TITLE_LOOP_VIDEO } from "./cinematics.js";
 
 // Animated title backdrop drawn on canvas from the skin palette: hazy sky, a low sun,
 // three parallax dune bands, a lit outpost of domes on the middle ridge, a reactor glow
@@ -54,7 +54,7 @@ export class TitleBackdrop {
     v.setAttribute("aria-hidden", "true");
     v.preload = "auto";
     v.poster = TITLE_LOOP_POSTER;
-    v.src = TITLE_LOOP_VIDEO;
+    v.src = v.canPlayType(TITLE_LOOP_HEVC_TYPE) === "probably" ? TITLE_LOOP_HEVC : TITLE_LOOP_VIDEO;
     // The dark host plus the poster frame show first; the canvas is drawn only after an error or a timeout.
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => { if (this.video === v && v.readyState < 3) this.fallback(true); }, FALLBACK_MS);

@@ -1,4 +1,4 @@
-import { Color, Group, type MeshBasicMaterial } from "three";
+import { Color, Group } from "three";
 import { mix } from "@fo/skins";
 import { GeoBuilder } from "../geom.js";
 import { resToken } from "../tokens.js";
@@ -61,17 +61,13 @@ export function buildGrowDome(ctx: BuildCtx): Model {
   }
   b.sphere(0.24, 6, 4, green, { at: [0, 0.48, 0] });
   m.root.add(mesh(b.build(), mats.std, "body"));
-  const lamp = mesh(new GeoBuilder().cyl(0.9, 0.9, 0.03, 12, WHITE, { at: [0, 0.24, 0] }).build(), lampMat(mats.glow, t.plasmaHot), "lamp");
-  m.root.add(lamp);
   const glass = mesh(new GeoBuilder().dome(1.0, 12, 5, t.glass, { at: [0, 0.22, 0] }).build(), mats.glass, "glass");
   m.root.add(glass);
-  Object.assign(m.parts, { lamp, glass });
+  m.parts["glass"] = glass;
   anchor(m.root, "pickup", 0, 0.5, 1.0);
   anchor(m.root, "interact", 0, 0, 1.2);
   return m;
 }
-
-const lampMat = (base: MeshBasicMaterial, c: string): MeshBasicMaterial => { const x = base.clone(); x.color.set(c); return x; };
 
 export function buildFuelCache(ctx: BuildCtx): Model {
   const { t, mats } = ctx;

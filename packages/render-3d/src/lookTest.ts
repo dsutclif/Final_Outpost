@@ -75,7 +75,7 @@ function gasMaterial(seed: number): ShaderMaterial {
   });
 }
 /** Reactor glow parts the gas replaces while the look test draws. */
-const GLOW_PARTS = new Set(["flame", "orb"]);
+const GLOW_PARTS = new Set(["flame"]);
 
 interface Gas { body: unknown; flame: Object3D; parts: Object3D[]; mesh: Mesh; mat: ShaderMaterial; top: number; h: number; w: number }
 
@@ -195,7 +195,7 @@ export class LookTest {
     const inv = root.matrixWorld.clone().invert();
     root.traverse((c) => {
       const m = c as Mesh;
-      if (!m.isMesh || GLOW_PARTS.has(m.name) || m.name === "spin" || m.name === "lookGas" || m.name === "beacon" || !m.geometry) return;
+      if (!m.isMesh || GLOW_PARTS.has(m.name) || m.name === "spin" || m.name === "lookGas" || !m.geometry) return;
       m.geometry.computeBoundingBox();
       b.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
       box.union(b);

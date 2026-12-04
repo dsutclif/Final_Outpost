@@ -1,6 +1,6 @@
 import type { Compiled } from "../compile.js";
 import type { SimEvent } from "../events.js";
-import { TPS, within } from "../fixed.js";
+import { FP, TPS, within, type Vec } from "../fixed.js";
 import { between } from "../rng.js";
 import type { State } from "../state.js";
 import { admitRecruit, freeSlots, moveAgent, newResident } from "./common.js";
@@ -59,6 +59,7 @@ export function stepGate(st: State, cp: Compiled, out: SimEvent[]): void {
     st.gateQueue.push(r.id);
     if (g.after !== null) out.push({ t: "gate_arrival", resident: r.id });
   }
+  if (g.walkIn) { stepGateWalkIn(st, cp, out); return; }
   st.gateQueue.forEach((id, k) => {
     const r = st.residents.find((x) => x.id === id)!;
     moveAgent(st, cp, r.pos, { x: g.pos.x - g.queueSpacing + k * g.queueSpacing, y: g.pos.y + g.queueOffsetY }, cp.residents.gateSpeed, cp.residents.arrive);
@@ -68,5 +69,37 @@ export function stepGate(st: State, cp: Compiled, out: SimEvent[]): void {
     const r = st.residents.find((x) => x.id === id)!;
     out.push({ t: "recruit_arrived", resident: r.id, at: { ...r.pos } });
     admitRecruit(st, cp, r, out);
+  }
+}
+
+/**
+ * Opt-in (param gate.walkIn): a settler counts only once it has walked through the gate. The first in the queue starts
+ * its walk in when it has reached its queue spot and the commander stands by the gate; once past the wall line it keeps
+ * going even if the commander steps away. gate.sideX != 0: the gate is in a vertical wall and the queue forms outside it, east of it.
+ */
+function stepGateWalkIn(st: State, cp: Compiled, out: SimEvent[]): void {
+  const g = cp.gate!;
+  const side = g.sideX !== 0;
+  const spot = (k: number): Vec => side
+    ? { x: g.pos.x + g.sideX + k * g.queueSpacing, y: g.pos.y }
+    : { x: g.pos.x - g.queueSpacing + k * g.queueSpacing, y: g.pos.y + g.queueOffsetY };
+  const inside: Vec = side ? { x: g.pos.x - g.sideX, y: g.pos.y } : { x: g.pos.x, y: g.pos.y - g.admitRange };
+  const stand: Vec = side ? { x: g.pos.x - g.sideX / 2, y: g.pos.y } : { x: g.pos.x, y: g.pos.y + g.admitOffsetY };
+  // through the wall line, and in line with the gate (a settler spawned beside the gate is not 'inside' yet)
+  const past = (p: Vec): boolean => (side ? p.x < g.pos.x && Math.abs(p.y - g.pos.y) < 30 * FP : p.y < g.pos.y && Math.abs(p.x - g.pos.x) < 60 * FP);
+  const near = 15 * FP;
+  st.gateQueue.forEach((id, k) => {
+    const r = st.residents.find((x) => x.id === id)!;
+    const s0 = spot(0);
+    // on the way in already (past its queue spot, on the line to the gate): do not turn back at the edge of the arrival radius
+    const onWay = side ? r.pos.x < s0.x - 4 * FP && Math.abs(r.pos.y - g.pos.y) < 12 * FP : r.pos.y < s0.y - 4 * FP && Math.abs(r.pos.x - g.pos.x) < 40 * FP;
+    const going = k === 0 && (past(r.pos) || ((within(r.pos, s0, near) || onWay) && within(st.player.pos, stand, g.admitRange)));
+    moveAgent(st, cp, r.pos, going ? inside : spot(k), cp.residents.gateSpeed, cp.residents.arrive);
+  });
+  const first = st.gateQueue.length > 0 ? st.residents.find((x) => x.id === st.gateQueue[0])! : null;
+  if (first && past(first.pos) && within(first.pos, inside, near)) {
+    st.gateQueue.shift();
+    out.push({ t: "recruit_arrived", resident: first.id, at: { ...first.pos } });
+    admitRecruit(st, cp, first, out);
   }
 }

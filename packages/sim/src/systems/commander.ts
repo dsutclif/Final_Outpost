@@ -37,7 +37,7 @@ export function afterHpLoss(st: State, cp: Compiled, out: SimEvent[]): "ok" | "d
   }
   if (K.mode === "medic") {
     if (p.hp * 100 > K.downPct * K.hp) return "ok";
-    p.down = 0; p.stun = 0; p.stunSlow = 0; p.bayT = 0;
+    p.down = 0; p.stun = 0; p.stunSlow = 0; p.bayT = 0; delete p.healBy;
     delete p.healT;
     out.push({ t: "downed", at: { ...p.pos } });
     return "down";
@@ -46,6 +46,9 @@ export function afterHpLoss(st: State, cp: Compiled, out: SimEvent[]): "ok" | "d
   endLevel(st, out, false, "commander_down");
   return "dead";
 }
+
+/** True while a medic is healing the commander (knocked down, or standing beside her): the heal cross and her kneel. */
+export const commanderBeingHealed = (st: State): boolean => st.player.healT !== undefined || st.player.healBy !== undefined;
 
 /** Per tick: the downed commander's clock, a medic's patch-up, and a med bay healing one who stands at it. */
 export function stepCommander(st: State, cp: Compiled, out: SimEvent[]): void {
@@ -62,12 +65,25 @@ export function stepCommander(st: State, cp: Compiled, out: SimEvent[]): void {
   }
   // a med bay heals a commander who stands at its heal spot, to full
   const bay = K.mode === "self" || K.mode === "legacy" ? undefined : st.structures.find((s) => s.type === "struct.medical");
+  let atBay = false;
   if (bay && p.hp < K.hp) {
     const def = cp.structures[bay.type]!;
     const spot = { x: bay.pos.x + def.healOffset.x, y: bay.pos.y + def.healOffset.y };
     if (within(p.pos, spot, cp.guards.reviveRange)) {
+      atBay = true;
       p.bayT = (p.bayT ?? 0) + 1;
       if (p.bayT >= Math.max(1, def.healTicks)) { p.hp = K.hp; p.bayT = 0; }
     } else p.bayT = 0;
   }
+  if (atBay) return;
+  // medic levels: a hurt commander who is still up heals standing beside a medic who is free, by the med bay's rule
+  // (within guards.commanderHealRange for the med bay's heal time, then full hp); healBy is who is at work (the renderer kneels her)
+  const medic = K.mode === "medic" && p.hp < K.hp
+    ? st.residents.find((m) => m.status === "ok" && (m.target === null || m.target === undefined || m.target === "player") && cp.roles[m.role]?.behavior === "medic" && within(m.pos, p.pos, cp.guards.reviveRange))
+    : undefined;
+  if (medic) {
+    p.healBy = medic.id;
+    p.bayT = (p.bayT ?? 0) + 1;
+    if (p.bayT >= Math.max(1, cp.structures["struct.medical"]?.healTicks ?? 0)) { p.hp = K.hp; p.bayT = 0; delete p.healBy; }
+  } else if (p.healBy !== undefined) { delete p.healBy; p.bayT = 0; }
 }

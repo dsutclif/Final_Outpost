@@ -1,5 +1,5 @@
 import { LOOK, PLOT, modelScaleFor, content as defaultContent, type Content, type Manifest } from "@fo/content";
-import { FP, TPS, beltEnds, commanderDownLeft, downLeft, lyingDown, padCost, compile, safeRadius, type Compiled, type CustomerState, type SimEvent, type State } from "@fo/sim";
+import { FP, TPS, beltEnds, commanderBeingHealed, commanderDownLeft, downLeft, lyingDown, padCost, compile, safeRadius, type Compiled, type CustomerState, type SimEvent, type State } from "@fo/sim";
 import { floaterText, hintText, mix, nameOf, purposeOf, uiText, workerName, workerPurpose, type Skin, type WorkerVars } from "@fo/skins";
 import {
   Box3,
@@ -89,10 +89,6 @@ import { ART_M, BUILD_K, CHAR_K, DRONE_K, FOV_DEG, ITEM_K, LABEL_VIEW_W, PITCH_D
 
 /** Shelf items keep their pre-R3 size so they still fit the kiosk crates. */
 /** How far the old orange pod's hatch hangs open on its hinge, radians (a Halcyon lander pod opened from inside long ago). */
-/** Beacon lamp size: slow blink on a dead reactor, steady once lit. Pure so a test can pin it (outpost-ops#125). */
-/** The lamp inside a Meshy body sits level with the burn light and reads as a white dot on it: there it shows only while the core is dark. */
-export const beaconVisible = (dormant: boolean, meshyBody: boolean): boolean => dormant || !meshyBody;
-export const beaconScale = (dormant: boolean, t: number): number => (dormant ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : 1);
 const DECOY_LID = 1.35;
 const SHELF_K = 1.05 / ITEM_K;
 
@@ -172,7 +168,7 @@ const SCRAP_DECOR: ReadonlySet<string> = new Set(["decor.ship_scrap", "decor.shi
 const CORE_BURIED = 0.9;
 
 const NO_STORY: StoryPresentation = {
-  dots() {}, pod() {}, light() {}, lightLevel() {}, flashLight() {}, removeLight() {}, ridgeGlow: null, tally() {}, ridge() {}, ridgeSlow() {}, ridgeFlash() {}, ghosts() {}, lighting() {}, beat() {}, solid() {}, actor() {}, actorAt: () => null, converse() {}, customerModel() {}, fleeingModel() {}, showDropped() {}, fall: () => Promise.resolve(false), kneel: () => Promise.resolve(false),
+  dots() {}, pod() {}, light() {}, lightLevel() {}, flashLight() {}, removeLight() {}, ridgeGlow: null, tally() {}, ridge() {}, ridgeSlow() {}, ridgeFlash() {}, ghosts() {}, lighting() {}, beat() {}, solid() {}, actor() {}, actorAt: () => null, spot() {}, converse() {}, customerModel() {}, fleeingModel() {}, showDropped() {}, fall: () => Promise.resolve(false), kneel: () => Promise.resolve(false),
   spirit: { setState() {}, setStrength() {}, bloom() {}, follow() {} },
   beating: false,
   scene: null,
@@ -851,6 +847,7 @@ export class Renderer3D implements Renderer {
     this.storyLights = null; this.spirit = null; this.storyP = null;
     this.kneelStage?.helmet?.removeFromParent();
     this.kneelLight?.removeFromParent(); this.kneelLight = null;
+    this.spotKey?.removeFromParent(); this.spotRim?.removeFromParent(); this.spotKey = this.spotRim = null;
     this.kneelStage = null; this.pickupModel = null;
     this.guideSprite = null;
     this.guideMark = null;
@@ -1217,6 +1214,7 @@ export class Renderer3D implements Renderer {
       const sl = sp.lightingNow;
       this.env.story = sl === null ? null : storyLighting(this.skin, this.tokens, sl);
       this.spirit.update(this.t);
+      this.talkerSpot(sp.spotAt, dt);
       if (sp.cloudSuppressed) this.spirit.group.visible = false;
     }
     this.env.update(dt, this.t, this.look, coreW, this.safeR * SAFE_RING_K, this.fuelK, state.hazard?.phase ?? "none", this.camera.position.distanceTo(this.look));
@@ -1725,17 +1723,11 @@ export class Renderer3D implements Renderer {
     // a dark core lies half buried and heaves itself out when it lights
     this.coreSink = s.core.dormant ? 1 : Math.max(0, this.coreSink - 0.02);
     if (this.coreSink > 0) p.model.root.position.y -= ART_M * CORE_BURIED * this.coreSink;
-    const { orb, flame, spin, beacon } = p.model.parts;
+    // the flame is the core's only light, shown only while it burns (outpost-ops#492)
+    const { flame, spin } = p.model.parts;
     const k = this.fuelK;
-    // the beacon lamp blinks while the reactor is dead (the edge glow's source) and burns steady once the cells light it
-    if (beacon) {
-      beacon.scale.setScalar(beaconScale(!!s.core.dormant, this.t));
-      // inside a Meshy body the lamp sits level with the burn light and reads as a white dot on it: it only shows while the core is dark
-      beacon.visible = beaconVisible(!!s.core.dormant, !!p.model.root.userData["meshy"]);
-    }
     const out = s.core.fuel <= 0;
     const flicker = k < 0.25 ? 0.8 + 0.2 * Math.sin(this.t * 25) : 1;
-    if (orb) { orb.visible = !s.core.dormant; orb.scale.setScalar((out ? 0.35 : 0.55 + 0.5 * k) * flicker); }
     if (flame) {
       flame.visible = !out && TIERS[this.quality].halos;
       const pulse = 1 + Math.sin(this.t * 6) * 0.06;
@@ -1920,6 +1912,29 @@ export class Renderer3D implements Renderer {
   private kneelStage: KneelStage | null = null;
   /** The warm fill over the kneeling commander (outpost-ops#277): the helmet beat is the story's end and the night floor left it dark. */
   private kneelLight: PointLight | null = null;
+  private spotKey: PointLight | null = null;
+  private spotRim: PointLight | null = null;
+  private spotK = 0;
+  private spotPos: { x: number; z: number } = { x: 0, z: 0 };
+
+  /** The line's speaker lit in the night: a pale key from the camera's side and a cold rim from behind, eased in and out. */
+  private talkerSpot(at: { x: number; z: number } | null, dt: number): void {
+    if (at) this.spotPos = at;
+    this.spotK = clamp01(this.spotK + (at ? 1 : -1) * dt * 4);
+    if (this.spotK <= 0) { if (this.spotKey) { this.spotKey.intensity = 0; this.spotRim!.intensity = 0; } return; }
+    if (!this.spotKey) {
+      this.spotKey = new PointLight(new Color("#fff1d8"), 0, 0, SPOT_LIGHT.decay);
+      this.spotRim = new PointLight(new Color("#8fb4ff"), 0, 0, SPOT_LIGHT.decay);
+      this.scene.add(this.spotKey, this.spotRim);
+    }
+    const H = ART_M * 2, { x, z } = this.spotPos;
+    const cdx = this.camera.position.x - x, cdz = this.camera.position.z - z, cl = Math.hypot(cdx, cdz) || 1;
+    this.spotKey.position.set(x + (cdx / cl) * H * SPOT_LIGHT.toward, H * SPOT_LIGHT.up, z + (cdz / cl) * H * SPOT_LIGHT.toward);
+    this.spotRim!.position.set(x - (cdx / cl) * H * SPOT_LIGHT.toward, H * SPOT_LIGHT.up, z - (cdz / cl) * H * SPOT_LIGHT.toward);
+    for (const l of [this.spotKey, this.spotRim!]) l.distance = H * SPOT_LIGHT.reach;
+    this.spotKey.intensity = SPOT_LIGHT.key * this.spotK;
+    this.spotRim!.intensity = SPOT_LIGHT.rim * this.spotK;
+  }
   /** Story kiosk: the warm light over the lit ruin, when its restore fade began, whether it has finished. */
   private kioskLight: PointLight | null = null;
   private kioskFadeAt: number | null = null;
@@ -1951,7 +1966,10 @@ export class Renderer3D implements Renderer {
     if (this.storyP?.riding(c.id, named, ART_M * look.scale * this.devCharScale / 0.9 * (rig?.height ?? 1.1), { x: pos.x, z: pos.y, faceX: kiosk.model.root.position.x, faceZ: kiosk.model.root.position.z }, key.startsWith("l:"))) return;
     if (rig) {
       const cheer = (this.cheerUntil.get(`c:${c.id}`) ?? 0) > this.t;
-      this.rigged!.add(`c:${c.id}`, named && rig.id === named ? named : c.kind, rig, { moving, hurried: c.kind.endsWith("impatient"), cheer }, pos.x, pos.y, yaw, ART_M * look.scale * this.devCharScale / 0.9);
+      // a named trader's walk is paced to her ground speed so her feet plant instead of sliding (Doug 2026-11-28)
+      const stride = moving && named ? this.rigged!.strideSpeed(`c:${c.id}`, "walk") : 0;
+      const pace = stride > 0 ? Math.min(1.8, Math.max(0.4, (Math.hypot(vel.x, vel.y) * TPS) / stride)) : undefined;
+      this.rigged!.add(`c:${c.id}`, named && rig.id === named ? named : c.kind, rig, { moving, hurried: c.kind.endsWith("impatient"), cheer, ...(pace !== undefined ? { pace } : {}) }, pos.x, pos.y, yaw, ART_M * look.scale * this.devCharScale / 0.9);
       this.blobs!.add(pos.x, pos.y, 10 * look.scale * this.devCharScale);
     } else this.addCharacter(look, anim, pos, yaw, null);
     // a bulk trader wheels its order away on the cart (angry ones leave empty-handed)
@@ -2089,11 +2107,6 @@ export class Renderer3D implements Renderer {
           body!.geometry.setDrawRange(0, steps![Math.max(0, Math.min(steps!.length - 1, idx))]!);
         }
       }
-      const lamp = p.model.parts["lamp"] as Mesh | undefined;
-      if (lamp) {
-        const mat = lamp.material as MeshBasicMaterial;
-        mat.color.set(n.enabled ? this.tokens.plasmaHot : mix(this.tokens.groundDark, this.tokens.ink, 0.3));
-      }
       const glass = p.model.parts["glass"];
       if (glass) glass.visible = true;
       // a locked node shows a padlock-style label until its unlock pad completes
@@ -2127,10 +2140,6 @@ export class Renderer3D implements Renderer {
       // a wall turret stays solid with its wall
       if (onWall) delete p.data["occ"];
       if (st.type === "struct.ranged_defense") this.aimTurret(p, st, s);
-      const lights = p.model.parts["lights"];
-      if (lights) lights.visible = this.fuelK > 0 || Math.sin(this.t * 9) > 0;
-      const beacon = p.model.parts["beacon"];
-      if (beacon) beacon.scale.setScalar(0.8 + 0.3 * Math.sin(this.t * 3));
       if (st.type === "struct.gate") this.gateDoors(p, this.wv(st.pos));
     }
   }
@@ -2257,8 +2266,6 @@ export class Renderer3D implements Renderer {
       }
       const spin = p.model.parts["spin"];
       if (spin) spin.rotation.z += working ? 0.18 : 0.004;
-      const status = p.model.parts["status"] as Mesh | undefined;
-      if (status) (status.material as MeshBasicMaterial).color.set(cue.red ? this.tokens.danger : working ? this.tokens.ok : this.tokens.accent);
       const melt = p.model.parts["melt"];
       if (melt) melt.visible = working || Math.sin(this.t * 2) > 0.3;
       if (working && Math.random() < 0.12) {
@@ -2671,8 +2678,6 @@ export class Renderer3D implements Renderer {
           }
           p.model.root.visible = up;
           if (sec.built) this.gateDoors(p, mid);
-          const lamp = p.model.parts["lamp"] as Mesh | undefined;
-          if (lamp) (lamp.material as MeshBasicMaterial).color.set(!sec.built || sec.hp < sec.hpMax * 0.5 ? this.tokens.danger : this.tokens.ok);
         }
         // only gates take damage (Batch 3), so only a gate carries hp pips
         if (sec.built && sec.gate) this.wallHp(b.id, i, sec, mid, s);
@@ -3188,6 +3193,16 @@ export class Renderer3D implements Renderer {
     const pleft = this.cp ? commanderDownLeft(s, this.cp) : null;
     if (pleft !== null && this.cp) this.downTag(pl.x, ART_M * look.scale * this.devCharScale * 1.5, pl.y, Math.ceil(pleft / TPS), pleft / this.cp.player.knockTicks);
 
+    // a medic is healing the commander (knocked down or standing beside her): the same green cross a guard gets
+    const cmdHealed = commanderBeingHealed(s);
+    if (cmdHealed) {
+      const hc = this.healCrossOf("heal:player");
+      const bob = (1 - Math.cos(this.t * 3.4)) / 2;
+      hc.position.set(pl.x, ART_M * look.scale * this.devCharScale * 1.3 + bob * ART_M * 0.35, pl.y);
+      hc.rotation.y = Math.atan2(this.camera.position.x - this.look.x, this.camera.position.z - this.look.z);
+      this.healCrossMat().opacity = 1 - bob;
+    }
+
     for (const r of s.residents) {
       if (r.status === "towed" || r.status === "releasing") continue;
       const key = `r:${r.id}`;
@@ -3219,6 +3234,8 @@ export class Renderer3D implements Renderer {
         const pt = s.residents.find((g) => String(g.id) === r.target && g.status === "healing");
         if (pt) this.acts.set(key, { act: "care", until: this.t + 0.3, at: { x: pt.pos.x / FP, y: pt.pos.y / FP } });
       }
+      // ...and the same over the commander, knocked down (she is his target) or standing beside her (healBy)
+      if (rl && cmdHealed && sp < 0.05 && (r.target === "player" || s.player.healBy === r.id)) this.acts.set(key, { act: "care", until: this.t + 0.3, at: { x: pl.x, y: pl.y } });
       // rigged once loaded; the frozen turn to ice and the med bay patients lie on their backs (rigged.ts)
       const rrig = this.rigged?.entryFor(id);
       const moving = sp > 0.05;
@@ -3978,8 +3995,8 @@ export class Renderer3D implements Renderer {
     const pl = this.interp.pos("player", w.player.pos, 1);
     const hero = this.toScreen(v3(pl.x, ART_M * 0.5, pl.y));
     if (this.hintEl) {
-      // hints never cover the hero: flip to the top when the hero walks low on screen
-      const cls = `fo-hint${hero.y > this.cssH - 110 ? " top" : ""}${this.t < this.hintUntil ? " on" : ""}`;
+      // hints never cover the hero: flip to the top when the hero walks low on screen (the hint rests above the Help button, so "low" starts higher)
+      const cls = `fo-hint${hero.y > this.cssH - 160 ? " top" : ""}${this.t < this.hintUntil ? " on" : ""}`;
       if (cls !== this.hintCls) { this.hintCls = cls; this.hintEl.className = cls; }
     }
     if (this.vignetteEl) {
@@ -4847,6 +4864,8 @@ const KNEEL_GROUND = [0, -0.42, KNEEL_HELM_H / 2], KNEEL_END = [0.02, -0.26, 0.7
 /** The kneel's night fill: height and pull toward the camera (x commander height), reach, decay, power (core light is 70). */
 const KIOSK_LIGHT = { up: 1.3, toward: 0.9, reach: 4.5, decay: 1.1, power: 40 };
 const KNEEL_LIGHT = { up: 1.15, toward: 0.6, reach: 3.2, decay: 1.1, power: 45 };
+/** The talker's spotlight (story levels with spotTalkers), in character heights: lamp-light scale, like the kneel light. */
+const SPOT_LIGHT = { up: 0.9, toward: 0.8, reach: 3, decay: 1.1, key: 70, rim: 60 };
 const Y_UP = new Vector3(0, 1, 0), X_AX = new Vector3(1, 0, 0);
 /** A guard back on its feet runs to where the sim has it at this speed (art metres per second). */
 const CATCH_UP = 3.2;

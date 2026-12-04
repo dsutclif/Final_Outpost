@@ -31,6 +31,8 @@
 .sdlg-text { margin: 2px 0 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
 .sdlg-tap { margin-top: 3px; font-size: 12px; font-weight: 700; color: #cfd6dd; text-align: right; }
 .sdlg-tap[hidden] { display: none; }
+/* the hint caption rests above the Help button; with KILN's terminal readout up it moves above that too (never over it) */
+.app:has(.sdlg-term:not([hidden])) .fo-hint:not(.top) { bottom: calc(env(safe-area-inset-bottom, 0px) + 168px); }
 /* star toasts sit clear of the strip */
 .story-talking .ftoast { top: calc(env(safe-area-inset-top, 0px) + 170px); }
 

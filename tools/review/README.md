@@ -59,3 +59,13 @@ its 3 s timer.
 To add a gate, add `{ "line": "<substring of the caption text>", "unseen": [ids], "seen": [ids], "after": ["<substring of an earlier line>"], "why": "<one sentence>" }`
 under the level id. Ids must match `things[].id` from `window.R.snap()` (`sink.core`, `node.fuel_deposit`, ...). Add one
 whenever a script line asks about or points at something.
+
+## Level changes and WebGL contexts
+
+`pnpm review:contexts -- [--base <url>] [--out <dir>]` plays story Levels 1-5 in one page: the bot plays each level (a
+level it has not won within `--play` sim seconds, 240 by default, is won by hand), the end card's Next level button opens
+the next, and after Level 5 Level 1 is opened again. Every WebGL context the page makes is recorded with the stack that
+made it. After each change (once the 300 ms live-scene teardown has passed) the run fails if any context made before the
+change is still live (a leak, printed with the code that made it) or if more than `--max` (2: the level's renderer and,
+while KILN's intro is up, the spirit portrait) are live. Without `--base` it starts its own dev server. It runs headless on
+software GL, so it proves the count, not iPhone memory (outpost-ops#447, retro action A-0001; about 10 minutes).

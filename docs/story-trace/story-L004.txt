@@ -36,99 +36,80 @@
      0     34.8  #1               guide_cue   true {"entity":"gate"}
      0     34.8  -                goal_card   Let the newcomers in
      0     36.8  -                arrow       story@288,790
-   627     57.7  #2               cue         goal=arrive is=done
-   627     57.7  #2               vehicleOff  
-   627     57.7  #2               guide_cue   true ""
-   627     57.7  #2               line        kiln: Build a galley to turn greens into meals. They sell more that way.
-   627     57.7  #2               objective   arrive done
-   627     57.7  #2               arrow       off
-   627     59.7  #2               goal        galleyBuilt
-   627     59.7  #2               wait        0.5
-   642     60.2  #2               guide_cue   true {"entity":"galley"}
-   642     60.2  #2               arrow       story@350,1010
-   698     62.0  #3               cue         goal=galleyBuilt is=done
-   698     62.0  #3               light       
-   698     62.0  #3               guide_cue   true ""
-   698     62.0  #4               cue         goal=galleyBuilt is=done
-   698     62.0  #4               stage       tam
-   698     62.0  #4               objective   galleyBuilt done
-   698     62.0  #4               arrow       off
-   698     63.7  #4               line        commander: Tam, greens go to the galley from now on. [at 346,1000 37 from centre, in frame; cmdr 346,1000]
-   698     63.7  #4               held        1.6 s (stage)
-   698     65.7  #4               line        tam: Greens to the galley. Fine. [at 335,1019 47 from centre, in frame; cmdr 346,1000]
-   698     67.7  #4               walk        tam -> false
-   698     67.7  #4               line        kiln: Three more jobs will keep it running: cook at the galley, carry meals 
-   698     69.7  #4               line        kiln: Do each job once yourself and its training pad lights. Then stand on t
-   698     71.7  #4               goal        train
-   698     71.7  #4               arrow       story@220,1130
-  1344     93.3  #4               arrow       story@440,1020
-  1419     95.8  #4               arrow       story@220,1130
-  1425     95.9  cookHired        cue         event=hired match={"pad":"cook"}
-  1660    103.8  #4               arrow       story@270,1055
-  1696    105.0  #4               arrow       story@220,1130
-  1716    105.6  serverHired      cue         event=hired match={"pad":"server"}
-  1963    113.9  #4               arrow       story@140,1150
-  1990    114.8  #4               arrow       story@392,1054
-  2010    115.4  cashierHired     cue         event=hired match={"pad":"cashier"}
-  2010    115.4  #4               objective   train done
-  2010    115.4  revealed         cue         event=capture_revealed
-  2010    115.5  #4               arrow       off
-  2100    118.4  handsOff         cue         after=cashierHired ticks=90
-  2100    118.4  handsOff         guide_cue   true {"entity":"recorder"}
-  2100    118.4  handsOff         dots        
-  2100    118.4  handsOff         edgeGlow    
-  2100    118.4  handsOff         line        kiln: They've got it now. Head east to the wreck while the crew keep the tow
-  2100    120.5  handsOff         arrow       story@788,148
-  2227    124.7  #9               cue         stalled=auto after=handsOff
-  2227    124.7  #9               guide_cue   true ""
-  2227    124.7  #9               line        kiln: Something stopped. Go back and look.
-  2227    124.7  #9               arrow       off
-  2495    135.6  #10              cue         near={"entity":"recorder"} r=140
-  2495    135.6  #10              edgeGlow    
-  2512    136.2  #11              cue         near={"entity":"recorder"} r=50
-  2512    136.2  #11              dotsOff     
-  2559    137.8  recorderHooked   cue         event=captured
-  2559    137.8  recorderHooked   guide_cue   true ""
-  2559    137.8  recorderHooked   camera      {"to":{"entity":"recorder"},"pan":0.5,"hold":0.4,"back":0.6}
-  2559    139.3  recorderHooked   line        kiln: That's it. Bring it home to me.
-  2559    139.3  recorderHooked   held        1.5 s (camera)
-  2559    141.3  recorderHooked   arrow       story@330,620
-  2605    142.8  #9               cue         stalled=auto after=handsOff
-  2605    142.8  #9               guide_cue   true ""
-  2605    142.8  #9               line        kiln: Something stopped. Go back and look.
-  2605    142.8  #9               arrow       off
-  2605    144.8  #9               arrow       story@330,620
-  2708    148.2  #14              cue         event=crate_delivered
-  2708    148.2  #14              spirit      
-  2708    148.2  #14              film        crash_log
-  2708    148.2  #14              objective   main done
-  2708    148.2  #14              arrow       off
-  2708    154.2  #14              line        kiln: Four minutes before impact, they let themselves out.
-  2708    156.2  #14              line        kiln: Then they locked their pods behind them, empty, so the pods would stil
-  2708    158.2  #14              line        commander: Vale and three others walked away from their own pods? [at 393,637 33 from centre, in frame; cmdr 393,637]
-  2708    160.2  #14              line        kiln: And into the lander's escape pod, the scorched one you towed in. It ha
-  2708    162.2  #14              line        commander: Four seats. So they saved themselves, and left the rest of us asleep. [at 393,637 33 from centre, in frame; cmdr 393,637]
-  2708    164.2  #14              line        kiln: Not quite. Someone hauled the reactor off the ship, set it out on the 
-  2708    166.2  #14              line        kiln: They kept it running on fuel cells until the cells ran out. With no or
-  2708    168.2  #14              line        commander: They kept us alive. Then they left. Why? [at 393,637 33 from centre, in frame; cmdr 393,637]
-  2708    170.2  #14              ridgeFlash  
-  2708    170.2  #14              line        kiln: That red shudder I felt on your first night. It's back.
-  2708    172.2  #14              line        kiln: I'm sensing more movement on the ridge.
-  3075    186.4  #9               cue         stalled=auto after=handsOff
-  3075    186.4  #9               guide_cue   true ""
-  3075    186.4  #9               line        kiln: Something stopped. Go back and look.
-  3453    201.0  #9               cue         stalled=auto after=handsOff
-  3453    201.0  #9               guide_cue   true ""
-  3453    201.0  #9               line        kiln: Something stopped. Go back and look.
-  3895    217.7  #9               cue         stalled=auto after=handsOff
-  3895    217.7  #9               guide_cue   true ""
-  3895    217.7  #9               line        kiln: Something stopped. Go back and look.
-  4491    239.6  #9               cue         stalled=auto after=handsOff
-  4491    239.6  #9               guide_cue   true ""
-  4491    239.6  #9               line        kiln: Something stopped. Go back and look.
-  5111    262.2  #9               cue         stalled=auto after=handsOff
-  5111    262.2  #9               guide_cue   true ""
-  5111    262.2  #9               line        kiln: Something stopped. Go back and look.
-  5408    274.1  #9               level_end   won (goal)
-  5408    274.1  #9               objective   auto failed
-  5408    275.6  #9               result      shown
+   541     54.8  #2               cue         goal=arrive is=done
+   541     54.8  #2               vehicleOff  
+   541     54.8  #2               guide_cue   true ""
+   541     54.8  #2               line        kiln: Build a galley to turn greens into meals. They sell more that way.
+   541     54.8  #2               objective   arrive done
+   541     54.8  #2               arrow       off
+   541     56.8  #2               goal        galleyBuilt
+   541     56.8  #2               wait        0.5
+   556     57.3  #2               guide_cue   true {"entity":"galley"}
+   556     57.3  #2               arrow       story@350,1010
+   617     59.3  #3               cue         goal=galleyBuilt is=done
+   617     59.3  #3               light       
+   617     59.3  #3               guide_cue   true ""
+   617     59.3  #4               cue         goal=galleyBuilt is=done
+   617     59.3  #4               stage       tam
+   617     59.3  #4               objective   galleyBuilt done
+   617     59.3  #4               arrow       off
+   617     59.9  #4               line        commander: Tam, greens go to the galley from now on. [at 347,1001 37 from centre, in frame; cmdr 347,1001]
+   617     59.9  #4               held        0.5 s (stage)
+   617     61.9  #4               line        tam: Greens to the galley. Fine. [at 325,1029 55 from centre, in frame; cmdr 347,1001]
+   617     63.9  #4               walk        tam -> false
+   617     63.9  #4               line        kiln: Three more jobs will keep it running: cook at the galley, carry meals 
+   617     65.9  #4               line        kiln: Do each job once yourself and its training pad lights. Then stand on t
+   617     67.9  #4               goal        train
+   617     67.9  #4               arrow       story@350,1058
+   731     71.7  #4               arrow       story@392,1054
+   829     75.0  #4               arrow       story@220,1130
+   865     76.2  #4               arrow       story@440,1020
+   932     78.4  #4               arrow       story@220,1130
+   948     79.0  cookHired        cue         event=hired match={"pad":"cook"}
+   990     80.4  #4               arrow       story@440,910
+  1002     80.8  #4               arrow       story@220,1130
+  1265     89.5  #4               arrow       story@270,1055
+  1302     90.8  #4               arrow       story@392,1054
+  1322     91.4  serverHired      cue         event=hired match={"pad":"server"}
+  1421     94.7  #4               arrow       story@220,1130
+  1781    106.7  #4               arrow       story@140,1150
+  1829    108.3  cashierHired     cue         event=hired match={"pad":"cashier"}
+  1829    108.3  #4               objective   train done
+  1829    108.3  revealed         cue         event=capture_revealed
+  1829    108.3  #4               arrow       off
+  1919    111.3  handsOff         cue         after=cashierHired ticks=90
+  1919    111.3  handsOff         guide_cue   true {"entity":"recorder"}
+  1919    111.3  handsOff         dots        
+  1919    111.3  handsOff         edgeGlow    
+  1919    111.3  handsOff         line        kiln: They've got it now. Head east to the wreck while the crew keep the tow
+  1919    113.3  handsOff         arrow       story@788,148
+  2036    117.2  #10              cue         near={"entity":"recorder"} r=140
+  2036    117.2  #10              edgeGlow    
+  2054    117.8  #11              cue         near={"entity":"recorder"} r=50
+  2054    117.8  #11              dotsOff     
+  2100    119.4  recorderHooked   cue         event=captured
+  2100    119.4  recorderHooked   guide_cue   true ""
+  2100    119.4  recorderHooked   camera      {"to":{"entity":"recorder"},"pan":0.5,"hold":0.4,"back":0.6}
+  2100    119.4  recorderHooked   arrow       off
+  2100    120.9  recorderHooked   line        kiln: That's it. Bring it home to me.
+  2100    120.9  recorderHooked   held        1.5 s (camera)
+  2100    122.9  recorderHooked   arrow       story@330,620
+  2188    125.8  recorderHooked   objective   auto done
+  2249    127.8  #14              cue         event=crate_delivered
+  2249    127.8  #14              spirit      
+  2249    127.8  #14              film        crash_log
+  2249    127.8  #14              objective   main done
+  2249    127.8  #14              level_end   won (goal)
+  2249    129.3  #14              result_held the result waits for the story queue
+  2249    133.8  #14              line        kiln: Four minutes before impact, they let themselves out.
+  2249    135.9  #14              line        kiln: Then they locked their pods behind them, empty, so the pods would stil
+  2249    137.9  #14              line        commander: Vale and three others walked away from their own pods? [at 395,638 33 from centre, in frame; cmdr 395,638]
+  2249    139.9  #14              line        kiln: And into the lander's escape pod, the scorched one you towed in. It ha
+  2249    141.9  #14              line        commander: Four seats. So they saved themselves, and left the rest of us asleep. [at 395,638 33 from centre, in frame; cmdr 395,638]
+  2249    143.9  #14              line        kiln: Not quite. Someone hauled the reactor off the ship, set it out on the 
+  2249    145.9  #14              line        kiln: They kept it running on fuel cells until the cells ran out. With no or
+  2249    147.9  #14              line        commander: They kept us alive. Then they left. Why? [at 395,638 33 from centre, in frame; cmdr 395,638]
+  2249    149.9  #14              ridgeFlash  
+  2249    149.9  #14              line        kiln: That red shudder I felt on your first night. It's back.
+  2249    151.9  #14              line        kiln: I'm sensing more movement on the ridge.
+  2249    153.9  #14              result      shown

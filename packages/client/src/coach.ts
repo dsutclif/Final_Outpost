@@ -16,7 +16,12 @@ export interface CoachRule {
   done(e: SimEvent, cp: Compiled): boolean;
   /** Completions before the rule retires for good. */
   times: number;
+  /** A cue with no action to finish: it counts as learned the first time it shows and stays up while its target holds. */
+  once?: true;
 }
+
+/** Health at or below which the commander gets the low-health cue (once per kind of level, saved with the save). */
+export const LOW_HP = 3;
 
 // ---------- state helpers ----------
 
@@ -59,9 +64,38 @@ function affordablePad(s: State, cp: Compiled): Vec | null {
 
 const mid = (a: Vec, b: Vec): Vec => ({ x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) });
 
+// ---------- low-health cues ----------
+
+const lowHp = (s: State): boolean => s.player.hp > 0 && s.player.hp <= LOW_HP;
+
+/** Where a hurt commander heals at a med bay: the built one's heal spot, else the nearest med bay pad. */
+function bayTarget(s: State, cp: Compiled): Vec | null {
+  const bay = s.structures.find((x) => x.type === "struct.medical");
+  const off = bay ? cp.structures[bay.type]?.healOffset : undefined;
+  if (bay && off) return { x: bay.pos.x + off.x, y: bay.pos.y + off.y };
+  const pads = s.pads.filter((p) => !p.done && p.visible && !p.locked && (cp.manifest.entities.find((e) => e.id === p.id) as { build?: string } | undefined)?.build === "struct.medical");
+  return nearest(pads, (p) => p.pos, s.player.pos)?.pos ?? null;
+}
+
 // ---------- rules, in priority order ----------
 
 export const COACH_RULES: readonly CoachRule[] = [
+  {
+    // no med bay, no medic: he heals himself out of the fight, so point him home (outpost-ops#170)
+    id: "low_hp_recover", modules: [], times: 1, once: true,
+    target: (s, cp) => (lowHp(s) && cp.player.mode === "self" ? s.core.pos : null),
+    done: () => false,
+  },
+  {
+    id: "low_hp_bay", modules: [], times: 1, once: true,
+    target: (s, cp) => (lowHp(s) && cp.player.mode === "bay" ? bayTarget(s, cp) : null),
+    done: () => false,
+  },
+  {
+    id: "low_hp_medic", modules: [], times: 1, once: true,
+    target: (s, cp) => (lowHp(s) && cp.player.mode === "medic" ? nearest(s.residents.filter((r) => r.status === "ok" && cp.roles[r.role]?.behavior === "medic"), (r) => r.pos, s.player.pos)?.pos ?? null : null),
+    done: () => false,
+  },
   {
     id: "hazard_stock", modules: ["hazard_events"], times: 1,
     // empty-handed, the mark goes to the ore first; the reactor only once there is something to put in it (outpost-ops#439)
@@ -204,6 +238,10 @@ export interface CoachMarkState { id: string; at: Vec }
 export class Coach {
   private current: string | null = null;
   private since = 0;
+  /** A once-rule that has counted and is still showing. */
+  private latched: string | null = null;
+  /** True after a rule counted by showing; the app saves progress and clears it. */
+  dirty = false;
   private readonly rules: CoachRule[];
 
   constructor(modules: readonly string[], private readonly learned: Record<string, number>, rules: readonly CoachRule[] = COACH_RULES, hasGate = false) {
@@ -215,8 +253,16 @@ export class Coach {
   /** The mark for this tick, with a little stickiness so marks do not flicker between rules. */
   update(s: State, cp: Compiled): CoachMarkState | null {
     if (s.over) return null;
+    if (this.latched) {
+      const lr = this.rules.find((r) => r.id === this.latched);
+      const at = lr?.target(s, cp) ?? null;
+      if (lr && at) return { id: lr.id, at };
+      this.latched = null; this.current = null;
+    }
     const cur = this.current ? this.rules.find((r) => r.id === this.current) : undefined;
-    if (cur && !this.retired(cur) && s.tick - this.since < 45) {
+    // a health cue never waits out another mark's stickiness
+    const urgent = this.rules.some((r) => r.once && !this.retired(r) && r.target(s, cp));
+    if (cur && !urgent && !this.retired(cur) && s.tick - this.since < 45) {
       const at = cur.target(s, cp);
       if (at) return { id: cur.id, at };
     }
@@ -225,6 +271,7 @@ export class Coach {
       const at = r.target(s, cp);
       if (!at) continue;
       if (r.id !== this.current) { this.current = r.id; this.since = s.tick; }
+      if (r.once) { this.learned[r.id] = (this.learned[r.id] ?? 0) + 1; this.latched = r.id; this.dirty = true; }
       return { id: r.id, at };
     }
     this.current = null;

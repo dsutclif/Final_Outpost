@@ -714,6 +714,7 @@
   "lots.block": 0,
   "lots.street": 0,
   "customers.spawn": 2,
+  "customers.walkFirst": 75,
   "customers.orderMin": 1,
   "customers.orderMax": 3,
   "level.budgetSeconds": 300,

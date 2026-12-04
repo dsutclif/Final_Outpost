@@ -95,4 +95,56 @@ describe("commander modes", () => {
     expect(st.over).toBe(false);
     expect(ev.some((e) => e.t === "medic_heal" && e.resident === -1)).toBe(true);
   });
+
+  it("medic: she stays beside him for the whole heal, not walking home as it starts", () => {
+    const sim = make("medic"), K = sim.compiled.player, st = sim.state;
+    quiet(sim);
+    const m = st.residents.find((r) => sim.compiled.roles[r.role]?.behavior === "medic")!;
+    m.pos = { x: st.player.pos.x + 20 * FP, y: st.player.pos.y };
+    st.player.down = 0; st.player.hp = 3;
+    let far = 0;
+    idle(sim, K.knockTicks - 10, () => {
+      if (st.player.healT !== undefined && Math.hypot(m.pos.x - st.player.pos.x, m.pos.y - st.player.pos.y) > 60 * FP) far++;
+      return st.player.down === undefined;
+    });
+    expect(st.player.down).toBeUndefined();
+    expect(far).toBe(0);
+  });
+
+  it("medic: a hurt commander who stands beside a medic is healed like at a med bay, after the med bay's heal time", () => {
+    const sim = make("medic"), K = sim.compiled.player, st = sim.state;
+    quiet(sim);
+    const m = st.residents.find((r) => sim.compiled.roles[r.role]?.behavior === "medic")!;
+    const ticks = sim.compiled.structures["struct.medical"]!.healTicks;
+    st.player.pos = { x: m.pos.x + 8 * FP, y: m.pos.y }; st.player.hp = 2; st.player.healCd = 0;
+    idle(sim, ticks - 10);
+    expect(st.player.hp).toBe(2);
+    expect(st.player.healBy).toBe(m.id);
+    idle(sim, 20);
+    expect(st.player.hp).toBe(K.hp);
+    expect(st.player.healBy).toBeUndefined();
+    // walking off part way restarts the clock
+    st.player.hp = 2;
+    idle(sim, ticks - 20);
+    st.player.pos = { x: m.pos.x + 400 * FP, y: m.pos.y };
+    idle(sim, 40);
+    st.player.pos = { x: m.pos.x + 8 * FP, y: m.pos.y };
+    idle(sim, ticks - 20);
+    expect(st.player.hp).toBe(2);
+  });
+
+  it("medic: no heal beside a medic without commanderRules (legacy) or when she is not within the heal range", () => {
+    const legacy = createSim({ ...base, id: "test-legacy-nomedic", waves: [{ t: 9999, counts: { "hostile.creature": 1 }, side: "n", gap: 1 }], people: [{ role: "role.medic" }] } as never);
+    quiet(legacy as never);
+    const m = legacy.state.residents.find((r) => legacy.compiled.roles[r.role]?.behavior === "medic")!;
+    legacy.state.player.pos = { x: m.pos.x + 8 * FP, y: m.pos.y }; legacy.state.player.hp = 2; legacy.state.player.healCd = 1e9;
+    idle(legacy, 15 * TPS);
+    expect(legacy.state.player.hp).toBe(2);
+    const sim = make("medic");
+    quiet(sim);
+    const m2 = sim.state.residents.find((r) => sim.compiled.roles[r.role]?.behavior === "medic")!;
+    sim.state.player.pos = { x: m2.pos.x + 200 * FP, y: m2.pos.y }; sim.state.player.hp = 2;
+    idle(sim, 15 * TPS);
+    expect(sim.state.player.hp).toBe(2);
+  });
 });

@@ -50,116 +50,123 @@
    310     28.3  selaIn           held        3.9 s (freeze)
    311     28.3  shelfStocked     cue         event=deposited match={"res":"res.food_raw_1","to":"sink.sales_point"} after=selaIn
    311     28.3  shelfStocked     kioskRestore 
-   331     29.0  selaMet          cue         who=sela at={"entity":"kiosk"} r=110 after=selaIn
-   331     29.0  selaMet          stage       sela
-   331     29.0  selaMet          line        sela: Well, I guess somebody's living out here. I'm Sela. [at 287,915 115 from centre, in frame; cmdr 223,861]
-   331     31.0  selaMet          line        sela: I trade between the settlements. Salvage, food, whatever people need. [at 287,915 115 from centre, in frame; cmdr 223,861]
-   331     33.0  selaMet          line        commander: Settlements? There are other people on this planet? [at 223,861 35 from centre, in frame; cmdr 223,861]
-   331     35.1  selaMet          line        sela: Colony ships have been setting down at the landing fields for years. Y [at 287,915 115 from centre, in frame; cmdr 223,861]
-   331     37.1  selaMet          line        sela: Three towns along this road, and every one of them is hungry. Start st [at 287,915 115 from centre, in frame; cmdr 223,861]
-   331     39.1  selaMet          line        kiln: Traders. Stock the kiosk's shelf with greens, then stand at the counte
-   331     41.1  selaMet          goal        first
-   331     41.1  selaMet          dots        
-   331     41.1  selaMet          guide_cue   true {"entity":"field1"}
-   331     41.1  selaMet          arrow       story@220,873
-   369     42.4  firstDone        cue         goal=first is=done
-   369     42.4  firstDone        show        
-   369     42.4  firstDone        dotsOff     
-   369     42.4  firstDone        line        kiln: Those coins seem to be the local currency.
-   369     42.4  firstDone        objective   first done
-   369     42.4  firstDone        arrow       off
-   369     44.4  firstDone        line        sela: You built that dome yourselves? Out of your own hull? [at 281,830 66 from centre, in frame; cmdr 223,861]
-   369     46.4  firstDone        line        sela: Save your scrap. My road crew builds for credits, and they bring their [at 281,830 66 from centre, in frame; cmdr 223,861]
-   369     48.4  firstDone        stage       okafor
-   369     50.3  firstDone        line        okafor: A road that brings traders can bring raiders, so... let's build a wall [at 204,826 11 from centre, in frame; cmdr 223,861]
-   369     50.3  firstDone        held        1.9 s (stage)
-   369     52.3  firstDone        line        kiln: Once you've saved enough credits, walk the dashed line and the wall go
-   369     54.3  firstDone        walk        okafor -> false
-   369     54.3  firstDone        arrow       story@220,873
-   484     58.1  #7               cue         event=gathered match={"res":"res.food_raw_1"} after=selaIn
-   484     58.1  #7               guide_cue   true {"entity":"kiosk"}
-   484     58.1  #7               arrow       story@220,830
-   484     58.1  #7               arrow       story@220,873
-   959     74.0  #7               arrow       story@220,240
-  1199     82.0  wallDone         cue         goal=walls is=done
-  1199     82.0  wallDone         stage       rhee
-  1199     82.0  wallDone         objective   walls done
-  1199     82.0  wallDone         arrow       off
-  1199     82.0  wallDone         stage       rhee
-  1199     83.4  wallDone         line        rhee: These pods kept us alive, but they won't last another storm. We need a [at 227,380 41 from centre, in frame; cmdr 239,362]
-  1199     83.4  wallDone         held        1.4 s (stage)
-  1199     85.4  wallDone         camera      {"to":{"entity":"hub"},"pan":0.5,"hold":0.8,"back":0.4}
-  1199     87.1  wallDone         line        kiln: Take one more load of greens to the kiosk, and keep saving credits for
-  1199     87.1  wallDone         held        1.7 s (camera)
-  1199     89.1  wallDone         walk        rhee -> false
-  1199     89.1  wallDone         arrow       story@440,610
-  1256     91.0  wallDone         arrow       story@220,830
-  1373     94.9  wallDone         arrow       story@440,610
-  1386     95.4  proteinTip       cue         event=sold match={"res":"res.food_raw_1"} after=wallDone
-  1386     95.4  proteinTip       line        trader: No protein? I'm leaving. [at 220,830 23 from centre, in frame; cmdr 222,861]
-  1386     95.4  proteinTip       arrow       off
-  1386     97.4  proteinTip       line        sela: Protein sells for a premium around here. Those rock hoppers past the r [at 220,830 24 from centre, in frame; cmdr 222,861]
-  1386     99.4  proteinTip       camera      {"to":{"entity":"flats"},"pan":0.6,"hold":0.8,"back":0.001}
-  1386    100.8  proteinTip       camera      {"to":{"entity":"rockslide"},"pan":0.4,"hold":0.7,"back":0.6}
-  1386    102.5  proteinTip       line        kiln: The slide is loose rock... walk up to it and dig... one section at a t
-  1386    102.5  proteinTip       held        3.1 s (camera)
-  1386    104.5  proteinTip       goal        clear
-  1386    104.5  proteinTip       arrow       story@220,873
-  1950    123.3  digDone          cue         event=zone_cleared
-  1950    123.3  digDone          line        kiln: That slide is fresh. Something up on the ridge shook it loose.
-  1950    123.3  digDone          objective   clear done
-  1950    123.3  digDone          arrow       off
-  1950    125.3  digDone          line        kiln: Rock hoppers. Run into one to knock it down, then pick up the protein 
-  1950    127.3  digDone          arrow       story@220,873
-  2943    160.4  tamOffer         cue         event=sold match={"res":"res.food_raw_2"}
-  2943    160.4  tamOffer         stage       tam
-  2943    160.4  tamOffer         objective   meat done
-  2943    160.4  tamOffer         arrow       off
-  2943    162.4  tamOffer         line        tam: Boss, let me run the dome. You hunt; I'll keep the shelf full of green [at 208,878 45 from centre, in frame; cmdr 223,861]
-  2943    162.4  tamOffer         held        2.0 s (stage)
-  2943    164.4  tamOffer         line        kiln: Pip, Rhee and Okafor are doing the jobs they trained for. A new job ne
-  2943    166.4  tamOffer         goal        train
-  2943    166.4  tamOffer         arrow       story@220,873
-  3045    169.8  tamTrained       cue         goal=train is=done
-  3045    169.8  tamTrained       walk        tam -> false
-  3045    169.8  tamTrained       stage       rhee
-  3045    169.8  tamTrained       objective   train done
-  3045    169.8  tamTrained       arrow       off
-  3045    171.5  tamTrained       stage       rhee
-  3045    173.0  tamTrained       line        rhee: Keep selling. When we have enough, we'll build the hub. [at 508,691 45 from centre, in frame; cmdr 520,674]
-  3045    173.0  tamTrained       held        3.2 s (stage)
-  3045    175.0  tamTrained       walk        rhee -> false
-  3045    175.0  tamTrained       arrow       story@220,873
-  3253    181.9  #14              cue         credits=75 after=tamTrained
-  3253    181.9  #14              line        trader: A town, this close to the ridge? Brave. [at 220,830 29 from centre, in frame; cmdr 198,867]
-  3253    181.9  #14              arrow       off
-  3253    183.9  #14              line        commander: What's on the ridge? [at 198,867 34 from centre, in frame; cmdr 198,867]
-  3253    185.9  #14              line        trader: I don't know, but those folk don't trade, and they aren't friendly. [at 220,830 45 from centre, in frame; cmdr 198,867]
-  3253    187.9  #14              arrow       story@792,613
-  3419    193.5  #14              arrow       story@220,873
-  3798    206.1  #14              arrow       story@792,613
-  3868    208.4  #14              arrow       story@220,873
-  4580    232.2  #14              arrow       story@670,400
-  4723    236.9  #14              arrow       story@792,613
-  4957    244.7  hubDone          cue         goal=main is=done
-  4957    244.7  hubDone          guide_cue   false ""
-  4957    244.7  hubDone          freeze      true
-  4957    244.7  hubDone          walk        commander -> {"at":[745,535]}
-  4957    244.7  hubDone          objective   main done
-  4957    244.7  hubDone          level_end   won (goal)
-  4957    244.7  hubDone          vehicle     buggy drives 1000,565 > 880,525 > 795,505 in 2.2s
-  4957    246.2  hubDone          result_held the result waits for the story queue
-  4957    246.8  hubDone          wait        1.8
-  4957    246.9  hubDone          vehicle_parked buggy at 795,505 screen 260,667 of 390x845
-  4957    248.6  hubDone          line        sela: Congratulations. A roof over your heads and a camp worth trading with. [at 795,505 201 from centre, in frame; cmdr 661,409]
-  4957    248.6  hubDone          held        3.9 s (stage)
-  4957    250.6  hubDone          film        chip_handoff
-  4957    256.6  hubDone          line        sela: For your first night under a roof. A Halcyon chip. [at 795,505 201 from centre, in frame; cmdr 661,409]
-  4957    258.6  hubDone          line        commander: Halcyon chips? That's our ship's money. Where did you get it? [at 745,535 188 from centre, in frame; cmdr 661,409]
-  4957    260.6  hubDone          line        sela: Four people in suits like yours still spend them. Up on the ridge. [at 795,505 201 from centre, in frame; cmdr 661,409]
-  4957    262.6  hubDone          line        commander: That's not possible. We've only been down three days. [at 745,535 188 from centre, in frame; cmdr 661,409]
-  4957    264.7  hubDone          line        sela: Friend. The Halcyon came down eleven years ago. [at 795,505 201 from centre, in frame; cmdr 661,409]
-  4957    266.7  hubDone          stage       pip
-  4957    267.3  hubDone          line        pip: Eleven... years? [at 722,558 195 from centre, in frame; cmdr 661,409]
-  4957    267.3  hubDone          held        0.7 s (stage)
-  4957    269.4  hubDone          result      shown
+   348     29.6  selaMet          cue         who=sela at={"entity":"kiosk"} r=110 after=selaIn
+   348     29.6  selaMet          stage       sela
+   348     29.6  selaMet          line        sela: Well, I guess somebody's living out here. I'm Sela. [at 287,916 115 from centre, in frame; cmdr 223,861]
+   348     31.6  selaMet          line        sela: I trade between the settlements. Salvage, food, whatever people need. [at 287,916 115 from centre, in frame; cmdr 223,861]
+   348     33.6  selaMet          line        commander: Settlements? There are other people on this planet? [at 223,861 35 from centre, in frame; cmdr 223,861]
+   348     35.6  selaMet          line        sela: Colony ships have been setting down at the landing fields for years. Y [at 287,916 115 from centre, in frame; cmdr 223,861]
+   348     37.6  selaMet          line        sela: Three towns along this road, and every one of them is hungry. Start st [at 287,916 115 from centre, in frame; cmdr 223,861]
+   348     39.7  selaMet          line        kiln: Traders. Stock the kiosk's shelf with greens, then stand at the counte
+   348     41.7  selaMet          goal        first
+   348     41.7  selaMet          dots        
+   348     41.7  selaMet          guide_cue   true {"entity":"field1"}
+   348     41.7  selaMet          arrow       story@220,873
+   402     43.5  firstDone        cue         goal=first is=done
+   402     43.5  firstDone        show        
+   402     43.5  firstDone        dotsOff     
+   402     43.5  firstDone        line        kiln: Those coins seem to be the local currency.
+   402     43.5  firstDone        objective   first done
+   402     43.5  firstDone        arrow       off
+   402     45.5  firstDone        line        sela: You built that dome yourselves? Out of your own hull? [at 281,830 66 from centre, in frame; cmdr 223,861]
+   402     47.5  firstDone        line        sela: Save your scrap. My road crew builds for credits, and they bring their [at 281,830 66 from centre, in frame; cmdr 223,861]
+   402     49.5  firstDone        stage       okafor
+   402     51.4  firstDone        line        okafor: A road that brings traders can bring raiders, so... let's build a wall [at 204,826 11 from centre, in frame; cmdr 223,861]
+   402     51.4  firstDone        held        1.9 s (stage)
+   402     53.4  firstDone        line        kiln: Once you've saved enough credits, walk the dashed line and the wall go
+   402     55.4  firstDone        walk        okafor -> false
+   402     55.4  firstDone        arrow       story@220,873
+   456     57.2  firstDone        arrow       story@170,873
+   514     59.1  #7               cue         event=gathered match={"res":"res.food_raw_1"} after=selaIn
+   514     59.1  #7               guide_cue   true {"entity":"kiosk"}
+   514     59.1  #7               arrow       story@220,830
+   514     59.1  #7               arrow       story@170,873
+   637     63.2  #7               arrow       story@220,873
+   794     68.5  #7               arrow       story@170,873
+   976     74.5  #7               arrow       story@220,873
+  1303     85.4  wallDone         cue         goal=walls is=done
+  1303     85.4  wallDone         stage       rhee
+  1303     85.4  wallDone         objective   walls done
+  1303     85.4  wallDone         arrow       off
+  1303     85.5  wallDone         stage       rhee
+  1303     86.9  wallDone         line        rhee: These pods kept us alive, but they won't last another storm. We need a [at 227,380 41 from centre, in frame; cmdr 239,362]
+  1303     86.9  wallDone         held        1.4 s (stage)
+  1303     88.9  wallDone         camera      {"to":{"entity":"hub"},"pan":0.5,"hold":0.8,"back":0.4}
+  1303     90.6  wallDone         line        kiln: Take one more load of greens to the kiosk, and keep saving credits for
+  1303     90.6  wallDone         held        1.7 s (camera)
+  1303     92.6  wallDone         walk        rhee -> false
+  1303     92.6  wallDone         arrow       story@220,873
+  1360     94.5  wallDone         arrow       story@220,830
+  1509     99.5  wallDone         arrow       story@220,873
+  1514     99.6  proteinTip       cue         event=sold match={"res":"res.food_raw_1"} after=wallDone
+  1514     99.6  proteinTip       line        trader: No protein? I'm leaving. [at 220,830 23 from centre, in frame; cmdr 222,861]
+  1514     99.6  proteinTip       arrow       off
+  1514    101.6  proteinTip       line        sela: Protein sells for a premium around here. Those rock hoppers past the r [at 220,830 24 from centre, in frame; cmdr 222,861]
+  1514    103.7  proteinTip       camera      {"to":{"entity":"flats"},"pan":0.6,"hold":0.8,"back":0.001}
+  1514    105.1  proteinTip       camera      {"to":{"entity":"rockslide"},"pan":0.4,"hold":0.7,"back":0.6}
+  1514    106.8  proteinTip       line        kiln: The slide is loose rock... walk up to it and dig... one section at a t
+  1514    106.8  proteinTip       held        3.1 s (camera)
+  1514    108.8  proteinTip       goal        clear
+  1514    108.8  proteinTip       arrow       story@220,873
+  1832    119.4  proteinTip       arrow       story@170,873
+  2053    126.7  digDone          cue         event=zone_cleared
+  2053    126.7  digDone          line        kiln: That slide is fresh. Something up on the ridge shook it loose.
+  2053    126.7  digDone          objective   clear done
+  2053    126.7  digDone          arrow       off
+  2053    128.7  digDone          line        kiln: Rock hoppers. Run into one to knock it down, then pick up the protein 
+  2053    130.7  digDone          arrow       story@170,873
+  2236    136.9  digDone          arrow       story@220,873
+  3076    164.8  tamOffer         cue         event=sold match={"res":"res.food_raw_2"}
+  3076    164.8  tamOffer         stage       tam
+  3076    164.8  tamOffer         objective   meat done
+  3076    164.8  tamOffer         arrow       off
+  3076    166.8  tamOffer         line        tam: Boss, let me run the dome. You hunt; I'll keep the shelf full of green [at 207,879 45 from centre, in frame; cmdr 222,862]
+  3076    166.8  tamOffer         held        2.0 s (stage)
+  3076    168.8  tamOffer         line        kiln: Pip, Rhee and Okafor are doing the jobs they trained for. A new job ne
+  3076    170.8  tamOffer         goal        train
+  3076    170.8  tamOffer         arrow       story@220,873
+  3081    171.0  tamOffer         arrow       story@220,830
+  3186    174.5  tamTrained       cue         goal=train is=done
+  3186    174.5  tamTrained       walk        tam -> false
+  3186    174.5  tamTrained       stage       rhee
+  3186    174.5  tamTrained       objective   train done
+  3186    174.5  tamTrained       arrow       off
+  3186    176.2  tamTrained       stage       rhee
+  3186    177.7  tamTrained       line        rhee: Keep selling. When we have enough, we'll build the hub. [at 508,691 45 from centre, in frame; cmdr 520,674]
+  3186    177.7  tamTrained       held        3.2 s (stage)
+  3186    179.7  tamTrained       walk        rhee -> false
+  3186    179.7  tamTrained       arrow       story@220,830
+  3313    183.9  tamTrained       arrow       story@220,873
+  3890    203.1  #14              cue         credits=75 after=tamTrained
+  3890    203.1  #14              line        trader: A town, this close to the ridge? Brave. [at 220,830 29 from centre, in frame; cmdr 195,868]
+  3890    203.1  #14              arrow       off
+  3890    205.1  #14              line        commander: What's on the ridge? [at 195,868 34 from centre, in frame; cmdr 195,868]
+  3890    207.1  #14              line        trader: I don't know, but those folk don't trade, and they aren't friendly. [at 220,830 47 from centre, in frame; cmdr 195,868]
+  3890    209.1  #14              arrow       story@220,830
+  3959    211.4  #14              arrow       story@220,873
+  4253    221.2  #14              arrow       story@792,613
+  4441    227.5  #14              arrow       story@220,873
+  4446    227.7  #14              arrow       story@670,400
+  4590    232.5  #14              arrow       story@792,613
+  4824    240.2  hubDone          cue         goal=main is=done
+  4824    240.2  hubDone          guide_cue   false ""
+  4824    240.2  hubDone          freeze      true
+  4824    240.2  hubDone          walk        commander -> {"at":[745,535]}
+  4824    240.2  hubDone          objective   main done
+  4824    240.2  hubDone          level_end   won (goal)
+  4824    240.2  hubDone          vehicle     buggy drives 1000,565 > 880,525 > 795,505 in 2.2s
+  4824    241.7  hubDone          result_held the result waits for the story queue
+  4824    242.3  hubDone          wait        1.8
+  4824    242.4  hubDone          vehicle_parked buggy at 795,505 screen 255,667 of 390x845
+  4824    244.1  hubDone          line        sela: Congratulations. A roof over your heads and a camp worth trading with. [at 795,505 201 from centre, in frame; cmdr 663,407]
+  4824    244.1  hubDone          held        3.9 s (stage)
+  4824    246.1  hubDone          film        chip_handoff
+  4824    252.1  hubDone          line        sela: For your first night under a roof. A Halcyon chip. [at 795,505 201 from centre, in frame; cmdr 663,407]
+  4824    254.1  hubDone          line        commander: Halcyon chips? That's our ship's money. Where did you get it? [at 745,535 188 from centre, in frame; cmdr 663,407]
+  4824    256.1  hubDone          line        sela: Four people in suits like yours still spend them. Up on the ridge. [at 795,505 201 from centre, in frame; cmdr 663,407]
+  4824    258.1  hubDone          line        commander: That's not possible. We've only been down three days. [at 745,535 188 from centre, in frame; cmdr 663,407]
+  4824    260.2  hubDone          line        sela: Friend. The Halcyon came down eleven years ago. [at 795,505 201 from centre, in frame; cmdr 663,407]
+  4824    262.2  hubDone          stage       pip
+  4824    263.5  hubDone          line        pip: Eleven... years? [at 723,556 195 from centre, in frame; cmdr 663,407]
+  4824    263.5  hubDone          held        1.3 s (stage)
+  4824    265.5  hubDone          result      shown

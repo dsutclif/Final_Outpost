@@ -8,13 +8,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b packages/content packages/sim packages/skins packages/bots packages/rater packages/sequencer packages/generator packages/render-2d packages/render-3d packages/client tools",
-    "check": "pnpm typecheck && pnpm test",
+    "check": "pnpm typecheck && pnpm test && pnpm -s reflections:check",
+    "reflections:check": "vite-node tools/check-reflections.ts --",
     "dev": "pnpm --filter @fo/client dev",
     "build": "pnpm --filter @fo/client build && node -e \"require('fs').rmSync('dist',{recursive:true,force:true});require('fs').cpSync('packages/client/dist','dist',{recursive:true})\"",
     "levels:build": "vite-node tools/build-levels.ts --",
     "trace": "vite-node tools/play-trace.ts --",
     "story:trace": "vite-node tools/story-trace.ts --",
     "levels:eval": "vite-node tools/eval-pack.ts --",
+    "stress:waves": "vite-node tools/stress-waves.ts --",
     "levels:check": "vite-node tools/regress-levels.ts --",
     "levels:repin": "vite-node tools/repin-levels.ts --",
     "levels:digest": "vite-node tools/candidate-digest.ts -- --digest",
@@ -28,7 +30,8 @@
     "review:guide": "vite-node tools/review/guide.ts --",
     "review:telemetry": "vite-node tools/review/telemetry.ts --",
     "review:calibrate": "vite-node tools/review/calibrate.ts --",
-    "review:probe": "vite-node tools/review/probe.ts --"
+    "review:probe": "vite-node tools/review/probe.ts --",
+    "review:contexts": "vite-node tools/review/contexts.ts --"
   },
   "devDependencies": {
     "@capacitor/android": "^7.6.9",

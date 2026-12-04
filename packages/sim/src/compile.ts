@@ -195,6 +195,8 @@ export interface CompiledSales {
   approach: number;
   /** Walking speed along the route, per tick. */
   walk: number;
+  /** Walking speed of the first customer only (id 0; 0 = off): a story level slows its named trader to her clip's stride so her feet plant (outpost-ops#458). */
+  walkFirst: number;
   customers: Record<string, CompiledCustomerDef>;
 }
 
@@ -311,7 +313,7 @@ export interface Compiled {
   /** #92: a downed guard has downTicks to be healed before it dies; for the first fallTicks (the fall) no one can start healing it; the commander heals within reviveRange in reviveTicks. */
   guards: { downPct: number; leash: number | null; downTicks: number; fallTicks: number; reviveTicks: number; reviveRange: number; radius: number };
   waiting: Vec;
-  gate: { pos: Vec; everyTicks: number; total: number; after: string | null; initialTicks: number; queueMax: number; queueSpacing: number; queueOffsetY: number; admitOffsetY: number; admitRange: number; spawnSpread: number; spawnOffsetY: number } | null;
+  gate: { pos: Vec; everyTicks: number; total: number; after: string | null; initialTicks: number; queueMax: number; queueSpacing: number; queueOffsetY: number; admitOffsetY: number; admitRange: number; spawnSpread: number; spawnOffsetY: number; walkIn: boolean; sideX: number } | null;
   /** digTicks: seconds to dig one square of a rockslide (0 = rockslides are bought with a pad, the default); digSquare: its side. */
   zones: { blockMargin: number; digTicks: number; digSquare: number };
   barrier: { thickness: number; buildRange: number; buildTicks: number; hp: number; gateHp: number; costPerSection: number };
@@ -519,6 +521,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
     premiumShare: ratio(param("customers.premiumShare")),
     approach: Math.min(FP, Math.round((param("customers.approach") * FP) / TPS)),
     walk: perTick(param("customers.walkSpeed")),
+    walkFirst: perTick(param("customers.walkFirst")),
     customers,
   };
 
@@ -549,6 +552,8 @@ export function compile(manifestIn: unknown, c: Content = defaultContent): Compi
       initialTicks: ticks(param("gate.initialDelay")), queueMax: int("gate.queueMax"), queueSpacing: fp(param("gate.queueSpacing")),
       queueOffsetY: fp(param("gate.queueOffsetY")), admitOffsetY: fp(param("gate.admitOffsetY")), admitRange: fp(param("gate.admitRange")),
       spawnSpread: fp(param("gate.spawnSpread")), spawnOffsetY: fp(param("gate.spawnOffsetY")),
+      // opt-in (story levels only; absent = old behaviour): settlers walk through the gate before they count; sideX puts the queue east of a gate in a vertical wall
+      walkIn: (manifest.params["gate.walkIn"] ?? 0) !== 0, sideX: fp(manifest.params["gate.sideX"] ?? 0),
     }
     : null;
 

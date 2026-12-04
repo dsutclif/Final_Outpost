@@ -359,6 +359,8 @@ export const marsGreenhouse: Skin = {
       not_enough_currency: "Not enough credits",
       no_idle_resident: "No free settlers",
       kiln_pull_back: "KILN: Commander, fall back. You are hurt.",
+      // medic levels (story level 5): the cure is standing beside Rhee, so that is what the hurt commander is told
+      kiln_see_rhee: "KILN: Commander, you are hurt. Get to Rhee.",
       needs_core_level: "Upgrade the reactor first",
       input_full: "Input hopper is full",
       operate_converter: "Stand on the operator spot to run it",
@@ -687,6 +689,9 @@ export const marsGreenhouse: Skin = {
       pick_drop: "Grab the drop",
       hunt_prey: "Walk up to a hopper to hunt it",
       hazard_stock: "Storm coming: fill the reactor",
+      low_hp_recover: "Hurt: step away from the fight and rest",
+      low_hp_bay: "Hurt: get to the med bay",
+      low_hp_medic: "Hurt: hold on, your medic is coming",
     },
     objectives: {
       population: "Grow to {n} colonists",
@@ -989,7 +994,7 @@ export const marsGreenhouse: Skin = {
         goals: [
           { id: "first", label: "Tow the nearest pod into the heat" },
           { id: "pair", label: "Tow two pods at once" },
-          { id: "main", hold: true, tryAgain: true, label: "Bring all 5 pods home" },
+          { id: "main", hold: true, tryAgain: true, label: "Bring the remaining {pods} home" },
         ],
         cues: [
           // a grey dawn throughout, cooler than level 1's sunrise; the ridge keeps its slow pulse on the same side.
@@ -1096,6 +1101,9 @@ export const marsGreenhouse: Skin = {
           { when: [{ not: "domeDone" }], to: { entity: "scrapA" } },
           { when: [{ fired: "domeDone" }, { not: "kioskFound" }], to: { entity: "kiosk" } },
           { when: [{ fired: "kioskFound" }, { not: "selaMet" }], off: true },
+          // selling (Doug, 2026-11-28): kiosk while carrying goods, the register pad once the backpack is empty, the coin pile once the shelf is sold out
+          { when: [{ fired: "selaMet" }, { coinsWaiting: true }, { shelfEmpty: true }], toPile: true },
+          { when: [{ fired: "selaMet" }, { not: "digDone" }, { shelfHas: true }, { backpackEmpty: true }], to: { at: [220, 873] } },
           // the shelf holds no more greens: carrying them to it leads nowhere, so the arrow stands on the clerk pad where traders pay
           { when: [{ fired: "selaMet" }, { not: "digDone" }, { shelfFull: true }, { carrying: "res.food_raw_1" }], to: { at: [220, 873] } },
           { when: [{ fired: "selaMet" }, { not: "firstDone" }, { carrying: "res.food_raw_1" }], to: { entity: "kiosk" } },
@@ -1466,21 +1474,29 @@ export const marsGreenhouse: Skin = {
         // after the fall scene the warlord runs off in play as Vale, helmet off, and the helmet lies where it fell (#6)
         fleeingModels: { "hostile.boss": "hostile.boss_vale" },
         showDropped: true,
+        spotTalkers: ["lieutenant"],
         goals: [
           { id: "first", label: "Stop the first raiders" },
           { id: "turret", label: "Build a turret" },
-          { id: "arrive", hold: true, label: "Let the settlers in" },
+          { id: "arrive", hold: true, soon: "Beat the raiders back, then let the settlers in", label: "Let the settlers in" },
           // held until the second wave is on (Doug, 2026-11-27): its raiders drop the scrap to pay for the guard in one go
-          { id: "train", hold: true, label: "Pay with scrap to train a guard" },
+          { id: "train", hold: true, soon: "Fight off wave 2 and collect the scrap it drops", label: "Pay with scrap to train a guard" },
           { id: "hold", label: "Keep collecting scrap, hire 1 more guard, and fight defenders to protect our camp till sunrise" },
           { id: "main", label: "Pick up the helmet" },
         ],
-        // the guard is paid in scrap: arrows go to scrap until the commander carries the price, then to the guard pad once it is on the map
+        // the guard is paid in scrap, every time, not only the first guard; the price climbs with each defence bought (canPay reads it, never a fixed count): the arrows go to the
+        // guard pad when the commander carries the current price, otherwise a defend goal showing keeps them on the road beside the turret
         guideRules: [
-          { when: [{ fired: "trainOpen" }, { not: "trainHired" }, { not: "dawn" }, { padVisible: "train" }, { carrying: "res.salvage" }], to: { entity: "train" } },
-          { when: [{ fired: "trainOpen" }, { not: "trainHired" }, { not: "dawn" }] },
-          { when: [{ fired: "trainOpenLate" }, { not: "trainHired" }, { not: "dawn" }, { padVisible: "train" }, { carrying: "res.salvage" }], to: { entity: "train" } },
-          { when: [{ fired: "trainOpenLate" }, { not: "trainHired" }, { not: "dawn" }] },
+          // hurt: the arrows lead to Rhee (Doug, 2026-11-29); standing beside her heals him like a med bay
+          { when: [{ hpAtMost: 5 }], toRole: "role.medic" },
+          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { not: "fall" }, { padUsable: "train" }, { canPay: "train" }], to: { entity: "train" } },
+          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { not: "fall" }, { padUsable: "train" }, { canPay: "train" }], to: { entity: "train" } },
+          // a defend goal is showing (Doug, 2026-11-29, outpost-ops#483): the arrows lead to the road beside the turret, never the gate, through the countdown before each
+          // wave, the lulls between kills and the wave itself. Keyed on the goals and the wave, not on raiders alive (none are in a countdown). The hurt and guard-pad rules above win
+          { when: [{ fired: "trainOpen" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ fired: "trainOpenLate" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ fired: "arrived" }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
+          { when: [{ wave: true }, { goal: "turret", is: "done" }, { not: "dawn" }, { not: "fall" }], to: { at: [760, 727] } },
         ],
         cues: [
           { on: { start: true }, do: [
@@ -1553,6 +1569,9 @@ export const marsGreenhouse: Skin = {
           // too fast). Game time, so it holds through lines and the paused fall. A good run reaches the retreat at ~160 s
           // (light about -0.75 then), the rest finishes while the helmet is towed; slower runs simply arrive darker
           { on: { start: true }, do: [{ light: "ember", seconds: 200 }] },
+          // low health: say what to do about it (Doug, 2026-11-28). Rhee heals him standing beside her, or where he lies once he is down (Doug, 2026-11-29)
+          { on: { hpAtMost: 5 }, unless: "dawn", ordered: true, do: [{ line: "You're hurt. Get to Rhee: stand beside her and she'll patch you up. If you go down, she'll come to you.", who: "kiln" }] },
+          { on: { event: "downed" }, unless: "dawn", ordered: true, do: [{ line: "You're down. Hold on: Rhee is coming to patch you up.", who: "kiln" }] },
           // the helmet cannot be taken until KILN has said "They dropped something.", wherever the commander stands (the line lets it go)
           { on: { start: true }, do: [{ pickupHold: true }] },
           // safety: if the warlord never broke off (no retreat lines to wait for), the helmet is free at dawn
@@ -1560,8 +1579,12 @@ export const marsGreenhouse: Skin = {
           // the first dust mites up out of the sand, measured from the east side of the base, wide enough to cover the whole east edge (not the player, who may be at the
           // far pad: a nearby kill never let the line play), as they come in among the raiders
           { on: { hostile: "hostile.swarmling", r: 800, at: { at: [1000, 800] } }, ordered: true, do: [{ stage: "okafor", by: [-15, -100] }, { line: "Dust mites! The noise is bringing them up out of the sand.", who: "okafor" }] },
-          // as soon as the warlord is on screen, not when it reaches the commander (Doug, 2026-11-27); it spawns beyond the map's edge
-          { on: { hostile: "hostile.boss", r: 5000, seen: true }, ordered: true, do: [{ wait: 2.5 }, { stage: "lieutenant" }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
+          // as soon as the warlord is on screen, not when it reaches the commander (Doug, 2026-11-27); it spawns beyond the map's edge.
+          // Both warlord cues cut the camera to where he stops and wait (3 s at most) until he is inside the frame before the line: a line queued behind another
+          // one used to play after he had walked out of the frame ("speaks from off screen", Doug 2026-11-29)
+          { id: "warlordSeen", on: { hostile: "hostile.boss", r: 5000, seen: true }, unless: "warlordNear", ordered: true, do: [{ camera: { to: { at: [868, 730] }, zoom: 0.85, pan: 0.6, hold: 4, back: 0.8, freeze: false } }, { wait: 0.5 }, { wait: 3, seen: { hostile: "hostile.boss" } }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
+          // a portrait phone may never frame him before he breaks off (he stops ~390 east of the commander): the line plays when he comes this close instead
+          { id: "warlordNear", on: { hostile: "hostile.boss", r: 400 }, unless: "warlordSeen", ordered: true, do: [{ camera: { to: { at: [868, 730] }, zoom: 0.85, pan: 0.6, hold: 4, back: 0.8, freeze: false } }, { wait: 0.8 }, { wait: 3, seen: { hostile: "hostile.boss" } }, { line: "You should have stayed asleep, Commander.", who: "lieutenant" }] },
           { id: "fall", on: { event: "retreated" }, do: [
             // the commander's last shot: the warlord is thrown down, the helmet comes off, Vale gets up and runs (S32),
             // filmed in the level with play paused (Doug, 2026-11-08); the live scene stands in without the models.

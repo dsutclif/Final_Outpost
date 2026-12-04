@@ -164,9 +164,14 @@ export async function followStoryArrows(manifest: unknown, levelId: string): Pro
   const guide = await Guide.create(probe.compiled.manifest, probe.compiled);
   const lap = new Lap();
   const released = new Map<string, number>();
+  const defendGate = { firstTick: -1, ticks: 0 };
   await traceStory(levelId, m, {
     follow: {
       drive: (st, at) => {
+        // a defend phase is raiders alive, a wave on or queued, or the countdown to the next one once the turret stands and the settlers are in (outpost-ops#483)
+        const done = (id: string): boolean => st.objectives.find((o) => o.id === id)?.done === true;
+        const defend = st.hostiles.length > 0 || st.waves.active || st.waves.pending.length > 0 || (done("turret") && done("arrive") && !done("hold"));
+        if (defend && st.tick > 0 && (!at || nearest(at.x, at.y, st).type === "struct.gate")) { if (defendGate.ticks === 0) defendGate.firstTick = st.tick; defendGate.ticks++; }
         if (!at) return { dx: 0, dy: 0 };
         field = Field.fresh(field, st);
         const p = { x: st.player.pos.x / FP, y: st.player.pos.y / FP };
@@ -184,7 +189,7 @@ export async function followStoryArrows(manifest: unknown, levelId: string): Pro
       onGoal: (tick, id) => { if (!released.has(id)) released.set(id, tick); },
       onArrow: (tick, key, at, st) => {
         const n = at ? nearest(at.x, at.y, st) : { id: "", type: "" };
-        arrows.push({ tick, key: at ? key : "none", entityId: n.id, entityType: n.type });
+        arrows.push({ tick, key: at ? key : "none", entityId: n.id, entityType: n.type, at: at ? { x: Math.round(at.x), y: Math.round(at.y) } : null, wave: st.waves.idx, raiders: st.hostiles.length, hp: st.player.hp, settlers: st.objectives.find((o) => o.id === "arrive")?.done === true });
       },
       onEnd: (st) => {
         const defs = m.objectives ?? [];
@@ -193,7 +198,7 @@ export async function followStoryArrows(manifest: unknown, levelId: string): Pro
         const goals = st.objectives
           .map((o) => { const t = defs.find((d) => d.id === o.id)?.params?.["target"]; return { id: o.id, kind: o.kind, target: typeof t === "string" ? t : "", doneTick: o.doneTick, ...(released.has(o.id) ? { activeTick: released.get(o.id)! } : {}) }; })
           .sort((a, b) => rank(a.id) - rank(b.id));
-        record = { levelId, ticks: st.tick, goals, arrows };
+        record = { levelId, ticks: st.tick, goals, arrows, defendGate };
       },
     },
   });

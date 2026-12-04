@@ -1,5 +1,5 @@
 import { CONTENT_VERSION, type Manifest } from "@fo/content";
-import { ENGINE_VERSION, FP, defendWarn, type DefendWarn, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
+import { ENGINE_VERSION, FP, defendWarn, type DefendWarn, padCost, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
 import { viewWFor, createCamera, worldToScreenPlane, type Camera } from "@fo/render-3d";
 import { getSkin, levelTitle, nameOf, purposeOf, uiText, type Skin } from "@fo/skins";
 import { Coach, toWorld } from "./coach.js";
@@ -939,6 +939,7 @@ export class App {
         if (e?.at) return { x: e.at[0]!, y: e.at[1]! };
         return e?.rect ? { x: e.rect[0]! + e.rect[2]! / 2, y: e.rect[1]! + e.rect[3]! / 2 } : null;
       },
+      padCost: (pid, st) => { const e = s.sim.compiled.entityById[pid]; return e && (e.type === "pad.hire" || e.type === "pad.build") ? padCost(st, s.sim.compiled, e) : null; },
       entityGone: (eid) => {
         const ents = s.manifest.entities as unknown as { id?: string; type: string }[];
         const e = ents.find((x) => x.id === eid);
@@ -1498,6 +1499,7 @@ export class App {
 
   private updateCoach(s: Session): void {
     const mark = s.coach.update(s.sim.state, s.sim.compiled);
+    if (s.coach.dirty) { s.coach.dirty = false; this.saveProgressSoon(); }
     const stuck = this.settings.stuckArrow && s.stuck.stuck(s.sim.state);
     // a story can send the arrows to a place of its own (level 1: the light), with no coach marks meanwhile
     const to = s.director && !s.director.world.guideOff ? s.director.world.guideTo : null;
@@ -1544,7 +1546,8 @@ export class App {
   private sayPullBack(s: Session, now: number): void {
     this.pullArmed = false;
     this.pullAt = now + 20000;
-    s.renderer.onEvent({ t: "hint", key: "kiln_pull_back" } as unknown as SimEvent);
+    // medic levels: the cure is Rhee (or any medic), so say that instead of "fall back"
+    s.renderer.onEvent({ t: "hint", key: s.sim.compiled.player.mode === "medic" ? "kiln_see_rhee" : "kiln_pull_back" } as unknown as SimEvent);
   }
 
   private warnSeen = new WeakMap<Session, DefendWarn>();

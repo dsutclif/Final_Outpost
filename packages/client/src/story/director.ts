@@ -56,6 +56,8 @@ export interface StoryHost {
   entityAt(id: string): { x: number; y: number } | null;
   /** True for a capture (pod) no longer lying out to be taken: towed, opened, lost or gone. The arrows then fall back to the guide's own pick. */
   entityGone?(id: string): boolean;
+  /** What the pad with this id costs now (it climbs with each defence bought); null when unknown. */
+  padCost?(id: string, st: State): Record<string, number> | null;
   /** Play a film or live scene; resolves when it ends. Unknown ids resolve at once. */
   film(id: string): Promise<void>;
   /** Play a live scene in a small frame over play, without waiting for it. */
@@ -154,7 +156,7 @@ const TAP_GUARD_MS = 250;
 export const lineSeconds = (text: string): number => Math.max(2, text.trim().split(/\s+/).length * 0.35);
 
 type Active =
-  | { k: "timed"; left: number; end: () => void; freezes: boolean; why: SceneWhy; until?: StoryPlace }
+  | { k: "timed"; left: number; end: () => void; freezes: boolean; why: SceneWhy; until?: StoryPlace | { hostile: string } }
   | { k: "wait"; freezes: boolean; why: SceneWhy }
   /** The stage step: waits for a cast member to be beside the commander (`key`) or, for one the story cannot walk, in frame. */
   | { k: "stage"; who: string; key: string | null; spot: StoryPlace | null; left: number; freezes: boolean; seen?: { x: number; y: number } }
@@ -277,7 +279,7 @@ export class StoryDirector {
 
   /** A goal's own wording, where the level gives one, without the time left. */
   goalLabel(id: string): string | undefined {
-    return this.level.goals.find((g) => g.id === id)?.label?.replace(/[:\s]*\{(left|waves)\}/, "");
+    return this.level.goals.find((g) => g.id === id)?.label?.replace(/[:\s]*\{(left|waves)\}/, "").replace("remaining {pods}", "pods");
   }
 
   /** Entities the renderer keeps solid. */
@@ -411,7 +413,8 @@ export class StoryDirector {
       });
     }
     const cur = this.currentGoal();
-    const label = this.over || !cur || (this.level.goalCards && !this.cardDone.has(cur.id)) ? null : this.goalText(cur, tokens);
+    const held = !cur && !this.over ? this.level.goals[this.turn]?.soon ?? null : null;
+    const label = held ?? (this.over || !cur || (this.level.goalCards && !this.cardDone.has(cur.id)) ? null : this.goalText(cur, tokens));
     const key = `${this.settled.join()}|${label}`;
     // story steps have no star slot
     if (key !== this.paintKey) { this.paintKey = key; this.view.goals(this.settled.filter((_, i) => !this.level.goals[i]?.until), label); }
@@ -484,6 +487,7 @@ export class StoryDirector {
   }
 
   private hostileNear(on: StoryTrigger, st: State): boolean {
+    if ("hpAtMost" in on) return st.player.down === undefined && st.player.hp <= on.hpAtMost;
     if ("credits" in on) return (on.after === undefined || this.firedAt.has(on.after)) && st.currency >= on.credits;
     if ("who" in on) {
       if (on.after !== undefined && !this.firedAt.has(on.after)) return false;
@@ -501,8 +505,10 @@ export class StoryDirector {
   }
 
   /** The place is well inside the frame (true when it cannot be placed, or the host cannot tell). */
-  private seenAt(pl: StoryPlace): boolean {
-    const p = this.place(pl);
+  private seenAt(pl: StoryPlace | { hostile: string }): boolean {
+    // { hostile }: the first of that type alive now (a boss that is gone cannot be waited for)
+    const h = "hostile" in pl ? this.st?.hostiles.find((x) => x.type === pl.hostile) : null;
+    const p = "hostile" in pl ? (h ? { x: h.pos.x / FP, y: h.pos.y / FP } : null) : this.place(pl);
     return !p || !this.host.inFrame || this.host.inFrame(p, STAGE_INSET);
   }
 
@@ -752,15 +758,38 @@ export class StoryDirector {
   private cond(c: StoryCond, st: State): boolean {
     if ("fired" in c) return this.firedAt.has(c.fired);
     if ("not" in c) return !this.firedAt.has(c.not);
-    if ("carrying" in c) return st.player.stack.includes(c.carrying);
+    if ("carrying" in c) return st.player.stack.filter((r) => r === c.carrying).length >= (c.atLeast ?? 1);
+    if ("none" in c) return !st.player.stack.includes(c.none) && !st.drops.some((d) => d.res === c.none);
+    if ("raiders" in c) return st.hostiles.length > 0;
+    if ("wave" in c) return st.waves.active || st.waves.pending.length > 0 || st.hostiles.length > 0;
+    if ("canPay" in c) {
+      const cost = this.host.padCost?.(c.canPay, st);
+      return !!cost && Object.entries(cost).every(([res, n]) => st.player.stack.filter((r) => r === res).length >= n);
+    }
     if ("credits" in c) return st.currency >= c.credits;
     if ("padVisible" in c) return !!st.pads.find((p) => p.id === c.padVisible)?.visible;
+    if ("padUsable" in c) { const p = st.pads.find((x) => x.id === c.padUsable); return !!p?.visible && !p.locked; }
     if ("coinsWaiting" in c) return (st.sales?.pileN ?? 0) > 0;
     if ("outputWaiting" in c) return st.converters.some((cv) => cv.type === c.outputWaiting && cv.out > 0);
+    if ("shelfEmpty" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) <= 0);
+    if ("shelfHas" in c) return !!st.sales && st.sales.sells.some((r) => (st.sales!.shelf[r] ?? 0) > 0);
+    if ("backpackEmpty" in c) return st.player.stack.length === 0;
+    if ("hpAtMost" in c) return st.player.down === undefined && st.player.hp <= c.hpAtMost;
     if ("shelfFull" in c) return !!st.sales && st.sales.sells.length > 0 && st.sales.sells.every((r) => (st.sales!.shelf[r] ?? 0) >= SHELF_CAP);
     const g = this.level.goals.find((x) => x.id === c.goal);
     const done = g?.until ? this.stepDone.has(c.goal) : !!st.objectives.find((o) => o.id === c.goal)?.done;
     return c.is === "done" ? done : !done;
+  }
+
+  /** The resident of this role who is on duty and nearest the commander, in world units; null when none. */
+  private nearestOfRole(st: State, role: string): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null, bd = Infinity;
+    for (const r of st.residents) {
+      if (r.role !== role || r.status !== "ok") continue;
+      const d = (r.pos.x - st.player.pos.x) ** 2 + (r.pos.y - st.player.pos.y) ** 2;
+      if (d < bd) { bd = d; best = { x: r.pos.x / FP, y: r.pos.y / FP }; }
+    }
+    return best;
   }
 
   /** Each frame the first matching guide rule sets the arrows, whatever the cues did last; none matching leaves the cue's choice. */
@@ -768,7 +797,7 @@ export class StoryDirector {
     const r = this.level.guideRules?.find((x) => x.when.every((c) => this.cond(c, st)));
     const off = r ? !!r.off : this.cueGuide.off;
     // re-resolved every frame: a pod the arrow named may be towed or gone by now, and then the guide's own pick takes over
-    const to = r ? (r.off || !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
+    const to = r ? (r.off ? null : r.toPile ? (st.sales && st.sales.pileN > 0 ? { x: st.sales.pile.x / FP, y: st.sales.pile.y / FP } : null) : r.toRole ? this.nearestOfRole(st, r.toRole) : !r.to ? null : this.guidePlace(r.to)) : this.guidePlace(this.cueGuide.to);
     const w = this.world;
     if (w.guideOff === off && w.guideTo?.x === to?.x && w.guideTo?.y === to?.y) return;
     this.world = { ...w, guideOff: off, guideTo: to };
@@ -877,7 +906,9 @@ export class StoryDirector {
     const waves = Math.max(0, (o?.target ?? 0) - (o?.progress ?? 0));
     return g.label
       .replace("{left}", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`)
-      .replace("{waves}", `${waves} wave${waves === 1 ? "" : "s"} left`);
+      .replace("{waves}", `${waves} wave${waves === 1 ? "" : "s"} left`)
+      // pods still to bring home: shrinks as pods arrive, so it never counts pods already towed
+      .replace("{pods}", `${waves} pod${waves === 1 ? "" : "s"}`);
   }
 
   private currentGoal(): StoryGoal | null {

@@ -154,6 +154,8 @@ export interface StoryPresentation {
    * The two characters in a conversation, set every frame while a line is up (null otherwise): each is an interp key ("player",
    * "r:<id>", "h:<id>", "ride:<customer>") with where they stand (ground units). While set, each turns in place toward the other.
    */
+  /** A light on the figure standing here while its line is up (set every frame; null = off). Fades in and out. */
+  spot(at: { x: number; z: number } | null): void;
   converse(pair: { a: { key: string; x: number; z: number }; b: { key: string; x: number; z: number } } | null): void;
   /**
    * The story's scene mode (client director.scene), set every frame: null while play runs. While set, every mover

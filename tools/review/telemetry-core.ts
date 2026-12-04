@@ -271,6 +271,39 @@ export function aggregate(read: ReadResult, generated = new Date().toISOString()
   return { v: 1, generated, levels, overall };
 }
 
+// ---------- Model B: bots to real players (outpost-ops#110) ----------
+
+export interface ModelB {
+  installs: number;
+  minInstalls: number;
+  /** The fit stays locked until `minInstalls` distinct installs have sent play data. */
+  locked: boolean;
+  /** Levels with at least `minAttempts` finished attempts, with the share of those attempts that were lost or quit. */
+  levels: { id: string; attempts: number; failRate: number }[];
+  minAttempts: number;
+  minLevels: number;
+}
+
+/**
+ * Counts distinct installs (the random installId the events already carry: nothing new is stored, and two browsers count as two
+ * players) and the levels with enough real attempts. An attempt fails when it ends in anything but a win.
+ */
+export function modelB(agg: TelemetryAgg, L: Limits): ModelB {
+  const T = L.telemetry.modelB;
+  const levels = Object.entries(agg.levels)
+    .filter(([, a]) => a.plays >= T.minAttempts)
+    .map(([id, a]) => ({ id, attempts: a.plays, failRate: round(1 - (a.outcomes["win"] ?? 0) / a.plays, 3) }))
+    .sort((x, y) => (x.id < y.id ? -1 : 1));
+  const installs = agg.overall.installs;
+  return { installs, minInstalls: T.minInstalls, locked: installs < T.minInstalls, levels, minAttempts: T.minAttempts, minLevels: T.minLevels };
+}
+
+/** The one line for the nightly report. */
+export function modelBLine(b: ModelB): string {
+  const fails = b.levels.length > 0 ? ` (${b.levels.map((l) => `${l.id} ${Math.round(l.failRate * 100)}% lost of ${l.attempts}`).join(", ")})` : "";
+  return `model B: ${b.installs} installs, fit ${b.locked ? `locked until ${b.minInstalls}` : "unlocked"}; ${b.levels.length} of ${b.minLevels} levels have ${b.minAttempts}+ attempts${fails}`;
+}
+
 // ---------- candidates ----------
 
 /** The category each 👎 follow-up chip points at. */
