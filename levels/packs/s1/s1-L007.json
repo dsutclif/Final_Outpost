@@ -1,6 +1,6 @@
 {
   "id": "s1-L007",
-  "seed": 785681512,
+  "seed": 485223666,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -24,76 +24,90 @@
     "sales"
   ],
   "start": [
-    240,
-    652
+    222,
+    578
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        240,
-        560
+        235,
+        473
       ],
       "params": {
-        "fuel": 9,
+        "fuel": 15,
         "level": 1
       }
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        165,
-        546
+        158,
+        473
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        311,
+        473
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        158,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
         239,
-        480
+        553
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        162,
-        505
+        158,
+        507
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        205,
-        476
+        311,
+        507
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        173,
-        450
+        158,
+        405
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        228,
-        452
+        311,
+        439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        142,
-        448
+        251,
+        393
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        141,
-        526
+        197,
+        383
       ]
     },
     {
@@ -103,41 +117,41 @@
       "costPerSection": 1,
       "points": [
         [
-          105,
-          410
+          121,
+          325
         ],
         [
-          240,
-          410
+          235,
+          325
         ],
         [
-          375,
-          410
+          348,
+          325
         ],
         [
-          375,
-          560
+          348,
+          458
         ],
         [
-          375,
-          710
+          348,
+          591
         ],
         [
-          240,
-          710
+          235,
+          591
         ],
         [
-          105,
-          710
+          121,
+          591
         ],
         [
-          105,
-          560
+          121,
+          458
         ]
       ],
       "closed": true,
       "gates": [
-        1
+        5
       ],
       "prebuilt": [
         0,
@@ -153,50 +167,36 @@
     {
       "type": "capture.recruit_container",
       "at": [
-        141,
-        167
+        123,
+        660
       ]
     },
     {
       "type": "capture.recruit_container",
-      "at": [
-        41,
-        220
-      ]
-    },
-    {
-      "type": "capture.recruit_container",
-      "at": [
-        427,
-        212
-      ]
-    },
-    {
-      "type": "capture.supply_crate",
-      "at": [
-        261,
-        87
-      ]
-    },
-    {
-      "type": "capture.supply_crate",
-      "at": [
-        410,
-        63
-      ]
-    },
-    {
-      "type": "capture.supply_crate",
       "at": [
         315,
-        202
+        835
       ]
     },
     {
       "type": "capture.supply_crate",
       "at": [
-        216,
-        295
+        178,
+        799
+      ]
+    },
+    {
+      "type": "capture.supply_crate",
+      "at": [
+        317,
+        670
+      ]
+    },
+    {
+      "type": "capture.supply_crate",
+      "at": [
+        433,
+        532
       ]
     }
   ],
@@ -206,14 +206,14 @@
   "params": {
     "start.currency": 0,
     "core.burn": 2.2,
-    "housing.base": 5,
+    "housing.base": 4,
     "lots.block": 60,
     "lots.street": 0,
     "level.budgetSeconds": 80
   },
   "goal": {
     "type": "crates",
-    "n": 4
+    "n": 3
   },
   "family": "rescue",
   "objectives": [
@@ -221,7 +221,7 @@
       "id": "main",
       "kind": "crates",
       "params": {
-        "n": 4
+        "n": 3
       }
     },
     {
@@ -233,7 +233,7 @@
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 55
+        "seconds": 31
       }
     }
   ],
@@ -250,9 +250,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.098,
-    "fun": 0.633,
-    "botMargin": 0.584,
+    "difficulty": 0.029,
+    "fun": 0.378,
+    "botMargin": 0.769,
     "botsPassed": [
       "good",
       "average",
@@ -266,6 +266,7 @@
       "goodAll": 1,
       "human": 3,
       "humanAll": 1
-    }
+    },
+    "loopMax": 1
   }
 }

@@ -1,6 +1,6 @@
 {
   "id": "s1-L020",
-  "seed": 1788831366,
+  "seed": 886552486,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -9,12 +9,13 @@
     "zones": [
       "base",
       "sources-w",
-      "food-sw",
-      "shop-e",
-      "landmark-se"
+      "sources-e",
+      "shop-se",
+      "landmark-sw"
     ]
   },
   "modules": [
+    "blocked_zones",
     "build_pads",
     "carry",
     "core",
@@ -25,19 +26,19 @@
     "workers"
   ],
   "start": [
-    262,
-    592
+    219,
+    538
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        262,
-        500
+        219,
+        446
       ],
       "params": {
-        "fuel": 13,
+        "fuel": 15,
         "level": 1
       }
     },
@@ -45,46 +46,42 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        330,
-        576
+        181,
+        246
       ],
       "sells": [
         "res.food_raw_1"
       ],
       "queue": [
         [
-          269,
-          576
+          242,
+          246
         ],
         [
-          235,
-          576
+          266,
+          222
         ],
         [
-          201,
-          576
+          290,
+          246
         ],
         [
-          201,
-          610
+          314,
+          270
         ]
       ],
       "route": [
         [
           500,
-          621
+          225
         ],
         [
           477,
-          621
+          225
         ],
         [
-          279,
-          621
-        ],
-        [
-          269,
-          576
+          266,
+          222
         ]
       ]
     },
@@ -92,107 +89,93 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        152,
-        568
+        50,
+        446
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        184,
-        451
+        143,
+        403
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        185,
-        499
+        143,
+        369
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        195,
-        421
+        113,
+        399
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        151,
-        490
+        113,
+        365
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        142,
-        460
+        143,
+        335
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        203,
-        389
+        109,
+        335
       ]
     },
     {
       "type": "node.fuel_scrap",
-      "at": [
-        159,
-        410
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        122,
-        489
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        124,
-        436
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        132,
-        397
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        104,
-        466
-      ]
-    },
-    {
-      "type": "node.material_source",
-      "at": [
-        69,
-        448
-      ]
-    },
-    {
-      "type": "node.material_source",
       "at": [
         84,
-        524
+        369
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        79,
+        340
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        258,
+        306
+      ]
+    },
+    {
+      "type": "node.material_source",
+      "at": [
+        33,
+        344
+      ]
+    },
+    {
+      "type": "node.material_source",
+      "at": [
+        71,
+        255
       ]
     },
     {
       "type": "struct.gate",
       "id": "gate",
       "at": [
-        262,
-        800
+        304,
+        95
       ],
       "arrivals": {
         "every": 16,
@@ -200,14 +183,49 @@
       }
     },
     {
+      "type": "zone.blocked",
+      "id": "rubble0",
+      "rect": [
+        291,
+        381,
+        120,
+        70
+      ]
+    },
+    {
+      "type": "node.fuel_deposit",
+      "at": [
+        351,
+        416
+      ],
+      "enabled": false
+    },
+    {
+      "type": "pad.hire",
+      "id": "hire_core",
+      "at": [
+        306,
+        533
+      ],
+      "cost": {
+        "res.currency": 8
+      },
+      "role": {
+        "role": "role.supplier",
+        "from": "node.fuel_scrap",
+        "to": "sink.core"
+      },
+      "manual": true
+    },
+    {
       "type": "pad.hire",
       "id": "hire_food",
       "at": [
-        152,
-        629
+        73,
+        530
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 12
       },
       "role": {
         "role": "role.supplier",
@@ -218,46 +236,135 @@
       "manual": true
     },
     {
+      "type": "pad.hire",
+      "id": "hire_cashier",
+      "at": [
+        297,
+        277
+      ],
+      "cost": {
+        "res.currency": 34
+      },
+      "role": {
+        "role": "role.cashier",
+        "to": "sink.sales_point"
+      },
+      "requires": {
+        "pad": "hire_core_b"
+      },
+      "manual": true
+    },
+    {
+      "type": "pad.hire",
+      "id": "hire_food_b",
+      "at": [
+        73,
+        530
+      ],
+      "cost": {
+        "res.currency": 19
+      },
+      "role": {
+        "role": "role.supplier",
+        "from": "node.food_source",
+        "to": "sink.sales_point",
+        "node": "food1"
+      },
+      "requires": {
+        "pad": "hire_food"
+      }
+    },
+    {
+      "type": "pad.hire",
+      "id": "hire_core_b",
+      "at": [
+        338,
+        478
+      ],
+      "cost": {
+        "res.currency": 26
+      },
+      "role": {
+        "role": "role.supplier",
+        "from": "node.fuel_scrap",
+        "to": "sink.core"
+      },
+      "requires": {
+        "pad": "hire_food_b"
+      }
+    },
+    {
       "type": "pad.build",
       "id": "core_level0",
       "at": [
-        285,
-        610
+        251,
+        565
       ],
       "cost": {
-        "res.currency": 28
+        "res.currency": 25
       },
       "build": "sink.core.level"
     },
     {
       "type": "pad.build",
-      "id": "housing0",
+      "id": "clear0",
       "at": [
-        430,
-        530
+        307,
+        336
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 15
       },
-      "build": "struct.housing"
+      "build": "zone.clear",
+      "target": "rubble0",
+      "requires": {
+        "coreLevel": 2,
+        "pad": "housing1"
+      }
+    },
+    {
+      "type": "pad.build",
+      "id": "housing0",
+      "at": [
+        323,
+        218
+      ],
+      "cost": {
+        "res.currency": 12
+      },
+      "build": "struct.housing",
+      "site": [
+        275,
+        170
+      ]
     },
     {
       "type": "pad.build",
       "id": "housing1",
       "at": [
-        240,
-        690
+        140,
+        541
       ],
       "cost": {
-        "res.currency": 16
+        "res.currency": 15
       },
       "build": "struct.housing",
+      "site": [
+        122,
+        475
+      ],
       "requires": {
-        "pad": "core_level0"
+        "pad": "housing0"
       }
     }
   ],
   "people": [
+    {
+      "role": "idle"
+    },
+    {
+      "role": "idle"
+    },
     {
       "role": "idle"
     },
@@ -274,42 +381,42 @@
   "waves": [],
   "events": [],
   "params": {
-    "start.currency": 5,
-    "core.burn": 2.5,
-    "housing.base": 4,
+    "start.currency": 0,
+    "core.burn": 2.8,
+    "housing.base": 6,
     "lots.block": 60,
     "lots.street": 0,
     "customers.spawn": 2.9,
     "customers.orderMin": 1,
     "customers.orderMax": 3,
     "customers.bulkShare": 0.2,
-    "level.budgetSeconds": 210
+    "level.budgetSeconds": 360
   },
   "goal": {
-    "type": "build_count",
-    "build": "struct.housing",
-    "n": 2
+    "type": "clear_zones",
+    "n": 1
   },
   "family": "shelter",
   "objectives": [
     {
       "id": "main",
-      "kind": "build_count",
+      "kind": "clear_zones",
       "params": {
-        "build": "struct.housing",
-        "n": 2
+        "n": 1
       }
     },
     {
       "id": "challenge",
-      "kind": "settlement_never_freezes",
-      "params": {}
+      "kind": "heat_floor",
+      "params": {
+        "pct": 50
+      }
     },
     {
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 139
+        "seconds": 253
       }
     }
   ],
@@ -318,30 +425,32 @@
   ],
   "text": {
     "mars_greenhouse": {
-      "title": "Hab Pods and Building Spree",
-      "goal": "build_count",
+      "title": "Hab Pods and Cleared Ground",
+      "goal": "clear_zones",
       "tips": [
         "New colonists need a bed. Build hab pods so they can move in."
       ]
     }
   },
   "rating": {
-    "difficulty": 0.422,
-    "fun": 0.771,
-    "botMargin": 0.668,
+    "difficulty": 0.452,
+    "fun": 0.696,
+    "botMargin": 0.564,
     "botsPassed": [
       "good",
       "average",
       "weak",
-      "novice"
+      "novice",
+      "floor"
     ],
     "stars": {
       "good": 3,
       "median": 3,
       "goodAll": 1,
-      "human": 3,
-      "humanAll": 1
-    }
+      "human": 2.5,
+      "humanAll": 0.83
+    },
+    "loopMax": 2
   },
   "lighting": "night"
 }

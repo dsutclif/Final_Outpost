@@ -9,9 +9,9 @@
     "zones": [
       "base",
       "sources-w",
-      "food-sw",
-      "shop-e",
-      "landmark-se"
+      "sources-e",
+      "shop-se",
+      "landmark-sw"
     ]
   },
   "modules": [
@@ -23,19 +23,19 @@
     "sales"
   ],
   "start": [
-    262,
-    592
+    230,
+    464
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        262,
-        500
+        241,
+        413
       ],
       "params": {
-        "fuel": 12,
+        "fuel": 15,
         "level": 1
       }
     },
@@ -43,46 +43,42 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        335,
-        582
+        118,
+        409
       ],
       "sells": [
         "res.food_raw_1"
       ],
       "queue": [
         [
-          274,
-          582
+          57,
+          409
         ],
         [
-          274,
-          616
+          57,
+          375
         ],
         [
-          274,
-          650
+          57,
+          341
         ],
         [
-          274,
-          684
+          57,
+          307
         ]
       ],
       "route": [
         [
-          500,
-          627
+          -20,
+          411
         ],
         [
-          483,
-          627
+          3,
+          411
         ],
         [
-          285,
-          627
-        ],
-        [
-          274,
-          582
+          57,
+          409
         ]
       ]
     },
@@ -90,92 +86,148 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        158,
-        559
+        343,
+        413
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        165,
-        489
+        246,
+        493
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        184,
-        467
+        212,
+        493
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        280,
+        493
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        241,
+        523
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        275,
+        523
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        208,
+        523
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
         178,
-        438
+        527
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        197,
-        415
+        348,
+        332
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        140,
-        456
+        246,
+        553
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        117,
-        479
+        369,
+        472
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        198,
-        383
+        212,
+        553
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        145,
-        424
+        309,
+        540
       ]
     },
     {
       "type": "node.fuel_scrap",
+      "at": [
+        318,
+        336
+      ]
+    },
+    {
+      "type": "node.material_source",
+      "at": [
+        411,
+        413
+      ]
+    },
+    {
+      "type": "node.material_source",
       "at": [
         101,
-        510
+        507
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        167,
-        385
+        280,
+        553
       ]
     },
     {
-      "type": "node.material_source",
+      "type": "node.fuel_scrap",
       "at": [
-        96,
-        441
+        157,
+        498
       ]
     },
     {
-      "type": "node.material_source",
+      "type": "node.fuel_scrap",
       "at": [
-        121,
-        390
+        144,
+        527
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        161,
+        307
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        377,
+        336
       ]
     },
     {
@@ -193,47 +245,33 @@
       "type": "pad.build",
       "id": "core_level0",
       "at": [
-        285,
-        610
+        328,
+        500
       ],
       "cost": {
-        "res.currency": 30
+        "res.currency": 25
       },
       "build": "sink.core.level"
-    },
-    {
-      "type": "pad.build",
-      "id": "core_level1",
-      "at": [
-        285,
-        610
-      ],
-      "cost": {
-        "res.currency": 42
-      },
-      "build": "sink.core.level",
-      "requires": {
-        "pad": "core_level0"
-      }
     }
   ],
   "people": [],
   "waves": [],
   "events": [],
   "params": {
-    "start.currency": 4,
-    "core.burn": 2.5,
+    "start.currency": 0,
+    "core.burn": 2.1,
     "housing.base": 2,
     "lots.block": 60,
     "lots.street": 0,
     "customers.spawn": 2.9,
+    "sales.clerkSide": 1,
     "customers.orderMin": 1,
     "customers.orderMax": 3,
-    "level.budgetSeconds": 200
+    "level.budgetSeconds": 80
   },
   "goal": {
     "type": "core_level",
-    "n": 3
+    "n": 2
   },
   "family": "shelter",
   "objectives": [
@@ -241,7 +279,7 @@
       "id": "main",
       "kind": "core_level",
       "params": {
-        "n": 3
+        "n": 2
       }
     },
     {
@@ -253,7 +291,7 @@
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 132
+        "seconds": 53
       }
     }
   ],
@@ -262,7 +300,7 @@
   ],
   "text": {
     "mars_greenhouse": {
-      "title": "Rising Flares",
+      "title": "Reactors and Power Up",
       "goal": "core_level",
       "tips": [
         "Upgrade the reactor for a bigger heat ring and new build sites."
@@ -270,9 +308,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.198,
-    "fun": 0.882,
-    "botMargin": 0.585,
+    "difficulty": 0.152,
+    "fun": 0.837,
+    "botMargin": 0.6,
     "botsPassed": [
       "good",
       "average",
@@ -281,10 +319,11 @@
     ],
     "stars": {
       "good": 3,
-      "median": 2.67,
+      "median": 3,
       "goodAll": 1,
       "human": 3,
       "humanAll": 1
-    }
+    },
+    "loopMax": 1
   }
 }

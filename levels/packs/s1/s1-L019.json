@@ -1,6 +1,6 @@
 {
   "id": "s1-L019",
-  "seed": 1128479174,
+  "seed": 358307618,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -25,19 +25,19 @@
     "workers"
   ],
   "start": [
-    240,
-    592
+    229,
+    537
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        240,
-        500
+        205,
+        445
       ],
       "params": {
-        "fuel": 9,
+        "fuel": 15,
         "level": 1
       }
     },
@@ -45,8 +45,8 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        299,
-        646
+        82,
+        509
       ],
       "sells": [
         "res.food_raw_1",
@@ -55,34 +55,38 @@
       ],
       "queue": [
         [
-          238,
-          646
+          143,
+          509
         ],
         [
-          238,
-          680
+          167,
+          533
         ],
         [
-          238,
-          714
+          191,
+          557
         ],
         [
-          238,
-          748
+          215,
+          581
         ]
       ],
       "route": [
         [
-          237,
-          920
+          -20,
+          555
         ],
         [
-          237,
-          897
+          3,
+          555
         ],
         [
-          238,
-          646
+          153,
+          555
+        ],
+        [
+          167,
+          533
         ]
       ]
     },
@@ -90,104 +94,104 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        345,
-        482
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        162,
-        500
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        161,
-        467
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        161,
-        531
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        132,
-        503
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        123,
-        462
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        162,
-        431
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        104,
-        495
+        307,
+        344
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
         129,
-        533
+        403
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        148,
-        405
+        129,
+        369
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        99,
+        407
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        99,
+        373
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        125,
+        339
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        201,
+        305
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        70,
+        403
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        235,
+        305
+      ]
+    },
+    {
+      "type": "node.fuel_scrap",
+      "at": [
+        167,
+        305
       ]
     },
     {
       "type": "node.material_source",
       "at": [
-        111,
-        418
+        78,
+        327
       ]
     },
     {
       "type": "node.material_source",
       "at": [
-        84,
-        535
+        205,
+        229
       ]
     },
     {
       "type": "node.food_source",
       "id": "food_g",
       "at": [
-        38,
-        647
+        273,
+        242
       ]
     },
     {
       "type": "pad.hire",
       "id": "hire_core",
       "at": [
-        217,
-        610
+        292,
+        532
       ],
       "cost": {
-        "res.currency": 11
+        "res.currency": 8
       },
       "role": {
         "role": "role.supplier",
@@ -200,11 +204,11 @@
       "type": "pad.hire",
       "id": "hire_food",
       "at": [
-        345,
-        543
+        369,
+        406
       ],
       "cost": {
-        "res.currency": 16
+        "res.currency": 12
       },
       "role": {
         "role": "role.supplier",
@@ -218,11 +222,11 @@
       "type": "pad.hire",
       "id": "hire_cashier",
       "at": [
-        299,
-        745
+        167,
+        594
       ],
       "cost": {
-        "res.currency": 24
+        "res.currency": 18
       },
       "role": {
         "role": "role.cashier",
@@ -234,13 +238,17 @@
       "type": "pad.build",
       "id": "grill",
       "at": [
-        130,
-        650
+        287,
+        152
       ],
       "cost": {
-        "res.currency": 16
+        "res.currency": 12
       },
       "build": "conv.food_processor",
+      "site": [
+        193,
+        127
+      ],
       "requires": {
         "pad": "hauler"
       }
@@ -249,11 +257,11 @@
       "type": "pad.hire",
       "id": "feeder",
       "at": [
-        153,
-        739
+        287,
+        152
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.supplier",
@@ -270,11 +278,11 @@
       "type": "pad.hire",
       "id": "cook",
       "at": [
-        153,
-        739
+        287,
+        152
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.operator",
@@ -289,11 +297,11 @@
       "type": "pad.hire",
       "id": "server",
       "at": [
-        153,
-        739
+        198,
+        540
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.server",
@@ -309,11 +317,11 @@
       "type": "pad.build",
       "id": "grill_level",
       "at": [
-        107,
-        739
+        287,
+        152
       ],
       "cost": {
-        "res.currency": 24
+        "res.currency": 18
       },
       "build": "conv.level",
       "target": "grill",
@@ -325,23 +333,27 @@
       "type": "pad.build",
       "id": "saw",
       "at": [
-        20,
-        440
+        149,
+        254
       ],
       "cost": {
-        "res.currency": 20
+        "res.currency": 15
       },
-      "build": "conv.material_processor"
+      "build": "conv.material_processor",
+      "site": [
+        57,
+        229
+      ]
     },
     {
       "type": "pad.hire",
       "id": "saw_feeder",
       "at": [
-        20,
-        527
+        149,
+        254
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.supplier",
@@ -357,11 +369,11 @@
       "type": "pad.hire",
       "id": "sawyer",
       "at": [
-        20,
-        527
+        149,
+        254
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.operator",
@@ -376,26 +388,30 @@
       "type": "pad.build",
       "id": "alloy",
       "at": [
-        400,
-        380
+        417,
+        606
       ],
       "cost": {
-        "res.currency": 27
+        "res.currency": 20
       },
       "build": "conv.alloy_works",
       "requires": {
         "pad": "sawyer"
-      }
+      },
+      "site": [
+        396,
+        526
+      ]
     },
     {
       "type": "pad.hire",
       "id": "refined_carrier",
       "at": [
-        400,
-        457
+        417,
+        606
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.server",
@@ -411,11 +427,11 @@
       "type": "pad.hire",
       "id": "smith",
       "at": [
-        400,
-        457
+        417,
+        606
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.operator",
@@ -430,11 +446,11 @@
       "type": "pad.hire",
       "id": "component_server",
       "at": [
-        400,
-        457
+        113,
+        625
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.server",
@@ -450,23 +466,27 @@
       "type": "pad.build",
       "id": "depot",
       "at": [
-        410,
-        610
+        389,
+        208
       ],
       "cost": {
-        "res.currency": 27
+        "res.currency": 20
       },
-      "build": "struct.depot"
+      "build": "struct.depot",
+      "site": [
+        362,
+        109
+      ]
     },
     {
       "type": "pad.hire",
       "id": "hauler",
       "at": [
-        410,
-        705
+        389,
+        208
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.hauler",
@@ -480,11 +500,11 @@
       "type": "pad.hire",
       "id": "depot_supplier",
       "at": [
-        410,
-        705
+        389,
+        208
       ],
       "cost": {
-        "res.currency": 13
+        "res.currency": 10
       },
       "role": {
         "role": "role.supplier",
@@ -536,20 +556,23 @@
     },
     {
       "role": "idle"
+    },
+    {
+      "role": "idle"
     }
   ],
   "waves": [],
   "events": [],
   "params": {
-    "start.currency": 1,
+    "start.currency": 0,
     "core.burn": 2.1,
-    "housing.base": 15,
+    "housing.base": 16,
     "lots.block": 60,
     "lots.street": 0,
-    "customers.spawn": 3.3,
+    "customers.spawn": 2.9,
     "customers.orderMin": 1,
     "customers.orderMax": 3,
-    "level.budgetSeconds": 570
+    "level.budgetSeconds": 700
   },
   "goal": {
     "type": "hire",
@@ -568,14 +591,14 @@
       "id": "challenge",
       "kind": "heat_floor",
       "params": {
-        "pct": 30
+        "pct": 45
       }
     },
     {
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 493
+        "seconds": 508
       }
     }
   ],
@@ -584,7 +607,7 @@
   ],
   "text": {
     "mars_greenhouse": {
-      "title": "Conveyors and Hiring Drive",
+      "title": "Couriers and Hiring Drive",
       "goal": "hire",
       "tips": [
         "A warehouse lets couriers move goods between sites for you."
@@ -592,9 +615,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.345,
-    "fun": 0.964,
-    "botMargin": 0.458,
+    "difficulty": 0.215,
+    "fun": 0.924,
+    "botMargin": 0.549,
     "botsPassed": [
       "good",
       "average",
@@ -606,8 +629,9 @@
       "good": 3,
       "median": 3,
       "goodAll": 1,
-      "human": 3,
-      "humanAll": 1
-    }
+      "human": 2.5,
+      "humanAll": 0.83
+    },
+    "loopMax": 2
   }
 }
