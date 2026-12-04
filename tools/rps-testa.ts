@@ -134,6 +134,6 @@ if (mode === "run") {
     }
   }
   md += `## All verdict lines\n\n${verdict.map((v) => `- ${v}`).join("\n")}\n`;
-  writeFileSync(out, md);
+  writeFileSync(out!, md);
   console.log(verdict.join("\n"));
 }

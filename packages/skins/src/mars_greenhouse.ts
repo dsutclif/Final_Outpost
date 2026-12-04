@@ -374,6 +374,7 @@ export const marsGreenhouse: Skin = {
       wave_swarm: "Swarm incoming: a big pack of small raiders!",
       wave_raider: "Raider squad incoming: few, but tough!",
       wave_long: "Long raid incoming: they keep coming!",
+      wave_warlord: "Warlord incoming: hold the line!",
       wave_side: "Raiders coming: watch the arrow",
       wall_broke: "A wall broke!",
       core_upgraded: "Hotter reactor: new sites unlocked",

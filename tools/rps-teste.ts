@@ -75,8 +75,8 @@ if (mode === "run") {
     rec.rows[b] = SEEDS.map((s) => {
       const r = play(b, 0, 1, s, 0);
       const d = r.defend!;
-      const before = d.buys.map((x: string, i: number) => [x, d.buyAt?.[i]] as [string, number]).filter(([x]) => x.startsWith("-1:"));
-      return { won: r.won, buysBefore: before.length, firstBuyS: before.length ? Math.min(...before.map(([, t]) => t)) : null, shift: DT[s - 1] };
+      const before = d.buys.map((x: string, i: number) => [x, d.buyAt?.[i]] as [string, number]).filter(([x]: [string, number]) => x.startsWith("-1:"));
+      return { won: r.won, buysBefore: before.length, firstBuyS: before.length ? Math.min(...before.map(([, t]: [string, number]) => t)) : null, shift: DT[s - 1] };
     });
     console.log("opening", b, JSON.stringify(rec.rows[b]));
   }
@@ -93,6 +93,6 @@ if (mode === "run") {
     for (const b of rowsHere) md += `| ${b} | ${r.sizes.map((g: number) => (r.res[`${b}@${g}`] ? `${wr(r.res[`${b}@${g}`])}/4` : "-")).join(" | ")} |\n`;
     md += "\n";
   }
-  writeFileSync(out, md);
+  writeFileSync(out!, md);
   console.log(md);
 }

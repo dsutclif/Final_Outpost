@@ -108,7 +108,7 @@ if (mode === "run") {
     const g = (b: string): number[] => r.res[b].map((h: any) => h.hold);
     if (r.shape === "raider") {
       const T = g("towers"), N = g("no_towers"), D = g("drones");
-      const ratio = T.map((t: number, i: number) => t / N[i]);
+      const ratio = T.map((t: number, i: number) => t / N[i]!);
       const nw = r.res["no_towers@towers"].filter((x: any) => x.win).length;
       md += `\nRatios towers / everything-but-towers per seed: ${ratio.map((x: number) => x.toFixed(2)).join(", ")}; towers / guards per seed: ${T.map((t: number, i: number) => (t / g("guards")[i]!).toFixed(2)).join(", ")}. Everything-but-towers wins at the size towers held: ${nw}/4. Censored rows: ${Object.entries(r.res).filter(([k]) => !k.includes("@")).filter(([, v]: any) => v.some((h: any) => h.censored)).map(([k]) => k).join(", ") || "none"}.\n\n`;
       const cenHi = (b: string): boolean => r.res[b].some((h: any) => h.censored === "hi");

@@ -65,7 +65,7 @@ import { TPS } from "../packages/sim/src/index.js";
   const rep: Record<string, { won: number; runs: number; kills: number; by: Record<string, number>; dmg: Record<string, number> }> = {};
   const bots: [string, any][] = [["full", FULL_BOT], ["only-turrets", onlyProfile("turrets")], ["only-guards", onlyProfile("guards")], ["only-drones", onlyProfile("drones")], ["without-turrets", withoutProfile("turrets")], ["without-guards", withoutProfile("guards")], ["without-drones", withoutProfile("drones")]];
   for (const [s, prof] of bots) {
-    const a = (rep[s] = { won: 0, runs: 0, kills: 0, by: {}, dmg: {} });
+    const a = (rep[s] = { won: 0, runs: 0, kills: 0, by: {} as Record<string, number>, dmg: {} as Record<string, number> });
     for (let sd = 1; sd <= seeds; sd++) {
       const x = playBot(core, prof, sd, { maxTicks: Math.round((lastT + 900) * TPS) });
       a.runs++; if (x.won) a.won++;

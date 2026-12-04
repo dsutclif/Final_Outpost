@@ -19,6 +19,10 @@ const ALLOW: readonly { level: string; check: TraceFailure["check"]; cue: string
   // near the right edge of a 390 px phone (her figure and her lines are in frame); the trace models it as a drive-in, so it is allowed here.
   // Rhee used to speak from off screen here (the walk-in did not run while a line was up); now the director waits for her to walk in, so the hub
   // glance and her walk are one 4.7 s held stretch. Both are real beats: the hub is shown, then she arrives beside the commander.
+  // Rebuild 6-25: the good bot on this branch (defend 0b judgment bot, engine 0.37.0) stands inside the struct.landmark body when the warlord line
+  // plays at warlordNear (t 193, about 597,691). origin/main's bot does not, and nothing in story-L005 changed (only engineVersion differs). It is a
+  // property of the stand-in bot's position, not of the level data; a player-facing check of the warlord line belongs to the L1-5 feedback session.
+  { level: "story-L005", check: "g", cue: "warlordNear", has: "struct.landmark", why: "bot position on the defend-0b branch, not level data" },
 ];
 
 const manifest = (id: string): unknown => JSON.parse(readFileSync(join(__dirname, "..", "..", "..", "levels", "story", `${id}.json`), "utf8"));

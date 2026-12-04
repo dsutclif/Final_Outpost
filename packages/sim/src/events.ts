@@ -93,6 +93,7 @@ export type HintKey =
   | "wave_swarm"
   | "wave_raider"
   | "wave_long"
+  | "wave_warlord"
   | "wave_side"
   | "barrier_broken"
   | "hazard_warning";
