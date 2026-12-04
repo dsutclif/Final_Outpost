@@ -603,19 +603,19 @@
    }
   ],
   "stars": {
-   "good": 3,
-   "median": 2.67,
-   "goodAll": 1,
-   "human": 3,
-   "humanAll": 1
+   "good": 2.9,
+   "median": 2.33,
+   "goodAll": 0.9,
+   "human": 2.67,
+   "humanAll": 0.67
   },
   "starsByRung": {
-   "good": 3,
+   "good": 2.9,
    "average": 3,
-   "weak": 2.67,
+   "weak": 2.33,
    "novice": 2.33,
-   "floor": 1.33,
-   "human": 3
+   "floor": 0.67,
+   "human": 2.67
   },
   "modules": [
    "build_pads",
@@ -629,22 +629,22 @@
   "goal": "serve_premium",
   "template": "south_fields",
   "target": 0.195,
-  "D": 0.13932707384225934,
-  "F": 0.9066135222624759,
-  "onTarget": false,
+  "D": 0.17377312707073855,
+  "F": 0.9105758864014141,
+  "onTarget": true,
   "margin": {
-   "good": 0.4917272727272726,
-   "average": 0.4632323232323232,
-   "weak": 0.3942424242424242,
-   "novice": 0.3478787878787879,
-   "floor": 0.11262626262626263
+   "good": 0.4701212121212121,
+   "average": 0.4409090909090909,
+   "weak": 0.3905050505050505,
+   "novice": 0.33712121212121215,
+   "floor": -0.018333333333333344
   },
   "winRate": {
    "good": 1,
    "average": 1,
    "weak": 1,
    "novice": 1,
-   "floor": 1
+   "floor": 0.6666666666666666
   },
   "botsPassed": [
    "good",
@@ -664,14 +664,14 @@
    }
   ],
   "signature": "v1-849b762c",
-  "seconds": 206.886,
-  "seed": 900079104,
-  "attempts": 4,
+  "seconds": 168.568,
+  "seed": 28900614,
+  "attempts": 7,
   "rejects": {
-   "offTarget": 41,
-   "layout": 60
+   "offTarget": 71,
+   "layout": 210
   },
-  "ratings": 42
+  "ratings": 74
  },
  {
   "index": 9,
@@ -945,13 +945,13 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 53
+     "seconds": 55
     }
    }
   ],
   "stars": {
    "good": 3,
-   "median": 3,
+   "median": 2.67,
    "goodAll": 1,
    "human": 3,
    "humanAll": 1
@@ -959,7 +959,7 @@
   "starsByRung": {
    "good": 3,
    "average": 3,
-   "weak": 3,
+   "weak": 2.67,
    "novice": 2,
    "floor": 0,
    "human": 3
@@ -975,14 +975,14 @@
   "goal": "core_level",
   "template": "crossroads",
   "target": 0.231,
-  "D": 0.15210288374057968,
-  "F": 0.8367775737966751,
-  "onTarget": false,
+  "D": 0.2044084473994395,
+  "F": 0.8954193239094796,
+  "onTarget": true,
   "margin": {
-   "good": 0.5997083333333333,
-   "average": 0.5676388888888888,
-   "weak": 0.41111111111111115,
-   "novice": 0.07916666666666666,
+   "good": 0.5894583333333332,
+   "average": 0.4551388888888889,
+   "weak": 0.33208333333333334,
+   "novice": 0.10513888888888889,
    "floor": -0.5
   },
   "winRate": {
@@ -1001,25 +1001,23 @@
   "beats": [
    {
     "beat": "sold",
-    "tick": 193
+    "tick": 486
    },
    {
     "beat": "core_upgraded",
-    "tick": 1402
+    "tick": 1554
    },
    {
     "beat": "built:sink.core.level",
-    "tick": 1402
+    "tick": 1554
    }
   ],
-  "signature": "v1-614819ed",
-  "seconds": 58.851,
-  "seed": 1241095550,
-  "attempts": 4,
-  "rejects": {
-   "offTarget": 41
-  },
-  "ratings": 41
+  "signature": "v1-0329781b",
+  "seconds": 2.874,
+  "seed": 1986146753,
+  "attempts": 1,
+  "rejects": {},
+  "ratings": 2
  },
  {
   "index": 12,
@@ -2022,7 +2020,7 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 253
+     "seconds": 256
     }
    }
   ],
@@ -2030,16 +2028,16 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 2.5,
-   "humanAll": 0.83
+   "human": 2,
+   "humanAll": 0.67
   },
   "starsByRung": {
    "good": 3,
    "average": 3,
    "weak": 3,
    "novice": 3,
-   "floor": 1.67,
-   "human": 2.5
+   "floor": 1,
+   "human": 2
   },
   "modules": [
    "blocked_zones",
@@ -2055,15 +2053,15 @@
   "goal": "clear_zones",
   "template": "crossroads",
   "target": 0.38,
-  "D": 0.45205530801042126,
-  "F": 0.695555546557998,
+  "D": 0.4370218245572187,
+  "F": 0.7227657232453555,
   "onTarget": false,
   "margin": {
-   "good": 0.5635925925925926,
-   "average": 0.5269753086419753,
-   "weak": 0.4878703703703704,
-   "novice": 0.397283950617284,
-   "floor": 0.2636111111111111
+   "good": 0.5581666666666666,
+   "average": 0.5179938271604938,
+   "weak": 0.45240740740740737,
+   "novice": 0.38206790123456785,
+   "floor": 0.08984567901234568
   },
   "winRate": {
    "good": 1,
@@ -2086,43 +2084,42 @@
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 431
+    "tick": 486
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 4078
+    "tick": 4551
    },
    {
     "beat": "built:struct.housing",
-    "tick": 4312
+    "tick": 4782
    },
    {
     "beat": "core_upgraded",
-    "tick": 5350
+    "tick": 5739
    },
    {
     "beat": "built:sink.core.level",
-    "tick": 5350
+    "tick": 5739
    },
    {
     "beat": "zone_cleared",
-    "tick": 5553
+    "tick": 5921
    },
    {
     "beat": "built:zone.clear",
-    "tick": 5553
+    "tick": 5921
    }
   ],
-  "signature": "v1-1f18ab16",
-  "seconds": 534.139,
-  "seed": 886552486,
-  "attempts": 4,
+  "signature": "v1-59d0cf64",
+  "seconds": 339.707,
+  "seed": 515044432,
+  "attempts": 7,
   "rejects": {
-   "layout": 1170,
-   "offTarget": 14,
-   "humanLost": 6
+   "layout": 2150,
+   "offTarget": 20
   },
-  "ratings": 26
+  "ratings": 32
  },
  {
   "index": 21,
@@ -2364,7 +2361,7 @@
    },
    {
     "id": "challenge",
-    "kind": "tow_full_trip",
+    "kind": "tow_trip",
     "params": {
      "n": 3
     }
@@ -2373,7 +2370,7 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 104
+     "seconds": 99
     }
    }
   ],
@@ -2389,7 +2386,7 @@
    "average": 3,
    "weak": 3,
    "novice": 3,
-   "floor": 0.67,
+   "floor": 1.33,
    "human": 3
   },
   "modules": [
@@ -2406,15 +2403,15 @@
   "goal": "rescue_all",
   "template": "east_fields",
   "target": 0.494,
-  "D": 0.5683417529707202,
-  "F": 0.7264786928210237,
-  "onTarget": false,
+  "D": 0.5312311940520665,
+  "F": 0.8192207519541944,
+  "onTarget": true,
   "margin": {
-   "good": 0.5917555555555556,
-   "average": 0.49266666666666664,
-   "weak": 0.5002962962962964,
-   "novice": 0.44807407407407407,
-   "floor": -0.2817777777777778
+   "good": 0.5852564102564102,
+   "average": 0.5483760683760684,
+   "weak": 0.46384615384615385,
+   "novice": 0.30811965811965814,
+   "floor": -0.27136752136752135
   },
   "winRate": {
    "good": 1,
@@ -2437,38 +2434,38 @@
    },
    {
     "beat": "core_upgraded",
-    "tick": 1105
+    "tick": 1120
    },
    {
     "beat": "built:sink.core.level",
-    "tick": 1105
+    "tick": 1120
    },
    {
     "beat": "zone_cleared",
-    "tick": 1685
+    "tick": 1640
    },
    {
     "beat": "built:zone.clear",
-    "tick": 1685
+    "tick": 1640
    },
    {
     "beat": "captured",
-    "tick": 1895
+    "tick": 1737
    },
    {
     "beat": "released",
-    "tick": 2187
+    "tick": 2034
    }
   ],
-  "signature": "v1-ccf5d9cc",
-  "seconds": 148.227,
-  "seed": 886907390,
-  "attempts": 4,
+  "signature": "v1-f8f57b22",
+  "seconds": 47.117,
+  "seed": 565480295,
+  "attempts": 6,
   "rejects": {
-   "layout": 283,
-   "offTarget": 37
+   "layout": 1430,
+   "offTarget": 29
   },
-  "ratings": 46
+  "ratings": 32
  },
  {
   "index": 24,
@@ -2489,7 +2486,7 @@
     "kind": "sell",
     "params": {
      "res": "res.food_raw_1",
-     "n": 191
+     "n": 189
     }
    },
    {
@@ -2501,22 +2498,22 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 286
+     "seconds": 235
     }
    }
   ],
   "stars": {
-   "good": 2.8,
-   "median": 3,
-   "goodAll": 0.8,
+   "good": 2.9,
+   "median": 2.67,
+   "goodAll": 0.9,
    "human": 2.83,
    "humanAll": 0.83
   },
   "starsByRung": {
-   "good": 2.8,
-   "average": 2.67,
-   "weak": 3,
-   "novice": 2,
+   "good": 2.9,
+   "average": 3,
+   "weak": 2.67,
+   "novice": 2.33,
    "floor": 0,
    "human": 2.83
   },
@@ -2532,15 +2529,15 @@
   "goal": "sell",
   "template": "west_fields",
   "target": 0.538,
-  "D": 0.44916037021805677,
-  "F": 0.8982642450114603,
-  "onTarget": false,
+  "D": 0.5100129776175388,
+  "F": 0.8854441412157157,
+  "onTarget": true,
   "margin": {
-   "good": 0.4846410256410256,
-   "average": 0.4584615384615385,
-   "weak": 0.41641025641025636,
-   "novice": 0.3092307692307692,
-   "floor": -0.19022687609075042
+   "good": 0.49691954022988505,
+   "average": 0.45306513409961685,
+   "weak": 0.39727969348659004,
+   "novice": 0.25,
+   "floor": -1
   },
   "winRate": {
    "good": 1,
@@ -2558,21 +2555,23 @@
   "beats": [
    {
     "beat": "sold",
-    "tick": 250
+    "tick": 181
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 482
+    "tick": 824
+   },
+   {
+    "beat": "hired:role.cashier",
+    "tick": 2851
    }
   ],
-  "signature": "v1-b427bce5",
-  "seconds": 245.11,
-  "seed": 2001386594,
-  "attempts": 4,
-  "rejects": {
-   "offTarget": 29
-  },
-  "ratings": 30
+  "signature": "v1-bd9d957d",
+  "seconds": 13.958,
+  "seed": 1138768188,
+  "attempts": 1,
+  "rejects": {},
+  "ratings": 3
  },
  {
   "index": 25,
@@ -2605,7 +2604,7 @@
     "id": "time",
     "kind": "time_target",
     "params": {
-     "seconds": 370
+     "seconds": 357
     }
    }
   ],
@@ -2613,16 +2612,16 @@
    "good": 3,
    "median": 3,
    "goodAll": 1,
-   "human": 2,
-   "humanAll": 0.67
+   "human": 2.5,
+   "humanAll": 0.83
   },
   "starsByRung": {
    "good": 3,
    "average": 3,
    "weak": 3,
-   "novice": 3,
+   "novice": 2.33,
    "floor": 0,
-   "human": 2
+   "human": 2.5
   },
   "modules": [
    "build_pads",
@@ -2636,15 +2635,15 @@
   "goal": "hire",
   "template": "north_fields",
   "target": 0.581,
-  "D": 0.5506992031678921,
-  "F": 0.9012337354279623,
+  "D": 0.5655105443788414,
+  "F": 0.8949549276568148,
   "onTarget": true,
   "margin": {
-   "good": 0.5665192307692308,
-   "average": 0.5531623931623931,
-   "weak": 0.5151495726495726,
-   "novice": 0.42617521367521366,
-   "floor": -0.6969696969696969
+   "good": 0.5921757575757576,
+   "average": 0.5626262626262627,
+   "weak": 0.5362626262626263,
+   "novice": 0.40535353535353535,
+   "floor": -1
   },
   "winRate": {
    "good": 1,
@@ -2662,44 +2661,42 @@
   "beats": [
    {
     "beat": "sold",
-    "tick": 596
+    "tick": 747
    },
    {
     "beat": "hired:role.supplier",
-    "tick": 1248
+    "tick": 1486
    },
    {
     "beat": "hired:role.cashier",
-    "tick": 2260
+    "tick": 2735
    },
    {
     "beat": "built:conv.food_processor",
-    "tick": 2635
+    "tick": 2957
    },
    {
     "beat": "hired:role.operator",
-    "tick": 3553
+    "tick": 4159
    },
    {
     "beat": "hired:role.server",
-    "tick": 3999
+    "tick": 4505
    },
    {
     "beat": "built:conv.material_processor",
-    "tick": 4285
+    "tick": 4815
    },
    {
     "beat": "built:conv.alloy_works",
-    "tick": 5658
+    "tick": 6134
    }
   ],
-  "signature": "v1-7d838f2d",
-  "seconds": 55.439,
-  "seed": 179918960,
+  "signature": "v1-2a35c831",
+  "seconds": 34.122,
+  "seed": 1757852628,
   "attempts": 1,
-  "rejects": {
-   "stall": 1
-  },
-  "ratings": 4
+  "rejects": {},
+  "ratings": 2
  }
 ]

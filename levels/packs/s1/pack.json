@@ -66,8 +66,8 @@
     "workers"
    ],
    "goal": "serve_premium",
-   "rating": 0.139,
-   "fun": 0.907,
+   "rating": 0.174,
+   "fun": 0.911,
    "target": 0.195,
    "beats": [
     {
@@ -175,24 +175,24 @@
     "sales"
    ],
    "goal": "core_level",
-   "rating": 0.152,
-   "fun": 0.837,
+   "rating": 0.204,
+   "fun": 0.895,
    "target": 0.231,
    "beats": [
     {
      "beat": "sold",
-     "tick": 193
+     "tick": 486
     },
     {
      "beat": "core_upgraded",
-     "tick": 1402
+     "tick": 1554
     },
     {
      "beat": "built:sink.core.level",
-     "tick": 1402
+     "tick": 1554
     }
    ],
-   "signature": "v1-614819ed"
+   "signature": "v1-0329781b"
   },
   {
    "id": "s1-L012",
@@ -557,8 +557,8 @@
     "workers"
    ],
    "goal": "clear_zones",
-   "rating": 0.452,
-   "fun": 0.696,
+   "rating": 0.437,
+   "fun": 0.723,
    "target": 0.38,
    "beats": [
     {
@@ -567,34 +567,34 @@
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 431
+     "tick": 486
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 4078
+     "tick": 4551
     },
     {
      "beat": "built:struct.housing",
-     "tick": 4312
+     "tick": 4782
     },
     {
      "beat": "core_upgraded",
-     "tick": 5350
+     "tick": 5739
     },
     {
      "beat": "built:sink.core.level",
-     "tick": 5350
+     "tick": 5739
     },
     {
      "beat": "zone_cleared",
-     "tick": 5553
+     "tick": 5921
     },
     {
      "beat": "built:zone.clear",
-     "tick": 5553
+     "tick": 5921
     }
    ],
-   "signature": "v1-1f18ab16"
+   "signature": "v1-59d0cf64"
   },
   {
    "id": "s1-L021",
@@ -678,8 +678,8 @@
     "sales"
    ],
    "goal": "rescue_all",
-   "rating": 0.568,
-   "fun": 0.726,
+   "rating": 0.531,
+   "fun": 0.819,
    "target": 0.494,
    "beats": [
     {
@@ -688,30 +688,30 @@
     },
     {
      "beat": "core_upgraded",
-     "tick": 1105
+     "tick": 1120
     },
     {
      "beat": "built:sink.core.level",
-     "tick": 1105
+     "tick": 1120
     },
     {
      "beat": "zone_cleared",
-     "tick": 1685
+     "tick": 1640
     },
     {
      "beat": "built:zone.clear",
-     "tick": 1685
+     "tick": 1640
     },
     {
      "beat": "captured",
-     "tick": 1895
+     "tick": 1737
     },
     {
      "beat": "released",
-     "tick": 2187
+     "tick": 2034
     }
    ],
-   "signature": "v1-ccf5d9cc"
+   "signature": "v1-f8f57b22"
   },
   {
    "id": "s1-L024",
@@ -728,20 +728,24 @@
     "workers"
    ],
    "goal": "sell",
-   "rating": 0.449,
-   "fun": 0.898,
+   "rating": 0.51,
+   "fun": 0.885,
    "target": 0.538,
    "beats": [
     {
      "beat": "sold",
-     "tick": 250
+     "tick": 181
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 482
+     "tick": 824
+    },
+    {
+     "beat": "hired:role.cashier",
+     "tick": 2851
     }
    ],
-   "signature": "v1-b427bce5"
+   "signature": "v1-bd9d957d"
   },
   {
    "id": "s1-L025",
@@ -758,44 +762,44 @@
     "workers"
    ],
    "goal": "hire",
-   "rating": 0.551,
-   "fun": 0.901,
+   "rating": 0.566,
+   "fun": 0.895,
    "target": 0.581,
    "beats": [
     {
      "beat": "sold",
-     "tick": 596
+     "tick": 747
     },
     {
      "beat": "hired:role.supplier",
-     "tick": 1248
+     "tick": 1486
     },
     {
      "beat": "hired:role.cashier",
-     "tick": 2260
+     "tick": 2735
     },
     {
      "beat": "built:conv.food_processor",
-     "tick": 2635
+     "tick": 2957
     },
     {
      "beat": "hired:role.operator",
-     "tick": 3553
+     "tick": 4159
     },
     {
      "beat": "hired:role.server",
-     "tick": 3999
+     "tick": 4505
     },
     {
      "beat": "built:conv.material_processor",
-     "tick": 4285
+     "tick": 4815
     },
     {
      "beat": "built:conv.alloy_works",
-     "tick": 5658
+     "tick": 6134
     }
    ],
-   "signature": "v1-7d838f2d"
+   "signature": "v1-2a35c831"
   }
  ]
 }

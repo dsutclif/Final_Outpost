@@ -1,6 +1,6 @@
 {
   "id": "s1-L023",
-  "seed": 886907390,
+  "seed": 565480295,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -26,19 +26,19 @@
     "sales"
   ],
   "start": [
-    225,
-    471
+    199,
+    480
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        189,
+        229,
         358
       ],
       "params": {
-        "fuel": 15,
+        "fuel": 17,
         "level": 1
       }
     },
@@ -46,7 +46,7 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        185,
+        224,
         159
       ],
       "sells": [
@@ -54,19 +54,19 @@
       ],
       "queue": [
         [
-          246,
+          285,
           159
         ],
         [
-          270,
+          309,
           135
         ],
         [
-          294,
+          333,
           111
         ],
         [
-          318,
+          357,
           87
         ]
       ],
@@ -80,36 +80,28 @@
           579
         ],
         [
-          249,
+          291,
           579
         ],
         [
-          255,
-          561
-        ],
-        [
-          255,
+          291,
           555
         ],
         [
-          375,
-          465
+          411,
+          435
         ],
         [
-          375,
-          417
+          411,
+          381
         ],
         [
-          339,
+          381,
           285
         ],
         [
-          255,
-          159
-        ],
-        [
-          246,
-          159
+          309,
+          135
         ]
       ]
     },
@@ -117,71 +109,71 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        291,
+        331,
         358
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        193,
+        233,
         439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        159,
+        199,
         439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        227,
+        267,
         439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        125,
+        165,
         439
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        265,
+        305,
         282
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        315,
-        441
+        347,
+        451
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        338,
-        411
+        384,
+        406
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        189,
+        229,
         468
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        347,
-        444
+        263,
+        468
       ]
     },
     {
@@ -191,51 +183,51 @@
       "costPerSection": 1,
       "points": [
         [
-          84,
+          123,
           52
         ],
         [
-          188,
+          228,
           52
         ],
         [
-          293,
+          332,
           52
         ],
         [
-          397,
+          437,
           52
         ],
         [
-          397,
+          437,
           223
         ],
         [
-          397,
+          437,
           395
         ],
         [
-          397,
+          437,
           566
         ],
         [
-          293,
+          332,
           566
         ],
         [
-          188,
+          228,
           566
         ],
         [
-          84,
+          123,
           566
         ],
         [
-          84,
+          123,
           395
         ],
         [
-          84,
+          123,
           223
         ]
       ],
@@ -262,7 +254,7 @@
       "type": "zone.blocked",
       "id": "pass",
       "rect": [
-        191,
+        230,
         638,
         100,
         44
@@ -274,7 +266,7 @@
       "rect": [
         0,
         638,
-        191,
+        230,
         44
       ],
       "clearsWith": "pass"
@@ -283,9 +275,9 @@
       "type": "zone.blocked",
       "id": "pass_band1",
       "rect": [
-        291,
+        330,
         638,
-        189,
+        150,
         44
       ],
       "clearsWith": "pass"
@@ -293,32 +285,32 @@
     {
       "type": "capture.recruit_container",
       "at": [
-        350,
-        770
+        374,
+        786
       ],
-      "freeze": 140
+      "freeze": 141
+    },
+    {
+      "type": "capture.recruit_container",
+      "at": [
+        256,
+        847
+      ],
+      "freeze": 164
     },
     {
       "type": "capture.recruit_container",
       "at": [
         116,
-        811
+        834
       ],
-      "freeze": 160
-    },
-    {
-      "type": "capture.recruit_container",
-      "at": [
-        228,
-        798
-      ],
-      "freeze": 176
+      "freeze": 182
     },
     {
       "type": "pad.build",
       "id": "core_level0",
       "at": [
-        276,
+        316,
         445
       ],
       "cost": {
@@ -330,7 +322,7 @@
       "type": "pad.build",
       "id": "clear_pass",
       "at": [
-        266,
+        305,
         613
       ],
       "cost": {
@@ -348,14 +340,14 @@
   "events": [],
   "params": {
     "start.currency": 0,
-    "core.burn": 2.9,
+    "core.burn": 3.3,
     "housing.base": 5,
     "lots.block": 60,
     "lots.street": 0,
     "customers.spawn": 2.9,
     "customers.orderMin": 1,
     "customers.orderMax": 3,
-    "level.budgetSeconds": 150
+    "level.budgetSeconds": 130
   },
   "goal": {
     "type": "rescue_all"
@@ -369,7 +361,7 @@
     },
     {
       "id": "challenge",
-      "kind": "tow_full_trip",
+      "kind": "tow_trip",
       "params": {
         "n": 3
       }
@@ -378,7 +370,7 @@
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 104
+        "seconds": 99
       }
     }
   ],
@@ -395,9 +387,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.568,
-    "fun": 0.726,
-    "botMargin": 0.592,
+    "difficulty": 0.531,
+    "fun": 0.819,
+    "botMargin": 0.585,
     "botsPassed": [
       "good",
       "average",
@@ -412,6 +404,6 @@
       "human": 3,
       "humanAll": 1
     },
-    "loopMax": 2
+    "loopMax": 1
   }
 }

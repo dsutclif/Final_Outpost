@@ -1,6 +1,6 @@
 {
   "id": "s1-L011",
-  "seed": 1241095550,
+  "seed": 1986146753,
   "engineVersion": "0.37.0",
   "contentVersion": "0.23.0",
   "map": {
@@ -23,19 +23,19 @@
     "sales"
   ],
   "start": [
-    230,
-    464
+    232,
+    531
   ],
   "entities": [
     {
       "type": "sink.core",
       "id": "core",
       "at": [
-        241,
-        413
+        243,
+        480
       ],
       "params": {
-        "fuel": 15,
+        "fuel": 9,
         "level": 1
       }
     },
@@ -43,42 +43,42 @@
       "type": "sink.sales_point",
       "id": "shop",
       "at": [
-        118,
-        409
+        120,
+        476
       ],
       "sells": [
         "res.food_raw_1"
       ],
       "queue": [
         [
-          57,
-          409
+          59,
+          476
         ],
         [
-          57,
-          375
+          59,
+          442
         ],
         [
-          57,
-          341
+          59,
+          408
         ],
         [
-          57,
-          307
+          59,
+          374
         ]
       ],
       "route": [
         [
           -20,
-          411
+          477
         ],
         [
           3,
-          411
+          477
         ],
         [
-          57,
-          409
+          59,
+          476
         ]
       ]
     },
@@ -86,167 +86,118 @@
       "type": "node.food_source",
       "id": "food1",
       "at": [
-        343,
-        413
+        345,
+        480
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        246,
-        493
+        247,
+        561
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        212,
-        493
+        213,
+        561
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        280,
-        493
+        281,
+        561
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        241,
-        523
+        243,
+        591
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        275,
-        523
+        277,
+        591
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        208,
-        523
+        319,
+        404
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        178,
-        527
+        209,
+        591
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        348,
-        332
+        158,
+        565
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        246,
-        553
+        179,
+        595
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        369,
-        472
+        162,
+        374
       ]
     },
     {
       "type": "node.fuel_scrap",
       "at": [
-        212,
-        553
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        309,
-        540
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        318,
-        336
+        349,
+        400
       ]
     },
     {
       "type": "node.material_source",
       "at": [
-        411,
-        413
+        413,
+        480
       ]
     },
     {
       "type": "node.material_source",
       "at": [
-        101,
-        507
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        280,
-        553
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        157,
-        498
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        144,
-        527
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        161,
-        307
-      ]
-    },
-    {
-      "type": "node.fuel_scrap",
-      "at": [
-        377,
-        336
+        370,
+        353
       ]
     },
     {
       "type": "zone.terrain",
       "id": "terrain0",
-      "kind": "ridge",
+      "kind": "outcrop",
       "rect": [
-        396,
-        106,
-        19,
-        132
+        279,
+        754,
+        55,
+        38
       ]
     },
     {
       "type": "pad.build",
       "id": "core_level0",
       "at": [
-        328,
-        500
+        330,
+        567
       ],
       "cost": {
         "res.currency": 25
@@ -259,7 +210,7 @@
   "events": [],
   "params": {
     "start.currency": 0,
-    "core.burn": 2.1,
+    "core.burn": 2.3,
     "housing.base": 2,
     "lots.block": 60,
     "lots.street": 0,
@@ -291,7 +242,7 @@
       "id": "time",
       "kind": "time_target",
       "params": {
-        "seconds": 53
+        "seconds": 55
       }
     }
   ],
@@ -308,9 +259,9 @@
     }
   },
   "rating": {
-    "difficulty": 0.152,
-    "fun": 0.837,
-    "botMargin": 0.6,
+    "difficulty": 0.204,
+    "fun": 0.895,
+    "botMargin": 0.589,
     "botsPassed": [
       "good",
       "average",
@@ -319,7 +270,7 @@
     ],
     "stars": {
       "good": 3,
-      "median": 3,
+      "median": 2.67,
       "goodAll": 1,
       "human": 3,
       "humanAll": 1
