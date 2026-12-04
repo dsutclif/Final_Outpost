@@ -10,7 +10,7 @@ import { NavRef } from "./nav-reference.js";
 // with and without soft-avoid pads, on every pack level. A reused-scratch bug shows up as a diff here.
 const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../levels/packs/s1");
 const pack = JSON.parse(readFileSync(join(dir, "pack.json"), "utf8")) as { levels: { id: string }[] };
-const ids = pack.levels.map((l) => l.id).slice(0, 50);
+const ids = pack.levels.map((l) => l.id).slice(0, 20);
 
 describe("nav routes equal the pre-speed-up routes", () => {
   it("route() and waypoint() match on every pack level", () => {
@@ -24,7 +24,7 @@ describe("nav routes equal the pre-speed-up routes", () => {
       const a = new Nav(cp), b = new NavRef(cp);
       a.refresh(st); b.refresh(st);
       const pt = () => ({ x: Math.round(rnd() * cp.map.w), y: Math.round(rnd() * cp.map.h) });
-      for (let k = 0; k < 20; k++) {
+      for (let k = 0; k < 50; k++) {
         const from = pt(), to = pt();
         const avoid = k % 2 ? [{ ...pt(), r: 14000 }, { ...pt(), r: 10000 }] : [];
         expect(a.route(from, to), `${id} route ${k}`).toEqual(b.route(from, to));
