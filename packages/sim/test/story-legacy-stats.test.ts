@@ -15,18 +15,20 @@ describe("story levels keep the legacy defence stats", () => {
       expect(cp.hostiles["hostile.raider_humanoid"]!.troopArmour).toBe(0);
       expect(cp.hostiles["hostile.raider_humanoid"]!.guardArmour).toBe(0);
       expect(cp.structures["struct.ranged_defense"]!.damage).toBe(1);
+      expect(cp.hostiles["hostile.raider_humanoid"]!.shotDamage).toBe(1);
       expect(cp.structures["struct.barracks"]!.troops).toMatchObject({ max: 16, hp: 4 });
     });
   }
   it("a pack defend level plays on the current stats", () => {
     const cp = compile(pack);
     expect(cp.hostiles["hostile.raider_humanoid"]!.troopArmour).toBe(1);
-    expect(cp.structures["struct.ranged_defense"]!.damage).toBe(2);
+    expect(cp.structures["struct.ranged_defense"]!.damage).toBe(4);
+    expect(cp.hostiles["hostile.raider_humanoid"]!.shotDamage).toBe(2);
     expect(cp.structures["struct.barracks"]!.troops).toMatchObject({ max: 40, hp: 14 });
   });
   it("combat.legacy 1 puts the old stats on any level, 0 takes them off a story level", () => {
     expect(compile({ ...pack, params: { ...pack.params, "combat.legacy": 1 } }).structures["struct.ranged_defense"]!.damage).toBe(1);
     const s5 = story(5);
-    expect(compile({ ...s5, params: { ...s5.params, "combat.legacy": 0 } }).structures["struct.ranged_defense"]!.damage).toBe(2);
+    expect(compile({ ...s5, params: { ...s5.params, "combat.legacy": 0 } }).structures["struct.ranged_defense"]!.damage).toBe(4);
   });
 });

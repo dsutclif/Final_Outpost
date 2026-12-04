@@ -2,7 +2,7 @@
   "struct.housing": {},
   "struct.medical": { "healTime": 6, "healOffset": [26, 0], "cost": { "res.salvage": 6 } },
   "struct.barracks": { "cost": { "res.salvage": 5 }, "troops": { "fromLevel": 2, "every": 0.6, "max": 40, "hp": 14, "damage": 1, "attackInterval": 0.2, "attackRange": 40, "speed": 80 } },
-  "struct.ranged_defense": { "tiers": [{ "range": 115, "rate": 0.35 }, { "range": 135, "rate": 0.25 }, { "range": 150, "rate": 0.18 }], "damage": 2, "cost": { "res.salvage": 8 } },
+  "struct.ranged_defense": { "tiers": [{ "range": 115, "rate": 0.35 }, { "range": 135, "rate": 0.25 }, { "range": 150, "rate": 0.18 }], "damage": 4, "cost": { "res.salvage": 8 } },
   "struct.landmark": {},
   "struct.depot": { "range": 40, "padRange": 20, "dropOffset": [-28, 62], "pickupOffsets": [[28, 62], [84, 62], [-84, 62]] },
   "struct.barrier": { "hp": 14 },

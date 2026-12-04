@@ -15,11 +15,9 @@ export function applyStep(c: any, stepIn: string): void {
       t.damage = 4;
       t.tiers = t.tiers.map((x: any) => ({ ...x, rate: x.rate * 2 }));
     }
-    if (step === "D") c.structures["struct.ranged_defense"].damage = 4;
+    if (step === "D") c.structures["struct.ranged_defense"].damage = 4; // already content (0.24.0); kept so older steps still run
     if (step === "C" || step === "D") c.hostiles["hostile.boss_armoured"].armour = 9;
   }
-  // Raider shot damage (panel 2026-12-04): RAIDER_DMG=2 (or 3) patches hostile.raider_humanoid.shot.damage at run time; unset leaves the content value.
-  if (process.env.RAIDER_DMG) c.hostiles["hostile.raider_humanoid"].shot = { ...c.hostiles["hostile.raider_humanoid"].shot, damage: Number(process.env.RAIDER_DMG) };
   if (slow) {
     const f = Number(slow);
     c.defaults["player.attackInterval"] = Number(c.defaults["player.attackInterval"]) * f;

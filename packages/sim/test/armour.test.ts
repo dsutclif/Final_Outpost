@@ -4,8 +4,8 @@ import { createSim, type HostileState } from "../src/index.js";
 import { hitHostile } from "../src/systems/combat.js";
 import { LEVEL_4 } from "./helpers.js";
 
-// Defend counter gate (outpost-ops#273): armour applies on EVERY damage path. Armour 2 (hostile.boss_armoured) cuts each hit by 2, minimum 0.
-// Towers (damage 2) and drones (1) do nothing to it; only a guard (3) gets through. Pinned for each attacker kind that hits hostiles.
+// Defend counter gate (outpost-ops#273): armour applies on EVERY damage path. Armour 9 (hostile.boss_armoured, content 0.24.0) cuts each hit by 9, minimum 0.
+// Towers (damage 4), drones (1) and a guard (3) do nothing to it; only a hit of 10 or more gets through. Pinned for each attacker kind that hits hostiles.
 
 const make = (type: string) => {
   const sim = createSim({ ...(LEVEL_4 as Record<string, unknown>), id: "armour-test", waves: [{ t: 9999, counts: { "hostile.swarmling": 1 } }] });
@@ -18,9 +18,9 @@ describe("armour on every damage path", () => {
   for (const by of ["player", "structure", "troop", "resident"] as const) {
     it(`${by}: damage at or below armour does nothing, above it loses the difference`, () => {
       const { sim, h } = make("hostile.boss_armoured");
-      for (const dmg of [1, 2]) hitHostile(sim.state, sim.compiled, h, dmg, by, []);
+      for (const dmg of [1, 2, 4, 9]) hitHostile(sim.state, sim.compiled, h, dmg, by, []);
       expect(h.hp).toBe(12);
-      hitHostile(sim.state, sim.compiled, h, 3, by, []); // a guard's hit
+      hitHostile(sim.state, sim.compiled, h, 10, by, []); // a hit above the plating
       expect(h.hp).toBe(11);
     });
     it(`${by}: an unarmoured hostile takes the full hit`, () => {

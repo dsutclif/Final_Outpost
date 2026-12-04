@@ -2,12 +2,12 @@ import type { Content } from "@fo/content";
 
 /**
  * The defence stats story Levels 1-5 were built and balanced on (the values on main before the defend counter work: raider shot
- * range 80 and no drone/guard armour, tower damage 1 at rates 1.0/0.55/0.35, drones every 5 s, max 16, hp 4, range 20, speed 60).
+ * range 80 and damage 1 and no drone/guard armour, tower damage 1 at rates 1.0/0.55/0.35, drones every 5 s, max 16, hp 4, range 20, speed 60).
  * A level plays on them when `combat.legacy` is 1, and every story level (id `story-L...`) does by default, so the defend stat
  * changes never reach story levels. Other levels play on the current content. Pinned by sim/test/story-legacy-stats.test.ts.
  */
 const raider = (c: Content): Content["hostiles"][string] => ({
-  ...c.hostiles["hostile.raider_humanoid"]!, troopArmour: 0, guardArmour: 0, shot: { ...c.hostiles["hostile.raider_humanoid"]!.shot!, range: 80 },
+  ...c.hostiles["hostile.raider_humanoid"]!, troopArmour: 0, guardArmour: 0, shot: { ...c.hostiles["hostile.raider_humanoid"]!.shot!, range: 80, damage: 1 },
 } as Content["hostiles"][string]);
 
 const cache = new WeakMap<Content, Content>();
