@@ -460,7 +460,7 @@ export class App {
     const ov = this.el.ov["title"]!;
     for (const [k, el] of Object.entries(this.el.ov)) el.hidden = k !== "title";
     ov.innerHTML = `<div class="title-wrap">
-        <div class="card center choice"><h2>Veteran trial</h2><p>Few Captains clear this one. Ready, or try it on Pilot?</p>
+        <div class="card center choice"><h2>Veteran trial</h2><p>Only the most experienced Captains can clear this level. Test your mettle, or play on Pilot difficulty?</p>
           <button class="wide-btn go" data-a="take">Take it on</button><button class="wide-btn" data-a="pilot">Play on Pilot</button></div>
       </div>`;
     return new Promise((done) => this.wire(ov, { take: () => { this.reporter?.emit("lifecycle", { what: "veteran_take", levelId }); done(true); }, pilot: () => { this.reporter?.emit("lifecycle", { what: "veteran_pilot", levelId }); done(false); } }));
@@ -1264,7 +1264,7 @@ export class App {
       ${objList}
       <div class="stats">${stats.map(([k, v], i) => `<div class="stat-cell" style="animation-delay:${0.15 + i * 0.08}s"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
       ${won && best !== undefined ? `<p class="bestline">${newBest ? `<span class="newbest">${esc(uiText(sk, "newBest"))}</span> ` : ""}${esc(uiText(sk, "best"))} ${formatTicks(best)}</p>` : ""}
-      ${s.stepOffer ? `<div class="stepoffer"><h3>Need a gentler mission?</h3><p>You have had ${MISSION_CONTROL_FAILS} tries here. Drop to ${esc(MODE_LABEL[s.stepOffer])} for this level? You keep your progress.</p>
+      ${s.stepOffer ? `<div class="stepoffer"><h3>Want to try an easier difficulty?</h3><p>You have had ${MISSION_CONTROL_FAILS} tries here. Drop to ${esc(MODE_LABEL[s.stepOffer])} for this level? You keep your progress.</p>
         <div class="row"><button data-a="stepno">Keep ${esc(MODE_LABEL[s.mode])}</button><button data-a="stepyes" class="go">Drop to ${esc(MODE_LABEL[s.stepOffer])}</button></div></div>` : ""}
       ${tip ? `<p class="tip"><b>${esc(uiText(sk, "tipLabel"))}:</b> ${esc(tip)}</p>` : ""}
       <div class="rate"><span>${esc(uiText(sk, "rateQuestion"))}</span>
