@@ -46,7 +46,7 @@ export type SimEvent =
   | { t: "objective"; id: string; kind: string; done: boolean; failed: boolean }
   // combat
   | { t: "downed"; at: Vec }
-  | { t: "hit"; target: "hostile" | "prey" | "base" | "barrier" | "player" | "resident" | "troop"; id: number; at: Vec; by: "player" | "resident" | "structure" | "troop" | "hostile" | "animal" }
+  | { t: "hit"; target: "hostile" | "prey" | "base" | "barrier" | "player" | "resident" | "troop"; id: number; at: Vec; by: "player" | "resident" | "structure" | "troop" | "hostile" | "animal"; /** a guard hit trimmed by guardArmour: the renderer shows a clink spark */ clink?: boolean }
   // `by` absent = the commander. kind = the shooter's hostile type, so skins can colour each species' bolt (#19).
   | { t: "shot"; from: Vec; to: Vec; id: number; by?: "hostile" | "structure" | "troop" | "resident"; kind?: string }
   | { t: "lunge"; id: number; at: Vec; to: Vec; windup: boolean }

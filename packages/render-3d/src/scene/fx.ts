@@ -21,6 +21,9 @@ const BOLT_FRIENDLY = new Color("#4da6ff");
 const BOLT_ENEMY = new Color("#ff4a3a");
 const tmpM = new Matrix4(), tmpQ = new Quaternion(), tmpE = new Euler(), tmpS = new Vector3(), tmpV = new Vector3();
 
+/** Pale steel and white-yellow, distinct from the white / accent hit burst. */
+export const CLINK_COLORS: readonly string[] = ["#fff6c4", "#d9e2ea", "#ffffff", "#b8c4cf"];
+
 export class Fx {
   private parts: Particle[] = [];
   private shells: { delay: number; age: number; x: number; z: number; y0: number; apex: number; fuse: number; c: string[]; done: boolean }[] = [];
@@ -76,6 +79,11 @@ export class Fx {
       const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
       this.spawn(at, new Vector3(Math.cos(a) * s, up * (0.6 + Math.random() * 0.6), Math.sin(a) * s), g, life * (0.7 + Math.random() * 0.5), size * (0.6 + Math.random() * 0.7), colors[i % colors.length]!, 0.6, Kind.Chip);
     }
+  }
+
+  /** Clink: a short pale steel / white-yellow spark where a guard's hit was trimmed by armour (replaces the normal hit flash). */
+  clink(at: Vector3): void {
+    this.burst(at, CLINK_COLORS, 5, 120, 70, 2.5, 0.16, 300);
   }
 
   /** Short visible shot: a streak of still particles from `from` to `to`, fading fast. */

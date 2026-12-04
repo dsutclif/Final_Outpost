@@ -4403,7 +4403,8 @@ export class Renderer3D implements Renderer {
         break;
       case "hit": {
         const target = String(e["target"]);
-        if (target === "hostile") fx.flash(`h:${String(e["id"])}`);
+        if (target === "hostile" && e["clink"] === true) fx.clink(up(at, 10));
+        else if (target === "hostile") fx.flash(`h:${String(e["id"])}`);
         else if (target === "prey") fx.flash(`p:${String(e["id"])}`);
         else if (target === "base") { fx.shake = Math.max(fx.shake, 5); fx.flash("player", 0.12); }
         else if (target === "player" && e["by"] === "animal") {
@@ -4413,7 +4414,7 @@ export class Renderer3D implements Renderer {
         if (e["by"] === "structure") this.flashNearestTurret(at);
         if (target !== "barrier" && e["by"] !== "player" && e["by"] !== "animal") this.hitBolt(e["by"], at);
         if (target === "hostile" || target === "prey") this.shooterAt(e["by"], at);
-        fx.burst(up(at, 10), [white, mix(t.accent, t.structure, 0.5)], 6, 90, 120, 3, 0.25);
+        if (!(target === "hostile" && e["clink"] === true)) fx.burst(up(at, 10), [white, mix(t.accent, t.structure, 0.5)], 6, 90, 120, 3, 0.25);
         break;
       }
       case "shot": {
