@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { content } from "@fo/content";
-import { COUNTER_PAD_MARGIN_S, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
+import { COUNTER_PAD_MARGIN_S, LEVERS_CADET, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
 
 // Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
 type Loose = Record<string, any>;
@@ -36,7 +36,8 @@ function stub(limits: Record<string, number | ((seed: number) => number)>): R1Pl
     const size = (ws[ws.length - 1]!.counts[RAIDER] ?? 0) / 10;
     const l = limits[bot];
     const lim = typeof l === "function" ? l(seed) : l ?? 0;
-    return { won: size <= lim + 1e-9, peakLive: 50, capS: 0 };
+    const won = size <= lim + 1e-9;
+    return { won, peakLive: 50, capS: 0, death: won ? -1 : ws.length - 1, goalUnmet: false };
   };
 }
 
@@ -75,10 +76,11 @@ describe("rule 1: floor-first sizing per mode", () => {
     expect(r.S_sep).toBeNull();
     expect(r.pool).toMatch(/not separated/);
   });
-  it("Cadet below 30/30 at every size: levers (a), (b), then pool, never shipped", () => {
+  it("Cadet below 30/30 at every size: levers (a), (b), composition, later, then pool, never shipped", () => {
     const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 0.1, average: 3, human: 5 }));
     expect(r.pool).toMatch(/^Cadet/);
-    expect(r.tries.map((t) => t.lever)).toEqual(["base", "prep", "stock"]);
+    expect(r.tries.map((t) => t.lever)).toEqual(["base", "prep", "stock", "composition", "later"]);
+    expect(r.pool).toContain("won 0/30: lost the measured wave 1 on 30 seeds (1,2,3,4,5,...) even at the lowest size: a bot or level defect, not the size");
   });
   it("a Captain run over the peak-live allowance fails the floor (amended rule 3)", () => {
     const play = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
@@ -189,5 +191,67 @@ describe("rule 4 computed: boss goal n = warlords on the last wave", () => {
     expect(bossGoal(m)).toBe(3);
     expect(m.goal).toEqual({ type: "boss", n: 3 });
     expect(m.objectives[0]).toEqual({ id: "main", kind: "boss", params: { n: 3 } });
+  });
+});
+
+describe("panel 2026-12-04 build failures: rules A, B, C", () => {
+  const ladder = { turrets_first: 16, without_turrets: 3, guards_first: 3, drones_first: 1 };
+  it("rule A: a defend slot passes the pre-tune screen at any D (feasible only); the D gate judges it after tuning; non-defend slots keep the pre-tune gate", () => {
+    expect(preTuneGate(true, 0.489, 0.219, 0.1)).toBeNull(); // Level 10's pre-tune D no longer kills the recipe
+    expect(preTuneGate(true, null, 0.219, 0.1)).toBe("feasibility");
+    expect(preTuneGate(false, 0.489, 0.219, 0.1)).toBe("D gate (pre-tune)");
+    expect(preTuneGate(false, 0.25, 0.219, 0.1)).toBeNull();
+    expect(postTuneGate(0.25, 0.219, 0.1)).toBeNull();
+    expect(postTuneGate(0.489, 0.219, 0.1)).toBe("D gate (post-tune)");
+  });
+  it("rule B: a saturated ladder (counter and H_other at the top) is extended above 16 and then separates", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 12, average: 16, human: 30 }));
+    expect(r.extended).toEqual([20]);
+    expect(r.saturated).toBeUndefined();
+    expect(r.H_other).toBe(16);
+    expect(r.S_sep).toBe(20);
+    expect(r.sizes).toEqual({ cadet: 12, pilot: 16, captain: 24 });
+    expect(r.pool).toBeNull();
+  });
+  it("rule B: saturated with no room above (live cap) pools fast as 'saturated' after the composition lever, before any floor runs", () => {
+    const phases: string[] = [];
+    const base = stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 12, average: 16, human: 30 });
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => {
+      phases.push(ph);
+      const size = ((x["waves"] as Loose[])[1]!.counts[RAIDER] ?? 0) / 10;
+      return { ...base(x, b, sd, ph), peakLive: size > 16 ? RULE1.peakLive + 1 : 50 };
+    });
+    expect(r.saturated).toBe(true);
+    expect(r.pool).toMatch(/^saturated: .*ladder top 16.*no room above: 20 is over the 200 live cap.*levers composition tried/);
+    expect(phases.some((p) => p.startsWith("r1-floor"))).toBe(false);
+  });
+  it("rule B: an unsaturated ladder that separates nowhere pools as 'not separated', not 'saturated'", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 3, without_turrets: 3, guards_first: 3, drones_first: 1, weak: 2.5, average: 3, human: 5 }));
+    expect(r.saturated).toBeUndefined();
+    expect(r.pool).toMatch(/^not separated \(ladder not saturated\)/);
+  });
+  it("rule C: Cadet levers include composition and a later wave start; the pool names the loss reason at the lowest size", () => {
+    expect(LEVERS_CADET).toEqual(["prep", "stock", "composition", "later"]);
+    // the weak stand-in loses the opening (wave 0) on seed 1 at every size of wave 1: not a sizing problem
+    const base = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => (b === "weak" && sd === 1 ? { won: false, peakLive: 50, capS: 0, death: 0, goalUnmet: false } : base(x, b, sd, ph)));
+    expect(r.cadetLoss).toMatch(/at the lowest size 0.25 the weak stand-in won 29\/30: lost an earlier wave \(wave 0\) on seed 1: a bot or level defect, not the size/);
+    expect(r.pool).toMatch(/^Cadet: .*levers prep, stock, composition, later tried; at the lowest size 0.25/);
+  });
+  it("rule C: the later lever moves the lost wave (and every later one) RULE1.laterStartS later; a stand-in that needed the time then clears", () => {
+    const base = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const t0 = level().waves[0].t;
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => {
+      const late = Number((x["waves"] as Loose[])[0]!.t) >= t0 + RULE1.laterStartS;
+      return b === "weak" && sd === 1 && !late ? { won: false, peakLive: 50, capS: 0, death: 0, goalUnmet: false } : base(x, b, sd, ph);
+    });
+    expect(r.pool).toBeNull();
+    expect(r.levers).toContain("later");
+    expect((r.manifest["waves"] as Loose[]).map((w) => w.t)).toEqual(level().waves.map((w: Loose) => w.t + RULE1.laterStartS));
+  });
+  it("rule C: lossReason classifies earlier-wave, measured-wave, goal and peak-live losses", () => {
+    expect(lossReason([{ seed: 3, death: 1, over: false, goalUnmet: false }], 1)).toMatch(/measured wave 1 on seed 3/);
+    expect(lossReason([{ seed: 2, death: -1, over: false, goalUnmet: true }], 1)).toMatch(/missed the goal on seed 2/);
+    expect(lossReason([{ seed: 4, death: 1, over: true, goalUnmet: false }], 1)).toMatch(/peak-live bound on seed 4/);
   });
 });

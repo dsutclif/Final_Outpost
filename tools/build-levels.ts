@@ -5,19 +5,19 @@ import { cpus } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTENT_VERSION, content } from "../packages/content/src/index.js";
-import { defendReport, tuneDefend, type DefendTuneReport } from "../packages/generator/src/defendTune.js";
+import { defendReport, postTuneGate, preTuneGate, tuneDefend, type DefendTuneReport } from "../packages/generator/src/defendTune.js";
 import { ENGINE_VERSION } from "../packages/sim/src/index.js";
 import { computeReference, type HistoryEntry, type Measurement, type Metrics } from "../packages/rater/src/index.js";
 import { recipeKey, recipeOf, sequenceRange, type LevelRequest, type RecipeRegister } from "../packages/sequencer/src/index.js";
 import { buildWithRerolls, describeRecipe, stopMessage, type SlotOutcome } from "./recipe-reroll.js";
-import { applyNightCadence, calibrationSample, dedupeTitles, generateDetailed, newSearchMemory, templateById, withWaveFallback, type Candidate, type CandidateRecord } from "../packages/generator/src/index.js";
+import { applyNightCadence, calibrationSample, dedupeTitles, generateDetailed, newSearchMemory, rateLevel, templateById, withWaveFallback, type Candidate, type CandidateRecord } from "../packages/generator/src/index.js";
 import { hashStr, mix } from "../packages/generator/src/rand.js";
 import { digestLog } from "./candidate-digest.js";
 import { VARIETY } from "../packages/rater/src/variety.js";
 import { varietyPass, type Signed } from "./variety-pass.js";
 
 // pnpm levels:build --from 6 --to 60 --out levels/packs/s1 [--jobs N] [--retries N] [--calibrate] [--verbose]
-//   [--target-offset X] [--no-doc] [--register path]
+//   [--target-offset X] [--no-doc] [--register path] [--max-recipes N]
 //
 // Sequencer -> generator -> rater for each index. Requests come from the sequencer with the earlier
 // requests as history, so every level can be generated independently: the CLI runs one child
@@ -79,6 +79,8 @@ export interface LevelResult {
   ratings: number;
   /** Defend levels: false where the denser waves failed and the level was built with today's wave sizing (outpost-ops#93). */
   denseWaves?: boolean;
+  /** Defend slots: the pre-tune rating's D (D is the post-tune rating, rule A). */
+  preTuneD?: number;
   /** Defend slots: the generator's tune (rule 1 sizes per mode, holds, floors, levers, flags; packages/generator/src/defendTune.ts defendReport). */
   defendTune?: DefendTuneReport;
 }
@@ -132,16 +134,22 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
     return { shipped, pick: shipped ?? best };
   };
   // Denser defend waves (outpost-ops#93): a recipe they fail is searched again with today's wave sizing (Doug, 2026-11-17).
+  // Rule A (panel 2026-12-04): one authority per quantity. For a defend slot the pre-tune check is a feasibility screen only (the search found a
+  // structurally valid candidate: verified, not trivial, not humanLost); the D gate rates the tuned level once, after tuneDefend (rule 1 resizes the
+  // waves, so the pre-tune D is the wrong object). Non-defend slots keep the D gate here.
   const failGap = register.settings.failGap;
-  const { result: { shipped, pick }, dense } = withWaveFallback(req.family === "defend" || req.secondary === "defend", search,
-    (s) => !s.pick || Math.abs(s.pick.rating.D - req.target) > failGap);
+  const defendSlot = req.family === "defend" || req.secondary === "defend";
+  const preTuneFails = (p: Candidate | null): boolean => preTuneGate(defendSlot, p ? p.rating.D : null, req.target, failGap) !== null;
+  const { result: { shipped, pick }, dense } = withWaveFallback(defendSlot, search, (s) => preTuneFails(s.pick));
   if (verbose && !dense && (req.family === "defend" || req.secondary === "defend")) process.stderr.write(`[${req.id}] built with today's wave sizing\n`);
   const level = { index, id: req.id, family: req.family, secondary: req.secondary, features: req.features, goalType: req.goalType, template: req.template, target: req.target };
   process.stdout.write(`CANDIDATES ${JSON.stringify(candidates.map((c) => ({ ...level, ...c })))}\n`);
   // The recipe failed (outpost-ops#198): nothing ships, or the closest level is further than the
   // register's failGap from its target. Nothing is written; the parent registers it and re-rolls.
-  if (!pick || Math.abs(pick.rating.D - req.target) > register.settings.failGap) {
-    process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, req, closestD: pick ? pick.rating.D : null, attempts, rejects, seconds: (Date.now() - t0) / 1000 })}\n`);
+  // A defend slot's D is judged after tuning (rule A); here it only needs a feasible candidate.
+  if (!pick || preTuneFails(pick)) {
+    const authority = preTuneGate(defendSlot, pick ? pick.rating.D : null, req.target, failGap);
+    process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, authority, req, closestD: pick ? pick.rating.D : null, attempts, rejects, seconds: (Date.now() - t0) / 1000 })}\n`);
     return;
   }
   let m = pick.manifest;
@@ -150,7 +158,8 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
   // (floor-first per mode, counter-pad rule, rule 4 goal, levers, Veteran trial flag) after the recipe search; a wave that cannot ship sends
   // the slot to the pool (the recipe failed: registered and re-rolled like any other failed recipe).
   let tune: DefendTuneReport | undefined;
-  if ((req.family === "defend" || req.secondary === "defend") && Array.isArray(m.waves) && m.waves.length > 0) {
+  let post: ReturnType<typeof rateLevel> | undefined;
+  if (defendSlot && Array.isArray(m.waves) && m.waves.length > 0) {
     const tagged = (s: string) => process.stderr.write(`[${req.id}] ${s}\n`);
     const tr = tuneDefend(m, content, {
       rule1: true, modes: true, reshape: true, fingerprint: { engine: ENGINE_VERSION, content: CONTENT_VERSION, level: req.id, seed: String(m.seed) },
@@ -160,23 +169,33 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
     tune = defendReport(tr);
     if (tr.pool !== undefined) {
       tagged(`POOL: ${tr.pool}`);
-      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, req, closestD: pick.rating.D, attempts, rejects: { ...rejects, defendPool: 1 }, pool: tr.pool, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
+      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, authority: "rule 1 pool", req, closestD: pick.rating.D, attempts, rejects: { ...rejects, defendPool: 1 }, pool: tr.pool, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
       return;
     }
     const params = { ...(tr.manifest["params"] as Record<string, number>) };
     const own = (pick.manifest.params as Record<string, number> | undefined)?.["defense.maxLive"];
     if (own === undefined) delete params["defense.maxLive"]; else params["defense.maxLive"] = own; // the tuner's measuring setting; the level keeps its own
     m = { ...(tr.manifest as unknown as typeof m), params } as typeof m;
+    // rule A: the D gate, once, on the tuned level (its waves carry the Pilot sizes); outside failGap of the sequencer target the slot pools and re-rolls
+    post = rateLevel(m, { history });
+    tagged(`post-tune D ${post.D.toFixed(3)} (pre-tune ${pick.rating.D.toFixed(3)}, target ${req.target}, failGap ${failGap})`);
+    if (postTuneGate(post.D, req.target, failGap)) {
+      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, authority: "D gate (post-tune)", req, closestD: post.D, preTuneD: pick.rating.D, attempts, rejects: { ...rejects, postTuneD: 1 }, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
+      return;
+    }
+    const rt = (m as unknown as { rating?: Record<string, unknown> }).rating;
+    const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+    if (rt) Object.assign(rt, { difficulty: r3(post.D), fun: r3(post.F), botMargin: r3(post.margin["good"] ?? 0), botsPassed: [...post.botsPassed] });
   }
   const file = `${m.id}.json`;
   writeFileSync(join(outDir, file), JSON.stringify(m, null, 2) + "\n");
-  const r = pick.rating;
+  const r = post ?? pick.rating;
   const res: LevelResult = {
     index, id: m.id, file, title: m.text["mars_greenhouse"]?.title ?? m.id, phase: req.phase, introduced: req.introduced,
     family: req.family, secondary: req.secondary, features: req.features, objectives: (m.objectives ?? []) as LevelResult["objectives"],
     stars: pick.stars, starsByRung: pick.starsByRung,
     modules: m.modules, goal: m.goal.type, template: req.template, target: req.target, D: r.D, F: r.F, onTarget: shipped !== null,
-    margin: r.margin, winRate: r.winRate, botsPassed: r.botsPassed, beats: r.beats, signature: r.signature, seconds: (Date.now() - t0) / 1000, seed: m.seed,
+    margin: r.margin, winRate: r.winRate, botsPassed: r.botsPassed, beats: r.beats, signature: r.signature, ...(post ? { preTuneD: pick.rating.D } : {}), seconds: (Date.now() - t0) / 1000, seed: m.seed,
     attempts, rejects, ratings, ...(req.family === "defend" || req.secondary === "defend" ? { denseWaves: dense } : {}), ...(tune ? { defendTune: tune } : {}),
   };
   process.stdout.write(`RESULT ${JSON.stringify({ ...res, req })}\n`);
@@ -279,7 +298,8 @@ async function main(): Promise<void> {
     const req = r["req"] as LevelRequest;
     if (r["failed"]) {
       const d = r["closestD"] as number | null;
-      console.log(`  L${i}: recipe failed (${d === null ? "nothing shipped" : `closest D=${d.toFixed(3)}, target ${req.target}`}) ${JSON.stringify(r["rejects"] ?? {})}`);
+      // which authority rejected (rule A): feasibility, the D gate (pre-tune for non-defend slots, post-tune for defend slots) or the rule 1 pool
+      console.log(`  L${i}: recipe failed [${String(r["authority"] ?? "D gate (pre-tune)")}] (${d === null ? "nothing shipped" : `closest D=${d.toFixed(3)}, target ${req.target}`})${r["pool"] ? ` pool: ${String(r["pool"])}` : ""} ${JSON.stringify(r["rejects"] ?? {})}`);
       return { req, ok: false, closestD: d, seeds: r["attempts"] as number, rejects: r["rejects"] as Record<string, number> };
     }
     const { req: _req, ...lr } = r as unknown as LevelResult & { req: LevelRequest };
@@ -289,6 +309,8 @@ async function main(): Promise<void> {
   const rep = await buildWithRerolls({
     indices, register, engine: ENGINE_VERSION, jobs, date: new Date(t0).toISOString().slice(0, 10),
     requests: requestsFor(indices, Number(offset)), build,
+    // --max-recipes N: per-slot recipe cap (panel 2026-12-04); default the register's maxRerolls + 1
+    ...(arg("--max-recipes") ? { maxRecipes: Math.max(1, Number(arg("--max-recipes"))) } : {}),
     // written whole then renamed, so a worker starting meanwhile never reads half a file
     onRegister: (_e, reg) => { writeFileSync(`${registerPath}.tmp`, JSON.stringify(reg, null, 2) + "\n"); renameSync(`${registerPath}.tmp`, registerPath); },
     onEvent: (ev) => {

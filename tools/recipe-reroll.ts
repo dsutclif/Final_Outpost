@@ -51,6 +51,8 @@ export interface RerollOptions<R> {
   /** Persist the register after an entry is added. */
   onRegister?: (entry: RegisterEntry, register: RecipeRegister) => void;
   onEvent?: (ev: RerollEvent) => void;
+  /** Per-slot recipe cap (panel 2026-12-04: one slot cannot burn hours): the build stops once a slot has failed this many recipes. Default: the register's maxRerolls + 1. */
+  maxRecipes?: number;
 }
 
 export const describeRecipe = (r: Recipe): string =>
@@ -95,9 +97,10 @@ export async function buildWithRerolls<R>(o: RerollOptions<R>): Promise<RerollRe
     const failed = [...(report.failedRecipes.get(i) ?? []), recipe];
     report.failedRecipes.set(i, failed);
     const gap = out.closestD === null ? "nothing shipped" : `closest D ${out.closestD.toFixed(3)} vs target ${out.req.target}`;
-    if (failed.length > o.register.settings.maxRerolls) {
+    const cap = o.maxRecipes ?? o.register.settings.maxRerolls + 1;
+    if (failed.length >= cap) {
       report.events.push({ index: i, id: out.req.id, from: recipe, to: null, reason: gap });
-      stop(i, `${failed.length} recipes failed (cap ${o.register.settings.maxRerolls} re-rolls)`);
+      stop(i, `${failed.length} recipes failed (cap ${o.maxRecipes !== undefined ? `${cap} recipes per slot` : `${o.register.settings.maxRerolls} re-rolls`})`);
       return;
     }
     let next: Map<number, LevelRequest>;

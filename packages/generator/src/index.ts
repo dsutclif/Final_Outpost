@@ -861,3 +861,11 @@ export function calibrationSample(req: GenRequest, opts: { content?: Content } =
 export { BASE_BUILD_SCALE, GAME_PAD, PLOT_PADS, computePlots, modelBounds, type PlotData, type PlotInput } from "./plots.js";
 export { padVisibility, padVisibilityReport, flattenHidingScrap, occluders, viewOf, hides, segHitsBox, discPoints, SIGHT, HIDDEN_AT, PAD_RADIUS, type PadView, type PadVisibilityReport, type ViewEnt, type ViewOpts, type Occluder } from "./viewVisibility.js";
 export { bandHalf, inDifficultyBand, type BandData } from "./band.js";
+
+/** One full rating of a finished level (the search's full-seed rating, generator reference stats). Rule A (panel 2026-12-04): the D gate rates
+ * a defend slot once, on the tuned level rule 1 ships (its waves carry the Pilot sizes), not on the pre-tune candidate. */
+export function rateLevel(m: Manifest, opts: { history?: RaterHistory[]; content?: Content } = {}): Rating {
+  const c = opts.content ?? defaultContent;
+  const ms = measure(m, { content: c, refSeeds: GEN.search.fullSeeds.ref, otherSeeds: GEN.search.fullSeeds.other, ...(opts.history ? { history: opts.history } : {}) });
+  return score(ms, { content: c, reference: GENERATOR_REFERENCE });
+}
