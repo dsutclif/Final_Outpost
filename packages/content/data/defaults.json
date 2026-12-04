@@ -1,5 +1,6 @@
 {
   "combat.traits": 0,
+  "combat.legacy": 0,
   "player.speed": 155,
   "player.radius": 12,
   "player.actInterval": 0.05,

@@ -10,6 +10,7 @@ import {
   type Manifest,
 } from "@fo/content";
 import { FP, METER_MAX, TPS, fp, perTick, ratio, ticks, type Vec } from "./fixed.js";
+import { isLegacyLevel, legacyContent } from "./legacyStats.js";
 
 // Compilation turns the human-unit content (seconds, world units, decimal
 // ratios) plus a manifest into integer constants the sim reads every tick.
@@ -370,6 +371,8 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
   if (manifest.contentVersion !== c.version) {
     throw new Error(`${manifest.id}: pinned to content ${manifest.contentVersion}, loaded ${c.version}`);
   }
+  // story levels (and any level with combat.legacy 1) keep the defence stats they were built on
+  if (isLegacyLevel(manifest.id, manifest.params as Record<string, number>)) c = legacyContent(c);
   const param = (key: string): number => {
     const v = manifest.params[key] ?? c.defaults[key];
     if (v === undefined) throw new Error(`${manifest.id}: no value for param ${key}`);
