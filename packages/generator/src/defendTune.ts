@@ -132,9 +132,12 @@ export interface TuneResult {
   warnings: string[];
 }
 
+/** Combat traits for a level: its own `combat.traits` param, else the content default. */
+export function levelTraits(m: Json, c: Content): number { return Number((m["params"] as Json | undefined)?.["combat.traits"] ?? c.defaults?.["combat.traits"] ?? 0); }
+
 /** Can the only-X bot for strategy s (its defence class, or the commander's own hit) damage attacker type t at all? Hit - armour > 0;
  * drone troops also lose troopArmour. The full bot buys every class, so it can hurt anything any class can. */
-export function canHurt(c: Content, s: string, t: string): boolean {
+export function canHurt(c: Content, s: string, t: string, traits: number = Number(c.defaults?.["combat.traits"] ?? 0)): boolean {
   const h = (c.hostiles[t] ?? {}) as Json;
   const arm = Number(h["armour"] ?? 0), ta = Number(h["troopArmour"] ?? 0);
   const hit: Record<string, number> = {
@@ -144,7 +147,7 @@ export function canHurt(c: Content, s: string, t: string): boolean {
   };
   if (Number(c.defaults?.["player.attackDamage"] ?? 1) - arm > 0) return true;
   // guards pierce armour under combat.traits bit 2 (sim combat.ts landed)
-  const armOf = (k: string): number => (k === "guards_first" && (Number(c.defaults?.["combat.traits"] ?? 0) & 2) ? 0 : arm);
+  const armOf = (k: string): number => (k === "guards_first" && (traits & 2) ? 0 : arm);
   return s === "full" ? Object.entries(hit).some(([k, x]) => x - armOf(k) > 0) : (hit[s] ?? 0) - armOf(s) > 0;
 }
 
@@ -389,7 +392,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         if ((s as string) === "full") return x;
         for (const w of (x["waves"] as Json[]).slice(0, k)) {
           const cs = w["counts"] as Record<string, number>;
-          for (const t of Object.keys(cs)) if (!canHurt(c, s, t)) delete cs[t];
+          for (const t of Object.keys(cs)) if (!canHurt(c, s, t, levelTraits(m, c))) delete cs[t];
           if (Object.keys(cs).length === 0) cs["hostile.creature"] = 1;
         }
         return x;
@@ -415,7 +418,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
             const x = setWave(cutToWave(probe, k), g);
             if (!s.startsWith("without_") && !s.startsWith("full")) for (const w of (x["waves"] as Json[]).slice(0, k)) {
               const cs = w["counts"] as Record<string, number>;
-              for (const t of Object.keys(cs)) if (!canHurt(c, s, t)) delete cs[t];
+              for (const t of Object.keys(cs)) if (!canHurt(c, s, t, levelTraits(m, c))) delete cs[t];
               if (Object.keys(cs).length === 0) cs["hostile.creature"] = 1;
             }
             return play(x, s, sd, g);

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { playBot, PROFILES, FULL_BOT } from "../packages/bots/src/index.js";
 import { TPS } from "../packages/sim/src/index.js";
+import { content } from "../packages/content/src/index.js";
+import { applyStep } from "./rps-steps.js";
 import { modeManifest, type ModeName } from "../packages/generator/src/defendTune.js";
 
 // Defend Phase 1: one mode's stand-in on a tuned manifest, seeds a..b; prints per run the result, wave of death, base hp and towers per wave, buys.
@@ -9,6 +11,7 @@ const args = process.argv.slice(2).filter((a) => a !== "--");
 const sv = (n: string, d: string): string => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1]! : d; };
 const file = args.find((a) => a.endsWith(".json"))!;
 const mode = sv("mode", "cadet") as ModeName, bot = sv("bot", "weak");
+if (args.includes("--stepd")) applyStep(content, "D"); // step D unit stats (tower damage 4, warlord plating 9) patched at run time; traits and commander intervals come from the level params
 const m = modeManifest(JSON.parse(readFileSync(file, "utf8")), mode);
 const last = Math.max(...(m["waves"] as { t?: number }[]).map((w) => Number(w.t ?? 0)));
 let wins = 0, n = 0, s2 = 0, s3 = 0;
