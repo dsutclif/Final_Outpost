@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { content } from "@fo/content";
-import { COUNTER_PAD_MARGIN_S, LEVERS_CADET, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
+import { COUNTER_PAD_MARGIN_S, LEVERS_CADET, LEVERS_SATURATED, RULE1, openingAfford, openingFloor, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
 
 // Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
 type Loose = Record<string, any>;
@@ -222,7 +222,7 @@ describe("panel 2026-12-04 build failures: rules A, B, C", () => {
       return { ...base(x, b, sd, ph), peakLive: size > 16 ? RULE1.peakLive + 1 : 50 };
     });
     expect(r.saturated).toBe(true);
-    expect(r.pool).toMatch(/^saturated: .*ladder top 16.*no room above: 20 is over the 200 live cap.*levers composition tried/);
+    expect(r.pool).toMatch(/^saturated: .*ladder top 16.*no room above: 20 is over the 200 live cap.*levers composition, denser tried/);
     expect(phases.some((p) => p.startsWith("r1-floor"))).toBe(false);
   });
   it("rule B: an unsaturated ladder that separates nowhere pools as 'not separated', not 'saturated'", () => {
@@ -253,5 +253,67 @@ describe("panel 2026-12-04 build failures: rules A, B, C", () => {
     expect(lossReason([{ seed: 3, death: 1, over: false, goalUnmet: false }], 1)).toMatch(/measured wave 1 on seed 3/);
     expect(lossReason([{ seed: 2, death: -1, over: false, goalUnmet: true }], 1)).toMatch(/missed the goal on seed 2/);
     expect(lossReason([{ seed: 4, death: 1, over: true, goalUnmet: false }], 1)).toMatch(/peak-live bound on seed 4/);
+  });
+});
+
+describe("panel 2026-12-04 opening and saturation", () => {
+  const SW = "hostile.swarmling";
+  /** Opening stub: the run cut to wave 0 has size = its mites over the base 70; each stand-in wins up to its limit (a function of the wave 0 start time). */
+  const opening = (limits: Record<string, (t0: number) => number>): R1Play => (x, bot) => {
+    const ws = x["waves"] as Loose[];
+    const size = (ws[0]!.counts[SW] ?? 0) / 70, lim = limits[bot]?.(Number(ws[0]!.t)) ?? 0;
+    const won = size <= lim + 1e-9;
+    return { won, peakLive: 50, capS: 0, death: won ? -1 : 0, goalUnmet: false };
+  };
+  it("opening: an opening the weak stand-in loses is cut to the largest ladder size each stand-in meets its floor at, never above 0.8 x full hold", () => {
+    const r = openingFloor(level(), content, opening({ weak: () => 0.5, average: () => 1, human: () => 1.5 }), { cap: 4 });
+    expect(r.pool).toBeNull();
+    expect(r.delay).toBe(0);
+    expect(r.sizes).toEqual({ cadet: 0.5, pilot: 1, captain: 1.5 });
+    const capped = openingFloor(level(), content, opening({ weak: () => 9, average: () => 9, human: () => 9 }), { cap: 1.25 });
+    expect(capped.sizes).toEqual({ cadet: 1.25, pilot: 1.25, captain: 1.25 });
+  });
+  it("opening: the first required purchase is afforded from start salvage + piles at the content pile rate", () => {
+    const lv = level();
+    lv.entities = lv.entities.filter((e: Loose) => e.build === "struct.ranged_defense" || e.type === "node.salvage_pile").map((e: Loose) => (e.cost ? { ...e, cost: { "res.salvage": 20 } } : e));
+    const rate = Number((content.nodes["node.salvage_pile"] as Loose).rate);
+    expect(openingAfford(lv, content)).toBe(Math.ceil(20 / rate));
+    lv.params["start.salvage"] = 25;
+    expect(openingAfford(lv, content)).toBe(0);
+  });
+  it("opening: a weak stand-in that loses at the lowest size gets the opening delayed (>= laterStartS, income-derived), then clears", () => {
+    const lv = level();
+    lv.entities = lv.entities.filter((e: Loose) => e.build === "struct.ranged_defense" || e.type === "node.salvage_pile").map((e: Loose) => (e.cost ? { ...e, cost: { "res.salvage": 20 } } : e));
+    const afford = openingAfford(lv, content)!;
+    const t1 = Math.max(lv.waves[0].t + RULE1.laterStartS, afford + COUNTER_PAD_MARGIN_S);
+    const r = openingFloor(lv, content, opening({ weak: (t) => (t >= t1 ? 1 : 0.1), average: () => 2, human: () => 3 }), { cap: 4 });
+    expect(r.pool).toBeNull();
+    expect(r.delay).toBe(t1 - lv.waves[0].t);
+    expect((r.manifest["waves"] as Loose[]).map((w) => w.t)).toEqual(lv.waves.map((w: Loose) => w.t + r.delay));
+    expect(r.sizes.cadet).toBe(1);
+    expect(r.flags[0]).toMatch(/^lever later \(opening\)/);
+  });
+  it("opening: still lost at the lowest size after the delay: pool", () => {
+    const r = openingFloor(level(), content, opening({ weak: () => 0.1, average: () => 2, human: () => 3 }), { cap: 4 });
+    expect(r.pool).toMatch(/^opening: .*at the lowest size 0.25 the weak stand-in won 0\/30.*\(after lever later \(opening\)/);
+  });
+  it("saturation: composition first, then denser spawns (ladder re-run at the shorter gap), then pool", () => {
+    expect(LEVERS_SATURATED).toEqual(["composition", "denser"]);
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 }));
+    expect(r.saturated).toBe(true);
+    expect(r.spawnBound).toBe(64); // 10 raiders x 64 x 0.2 s = 128 s > 120
+    expect(r.tries.map((t) => t.lever).filter((l) => l !== "base")).toEqual(["composition", "denser"]);
+    expect(r.pool).toMatch(/^saturated: .*levers composition, denser tried/);
+  });
+  it("saturation: denser spawns that make the wave threaten the other bots separate it; the shorter gap ships, peak live within the cap", () => {
+    const sat = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 });
+    const dense = stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 12, average: 16, human: 30 });
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => (Number((x["waves"] as Loose[])[1]!.gap) < 0.2 ? dense : sat)(x, b, sd, ph));
+    expect(r.pool).toBeNull();
+    expect(r.levers).toContain("denser");
+    const gap = Number((r.manifest["waves"] as Loose[])[1]!.gap);
+    expect(gap).toBeLessThan(0.2);
+    expect(10 * Math.max(...RULE1.ladderExtend) * gap).toBeLessThanOrEqual(RULE1.spawnSecondsMax);
+    expect(r.S_sep).toBe(20);
   });
 });

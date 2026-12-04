@@ -140,6 +140,8 @@ export interface TuneResult {
   warnings: string[];
   /** Rule 1 (option rule1): one entry per scored hard-counter wave. */
   rule1?: Rule1Wave[];
+  /** Rule 1 for the opening (option rule1): wave 0's per-mode floor sizes, any delay, or its pool reason. */
+  opening?: Rule1Opening;
   /** The counter-pad rule (option rule1): one row per hard-counter wave, as applied before sizing; and the check at the final sizes. */
   counterPads?: { applied: CounterPadRow[]; final: CounterPadRow[] };
   /** Set when a wave cannot ship under rule 1: the slot goes to the level pool. */
@@ -413,6 +415,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     return { won: y.won, peakLive: y.defend?.peakLive ?? 0, capS: y.defend?.capSeconds ?? 0, counters: lb ? countersAt(y.defend, lb.counter, ws1.length - 1) : 0, death: y.defend?.waveOfDeath ?? -1, goalUnmet: y.defend?.goalUnmet ?? false };
   };
   const rule1: Rule1Wave[] = [];
+  let openingOut: Rule1Opening | undefined;
   let pool: string | undefined;
   // the counter-pad rule (panel 2026-12-04 item 7) runs per hard-counter wave inside floorFirst, its N taken from the counter bot at S_sep
   const padRows: CounterPadRow[] | undefined = o.rule1 && !o.playFn ? [] : undefined;
@@ -425,7 +428,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const gMax = Math.max(1, MAX_SPAWNS / nSpawn);
     const budget = budgetBefore(m, k, c);
     const fb = firstBuys(m, k);
-    // scored: every strategy can afford its first purchase before the wave. Wave 0 is the opening and never scored.
+    // scored: every strategy can afford its first purchase before the wave. Wave 0 is the opening: never scored for separation; under rule 1 it is
+    // scored for floors only (openingFloor, below).
     const scored = k >= 1 && ss.every((s) => budget >= fb[s]);
     const counter = o.counterSize !== false && scored ? COUNTER_OF[String(waves[k]!["shape"] ?? "")] : undefined;
     const setWave = (x: Json, g: number): Json => {
@@ -461,10 +465,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       }
       if (r.levers.length || r.pads?.opened.length || r.pads?.shifted) {
         // a lever or the counter-pad rule changed the level (wave times, pads, pile stock or this wave's composition): take it over in place
-        (r.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; if (i === k) waves[i]!["counts"] = w["counts"]; });
+        // (the "denser" saturation lever also shortens this wave's gap)
+        (r.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; if (i === k) { waves[i]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[i]!["gap"] = w["gap"]; } });
         const ents = m["entities"] as Json[];
         ents.splice(0, ents.length, ...(r.manifest["entities"] as Json[]));
-        (probe["waves"] as Json[]).forEach((w, i) => { w["t"] = waves[i]!["t"]; });
+        (probe["waves"] as Json[]).forEach((w, i) => { w["t"] = waves[i]!["t"]; if (i === k && waves[i]!["gap"] !== undefined) w["gap"] = waves[i]!["gap"]; });
         probe["entities"] = JSON.parse(JSON.stringify(ents));
       }
       const notes1 = [`rule 1: H_ctr ${r.H_ctr} H_other ${r.H_other} S_sep ${r.S_sep ?? "none"}; sizes ${Object.entries(r.sizes).map(([md, x]) => `${md} ${x}`).join(", ")}`, ...r.flags];
@@ -582,12 +587,32 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         final = r.hold;
       }
     }
+    // rule 1, the opening (panel 2026-12-04 opening-saturation item 1): wave 0 is scored for floors only (no separation). Size per mode =
+    // min(0.8 x full hold, the largest ladder size the mode's stand-in meets its floor at); the weak stand-in failing at the lowest size moves it later; then pool.
+    let opening: Rule1Opening | undefined;
+    if (o.rule1 && !o.playFn && k === 0) {
+      opening = openingFloor(m, c, play1, { cap: final, ...(pin !== undefined ? { pin } : {}), ...(o.rule1Log ? { log: o.rule1Log } : {}) });
+      openingOut = opening;
+      if (opening.delay) {
+        (opening.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; });
+        (probe["waves"] as Json[]).forEach((w, i) => { w["t"] = waves[i]!["t"]; });
+      }
+      if (opening.pool !== null) {
+        pool = `wave 0: ${opening.pool}`;
+        warnings.push(`POOL ${pool}`);
+        out.push({ k, holds, final: 0, counts: { ...tpl }, budget, firstBuy: fb, scored, notes: [...notes, ...opening.flags, `POOL: ${opening.pool}`], ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) });
+        break;
+      }
+      notes.push(`opening rule 1: cap ${final.toFixed(2)}; sizes ${Object.entries(opening.sizes).map(([md, x]) => `${md} ${x}`).join(", ")}`, ...opening.flags);
+      final = opening.sizes.pilot!;
+    }
     const counts = scaleShaped(tpl, final, c, pin);
     waves[k]!["counts"] = counts;
-    if (gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
+    if (gap0 !== undefined && !opening) waves[k]!["gap"] = scaleGap(gap0, final); // the opening keeps its base gap (its floors were measured there)
+    if (opening) setWaveModeSizes(m, k, opening.sizes, final);
     const minHold = Math.min(...ss.map((s) => holds[s]!.hold));
     setWave(probe, Math.max(lo0, Math.min(final, minHold / sep))); // one cliff x seed noise (the separation floor) under the weakest hold, so every only-X bot survives the history
-    if (!scored) notes.push(k === 0 ? "opening (not scored)" : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
+    if (!scored) notes.push(k === 0 ? (opening ? "opening (floors only)" : "opening (not scored)") : `not scored: ${ss.filter((s) => budget < fb[s]).map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget})`);
     const tw: TuneWave = { k, holds, final, counts, budget, firstBuy: fb, scored, notes, ...(perSeed ? { perSeed } : {}), ...(fullHold ? { full: fullHold } : {}), ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) };
     out.push(tw);
     if (o.perMode && o.modeSizes && scored) { const sz = o.modeSizes(tw); if (sz) setWaveModeSizes(m, k, sz, final); }
@@ -678,7 +703,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     padFinal = counterPads(m, c, need, false);
     for (const r of padFinal) if (!r.ok) warnings.push(`wave ${r.k}: COUNTER-PADS at final sizes: afford at ${r.afford} s, wave at ${r.t} s`);
   }
-  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, warnings, ...(o.rule1 ? { rule1, ...(padRows ? { counterPads: { applied: padRows, final: padFinal ?? [] } } : {}) } : {}), ...(pool !== undefined ? { pool } : {}), ...(levelRules.length ? { levelRules } : {}), ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}), ...(coreOut ? { core: coreOut } : {}) };
+  return { id: String(m["id"] ?? ""), waves: out, verdict, rules, manifest: m, warnings, ...(o.rule1 ? { rule1, ...(openingOut ? { opening: openingOut } : {}), ...(padRows ? { counterPads: { applied: padRows, final: padFinal ?? [] } } : {}) } : {}), ...(pool !== undefined ? { pool } : {}), ...(levelRules.length ? { levelRules } : {}), ...(gate ? { gate } : {}), ...(modes ? { modes } : {}), ...(dial !== undefined ? { dial } : {}), ...(coreOut ? { core: coreOut } : {}) };
 }
 
 // ---- Defend rule 1 (floor-first), rule 1b stand-ins, amended rules 3 and 5, and the counter-pad rule ----
@@ -722,14 +747,16 @@ export const RULE1 = {
 /** Stand-in profile per mode (rule 1b bots): weak lags 2 counter buys, average 1, human 0. */
 export const STAND_IN: Record<ModeName, string> = { cadet: "weak", pilot: "average", captain: "human" };
 
-export type Rule1Lever = "prep" | "stock" | "composition" | "later";
+export type Rule1Lever = "prep" | "stock" | "composition" | "later" | "denser";
 /** Revised rule 1 conflict ladder (S_floor < S_sep): one lever per try, in this order. */
 export const LEVERS_CONFLICT: readonly Rule1Lever[] = ["prep", "stock", "composition"];
 /** Rule 1 Cadet failure (below 30/30 at every size): levers (a), (b), then (rule C, panel 2026-12-04) composition and a later start of the wave
  * the weak stand-in loses at the lowest size; never ship otherwise. */
 export const LEVERS_CADET: readonly Rule1Lever[] = ["prep", "stock", "composition", "later"];
-/** Rule B: a saturated ladder (no room above the top, or still saturated after extending it) gets one more ladder, the composition lever, then pools. */
-export const LEVERS_SATURATED: readonly Rule1Lever[] = ["composition"];
+/** Rule B / saturation (panel 2026-12-04 opening-saturation item 2): a saturated ladder (no room above the top, or still saturated after extending it)
+ * tries, one per try: (a) composition (tougher units only the counter handles well; no extra spawn load), (b) denser spawns (a shorter gap, the ladder
+ * re-run at that gap, the peak-live cap still binding); then pools. The 120 s spawn bound and the 200 live cap are never raised; no burst split. */
+export const LEVERS_SATURATED: readonly Rule1Lever[] = ["composition", "denser"];
 /** Rule 2 (no size separates), the levers that are data on the same map, in rule 2's order: (1) composition, (4) start stock, (5) wave timing. */
 export const LEVERS_NO_SEPARATION: readonly Rule1Lever[] = ["composition", "stock", "prep"];
 
@@ -771,6 +798,8 @@ export interface Rule1Wave {
   saturated?: boolean;
   /** Rule B: the sizes added above the ladder top. */
   extended?: number[];
+  /** The first ladder size refused by the spawn bound (the ladder stopped there; the "denser" lever can make room). */
+  spawnBound?: number;
   /** Rule C: why the weak stand-in loses at the lowest size (set when Cadet finds no size). */
   cadetLoss?: string;
   /** The counter-pad rule for this wave (item 7): N from the counter bot at S_sep, pads opened, wave start shifted (the prep lever). */
@@ -780,6 +809,26 @@ export interface Rule1Wave {
 }
 
 const r1clone = (x: Json): Json => JSON.parse(JSON.stringify(x)) as Json;
+
+type FloorRun = Rule1Floor & { ok: boolean; losses: { seed: number; death: number; over: boolean; goalUnmet: boolean }[] };
+/** One stand-in floor measurement: mode's stand-in on level x (cut to wave k, the measured wave at size s), seeds 1..floorSeeds, stopping once the
+ * floor is reached or out of reach (`full`: all seeds, for the loss log); a run over the peak-live allowance fails it. */
+function standInFloor(play: R1Play, x: Json, mode: ModeName, k: number, s: number, full: boolean, log: (s: string) => void): FloorRun {
+  const target = RULE1.floors[mode];
+  let won = 0, n = 0, over = false;
+  const seeds: string[] = [];
+  const losses: FloorRun["losses"] = [];
+  for (let sd = 1; sd <= RULE1.floorSeeds; sd++) {
+    const r = play(x, STAND_IN[mode], sd, `r1-floor-${mode}-w${k}`);
+    n++;
+    const overNow = r.capS > RULE1.capSeconds[mode] || r.peakLive > RULE1.peakLive;
+    if (overNow) over = true;
+    if (r.won && !over) won++; else { seeds.push(String(sd)); losses.push({ seed: sd, death: r.won ? -1 : r.death ?? -1, over: overNow, goalUnmet: !r.won && r.goalUnmet === true }); }
+    if (!full && (over || won >= target && n >= RULE1.floorSeeds || n - won > RULE1.floorSeeds - target)) break;
+  }
+  log(`w${k} ${mode} ${STAND_IN[mode]} at ${s}: ${won}/${n}${over ? " (over the peak-live bound)" : ""}`);
+  return { size: s, wins: won, runs: n, seeds: seeds.length ? `lost ${seeds.join(",")}` : "none lost", ok: !over && won >= target && n === RULE1.floorSeeds, losses };
+}
 const spawnSeconds = (counts: Record<string, number>, gap: number): number => Object.values(counts).reduce((a, n) => a + n, 0) * gap;
 
 /** Lever (a), prep (panel 2026-12-04 item 7): the counter-pad shift. Wave k's counter pads for n counters open (the first hard-counter wave's at level
@@ -823,8 +872,127 @@ export function leverLater(m: Json, j: number): string | null {
   return `later: waves ${j}+ start ${RULE1.laterStartS} s later`;
 }
 
-function applyLever(m: Json, k: number, c: Content, counter: ModelStrategy, lever: "stock" | "composition" | "later", laterFrom = k): string | null {
-  return lever === "stock" ? leverStock(m, k, c, counter) : lever === "later" ? leverLater(m, laterFrom) : leverComposition(m, k, c);
+// ---- The opening wave (wave 0): floors only (panel 2026-12-04 opening-saturation item 1) ----
+
+/** When a stand-in can first afford its first required purchase for the opening: the cheapest first buy of a defence class that can hurt every
+ * attacker type in wave 0, paid from the start salvage and then the salvage piles gathered at the content's pile rate. Null when it cannot be
+ * computed (no such purchase on the level, or start salvage + piles never cover it): the caller falls back to RULE1.laterStartS. */
+export function openingAfford(m: Json, c: Content): number | null {
+  const w = (m["waves"] as Json[])[0];
+  if (!w) return null;
+  const types = Object.entries(w["counts"] as Record<string, number>).filter(([, n]) => n > 0).map(([t]) => t);
+  const fb = firstBuys(m, 0), traits = levelTraits(m, c);
+  const prices = (GAP_STRATEGIES as readonly ModelStrategy[]).filter((s) => types.every((t) => canHurt(c, s, t, traits))).map((s) => fb[s]).filter(Number.isFinite);
+  if (prices.length === 0) return null;
+  const price = Math.min(...prices);
+  const start = Number(m["params"]?.["start.salvage"] ?? m["params"]?.["start.currency"] ?? 0);
+  if (start >= price) return 0;
+  const def = Number(c.nodes[PILE]?.stock ?? 0), rate = Number((c.nodes[PILE] as Json | undefined)?.["rate"] ?? 0);
+  const piles = (m["entities"] as Json[]).filter((e) => e["type"] === PILE).reduce((a, e) => a + Number(e["stock"] ?? def), 0);
+  if (rate <= 0 || start + piles < price) return null;
+  return Math.ceil((price - start) / rate);
+}
+
+/** The "later" lever applied to the opening: wave 0 (and every later wave, by the same shift) starts at max(now + RULE1.laterStartS, the time the
+ * stand-in affords its first required purchase + COUNTER_PAD_MARGIN_S). laterStartS is the minimum shift and the fallback when income cannot be computed. */
+export function leverOpeningLater(m: Json, c: Content): string | null {
+  const ws = m["waves"] as Json[];
+  if (ws.length === 0) return null;
+  const t0 = Number(ws[0]!["t"] ?? 0), afford = openingAfford(m, c);
+  const t1 = afford === null ? t0 + RULE1.laterStartS : Math.max(t0 + RULE1.laterStartS, afford + COUNTER_PAD_MARGIN_S);
+  const d = Math.ceil(t1 - t0);
+  for (const w of ws) w["t"] = Number(w["t"] ?? 0) + d;
+  return `later (opening): waves 0+ start ${d} s later (wave 0 at ${t0 + d} s; first purchase affordable at ${afford === null ? "unknown, fallback" : `${afford} s`})`;
+}
+
+export interface Rule1Opening {
+  /** The cap: holdMargin (0.8) x the full bot's hold on the opening (multiple of the base wave). */
+  cap: number;
+  /** Per mode: the largest ladder size <= cap where the mode's stand-in meets its floor (Pilot >= Cadet, Captain >= Pilot). */
+  sizes: Partial<Record<ModeName, number>>;
+  floors: Partial<Record<ModeName, Rule1Floor>>;
+  /** Seconds the opening (and every later wave) was moved later; 0 = not moved. */
+  delay: number;
+  flags: string[];
+  /** Set when the weak stand-in still loses the opening at the lowest size after the delay: the slot goes to the pool. */
+  pool: string | null;
+  manifest: Json;
+}
+
+/**
+ * Rule 1 for the opening (wave 0): a scored-for-floors wave, never used for separation (no counter requirement, no ladder bots). Size per mode =
+ * min(cap, the largest ladder size where the mode's stand-in meets its floor: Cadet weak 30/30, Pilot average 27/30, Captain human 24/30). If the
+ * weak stand-in fails at the lowest size, the opening starts later (leverOpeningLater) and is measured once more; still failing: pool.
+ */
+export function openingFloor(m0: Json, c: Content, play: R1Play, o: { cap: number; pin?: number; levers?: boolean; log?: (s: string) => void }): Rule1Opening {
+  const m = r1clone(m0);
+  const w = (m["waves"] as Json[])[0]!;
+  const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0);
+  const log = o.log ?? (() => {});
+  const sized = (s: number, mode: ModeName): Json => {
+    const x = applyModeOverlay(cutToWave(m, 0), mode);
+    (x["waves"] as Json[])[0]!["counts"] = scaleShaped(base, s, c, o.pin);
+    return x;
+  };
+  const fits = (s: number): boolean => spawnSeconds(scaleShaped(base, s, c, o.pin), gap) <= RULE1.spawnSecondsMax;
+  const cands = [...new Set([...RULE1.ladder.filter((s) => s <= o.cap + 1e-9), ...(o.cap > 0 ? [o.cap] : [])])].filter(fits).sort((a, b) => b - a);
+  const memo = new Map<string, FloorRun>();
+  const floorAt = (mode: ModeName, s: number, full = false): FloorRun => {
+    const key = `${mode}@${s}${full ? "!" : ""}`;
+    if (!memo.has(key)) memo.set(key, standInFloor(play, sized(s, mode), mode, 0, s, full, log));
+    return memo.get(key)!;
+  };
+  const largest = (mode: ModeName, min = 0): FloorRun | null => { for (const s of cands) { if (s < min - 1e-9) break; const f = floorAt(mode, s); if (f.ok) return f; } return null; };
+  const out: Rule1Opening = { cap: o.cap, sizes: {}, floors: {}, delay: 0, flags: [], pool: null, manifest: m };
+  const cadet = largest("cadet");
+  if (!cadet) {
+    const lowest = cands[cands.length - 1];
+    const low = lowest === undefined ? null : floorAt("cadet", lowest, true);
+    const why = low ? `at the lowest size ${lowest} the weak stand-in won ${low.wins}/${low.runs}: ${lossReason(low.losses, 0)}` : `no ladder size <= the cap ${o.cap} fits the ${RULE1.spawnSecondsMax} s spawn bound`;
+    log(`w0 opening Cadet diagnostic: ${why}`);
+    if (o.levers !== false && low) {
+      const m2 = r1clone(m0);
+      const note = leverOpeningLater(m2, c);
+      if (note !== null) {
+        log(`w0 opening: try lever ${note}`);
+        const r = openingFloor(m2, c, play, { ...o, levers: false });
+        r.delay = Number((m2["waves"] as Json[])[0]!["t"]) - Number((m0["waves"] as Json[])[0]!["t"]);
+        r.flags.unshift(`lever ${note}`);
+        if (r.pool === null) return r;
+        return { ...r, pool: `${r.pool} (after lever ${note})` };
+      }
+    }
+    out.pool = `opening: the weak stand-in clears 30/30 at no size <= the cap ${o.cap} (0.8 x full hold); ${why}`;
+    return out;
+  }
+  out.sizes.cadet = cadet.size; out.floors.cadet = cadet;
+  const pilot = largest("pilot", cadet.size);
+  if (pilot) { out.sizes.pilot = pilot.size; out.floors.pilot = pilot; }
+  else { out.sizes.pilot = cadet.size; out.flags.push(`opening Pilot: the average stand-in clears ${RULE1.floors.pilot}/30 at no size from ${cadet.size} to the cap; Pilot takes the Cadet size`); }
+  const captain = largest("captain", out.sizes.pilot);
+  if (captain) { out.sizes.captain = captain.size; out.floors.captain = captain; }
+  else { out.sizes.captain = out.sizes.pilot; out.flags.push(`opening Captain: the human stand-in clears ${RULE1.floors.captain}/30 at no size from ${out.sizes.pilot} to the cap; Captain takes the Pilot size`); }
+  log(`w0 opening: cap ${o.cap}; sizes ${Object.entries(out.sizes).map(([md, x]) => `${md} ${x}`).join(", ")}`);
+  return out;
+}
+
+/** Saturation lever (b) "denser": wave k's gap shortens so the largest ladder extension size fits the spawn bound (gap = spawnSecondsMax / its
+ * attackers, never below one sim tick). Only when the ladder stopped on the spawn bound (`spawnBound` set): the re-run ladder then climbs until the
+ * peak-live cap (checked on every extension size) stops it. Null when the gap cannot shorten. */
+export function leverDenser(m: Json, k: number, c: Content, spawnBound: number | undefined, pin?: number): string | null {
+  if (spawnBound === undefined) return null;
+  const w = (m["waves"] as Json[])[k]!;
+  const gap = Number(w["gap"] ?? 0);
+  const top = Math.max(spawnBound, ...RULE1.ladderExtend);
+  const n = Object.values(scaleShaped(w["counts"] as Record<string, number>, top, c, pin)).reduce((a, x) => a + x, 0);
+  const g = Math.max(1 / TPS, Math.floor((RULE1.spawnSecondsMax / Math.max(1, n)) * 1000) / 1000);
+  if (!(g < gap - 1e-9)) return null;
+  w["gap"] = g;
+  return `denser: wave ${k} gap ${gap} -> ${g} s (size ${top} fits the ${RULE1.spawnSecondsMax} s spawn bound; peak live <= ${RULE1.peakLive})`;
+}
+
+function applyLever(m: Json, k: number, c: Content, counter: ModelStrategy, lever: "stock" | "composition" | "later" | "denser", laterFrom = k, spawnBound?: number, pin?: number): string | null {
+  return lever === "stock" ? leverStock(m, k, c, counter) : lever === "later" ? leverLater(m, laterFrom) : lever === "denser" ? leverDenser(m, k, c, spawnBound, pin) : leverComposition(m, k, c);
 }
 
 /** Rule C: the loss reason of a stand-in's floor runs (one line, for the pool text and the log). */
@@ -924,13 +1092,13 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   // rule B: saturated = the counter holds the ladder top and no ladder size is >= 1.25 x H_other (both bots at the top: the ladder cannot judge)
   const isSaturated = (): boolean => grid.length > 0 && holds[lb.counter]!.hi && RULE1.separation * otherHold() > grid[grid.length - 1]! + 1e-9;
   const extended: number[] = [];
-  let extStop = "";
+  let extStop = "", spawnBound: number | undefined;
   if (isSaturated()) {
     extStop = "the extension sizes ran out";
     // extend the ladder above its top while the spawn bound and the live cap allow (the counter bot's first-seed run must stay within the cap)
     for (const s of RULE1.ladderExtend) {
       if (s <= grid[grid.length - 1]!) continue;
-      if (!fits(s)) { extStop = `${s} is over the ${RULE1.spawnSecondsMax} s spawn bound`; break; }
+      if (!fits(s)) { extStop = `${s} is over the ${RULE1.spawnSecondsMax} s spawn bound`; spawnBound = s; break; }
       if (run(lb.counter, s, 1).peakLive > RULE1.peakLive) { extStop = `${s} is over the ${RULE1.peakLive} live cap`; break; }
       grid.push(s); extended.push(s);
       measureHolds();
@@ -954,27 +1122,11 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const prepNote = openedEarly.length && !prep.note ? `prep: counter pads ${openedEarly.join(", ")} open at level start (N ${N})` : openedEarly.length ? `${prep.note}; counter pads ${openedEarly.join(", ")} open at level start` : prep.note;
   if (prepNote) log(`w${k} ${prepNote}`);
   // floors: the stand-in on its mode's level, seeds 1..30, stopping once the floor is reached or out of reach; a run over the peak-live allowance fails it
-  type FloorRun = Rule1Floor & { ok: boolean; losses: { seed: number; death: number; over: boolean; goalUnmet: boolean }[] };
   const floorRuns = new Map<string, FloorRun>();
   const floorAt = (mode: ModeName, s: number, full = false): FloorRun => {
     const key = `${mode}@${s}${full ? "!" : ""}`;
-    if (floorRuns.has(key)) return floorRuns.get(key)!;
-    const target = RULE1.floors[mode], x = sized(s, mode);
-    let won = 0, n = 0, over = false;
-    const seeds: string[] = [];
-    const losses: FloorRun["losses"] = [];
-    for (let sd = 1; sd <= RULE1.floorSeeds; sd++) {
-      const r = play(x, STAND_IN[mode], sd, `r1-floor-${mode}-w${k}`);
-      n++;
-      const overNow = r.capS > RULE1.capSeconds[mode] || r.peakLive > RULE1.peakLive;
-      if (overNow) over = true;
-      if (r.won && !over) won++; else { seeds.push(String(sd)); losses.push({ seed: sd, death: r.won ? -1 : r.death ?? -1, over: overNow, goalUnmet: !r.won && r.goalUnmet === true }); }
-      if (!full && (over || won >= target && n >= RULE1.floorSeeds || n - won > RULE1.floorSeeds - target)) break;
-    }
-    const res = { size: s, wins: won, runs: n, seeds: seeds.length ? `lost ${seeds.join(",")}` : "none lost", ok: !over && won >= target && n === RULE1.floorSeeds, losses };
-    floorRuns.set(key, res);
-    log(`w${k} ${mode} ${STAND_IN[mode]} at ${s}: ${won}/${n}${over ? " (over the peak-live bound)" : ""}`);
-    return res;
+    if (!floorRuns.has(key)) floorRuns.set(key, standInFloor(play, sized(s, mode), mode, k, s, full, log));
+    return floorRuns.get(key)!;
   };
   const between = (lo: number, hi: number): number[] => [...new Set([...grid.filter((s) => s >= lo - 1e-9 && s <= hi + 1e-9), ...(fits(hi) ? [hi] : [])])].sort((a, b) => b - a);
   const largest = (mode: ModeName, lo: number, hi: number): Rule1Floor | null => {
@@ -982,7 +1134,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     return null;
   };
   const out: Rule1Wave = { k, shape, counter: lb.counter, holds, H_ctr, H_other, S_sep, sizes: {}, floors: {}, base, tries: [], levers: pads?.shifted ? ["prep"] : [], flags: prepNote ? [prepNote] : [], veteranTrial: false, pool: null, pads, manifest: m,
-    ...(saturated ? { saturated } : {}), ...(extended.length ? { extended } : {}) };
+    ...(saturated ? { saturated } : {}), ...(extended.length ? { extended } : {}), ...(spawnBound !== undefined ? { spawnBound } : {}) };
   if (pads && !pads.ok) {
     out.pool = `counter pads: GOAL_GUARDS guards + ${N} ${lb.counter.split("_")[0]} are never affordable ${COUNTER_PAD_MARGIN_S} s before wave ${k} (afford ${pads.afford})`;
     return out;
@@ -994,7 +1146,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     for (const lever of order) {
       if (lever === "prep") { out.tries.push({ lever, note: `applied at base as the counter-pad shift (${prepNote ?? "nothing to open or shift"})`, H_ctr, H_other, S_sep, captain: null, human: "-" }); continue; }
       const m2 = r1clone(m0);
-      const note = applyLever(m2, k, c, lb.counter, lever, laterFrom);
+      const note = applyLever(m2, k, c, lb.counter, lever, laterFrom, spawnBound, o.pin);
       if (note === null) { out.tries.push({ lever, note: "not available on this level", H_ctr, H_other, S_sep, captain: null, human: "-" }); continue; }
       log(`w${k} ${why}: try lever ${note}`);
       const r = floorFirst(m2, k, c, play, { ...o, levers: false });
