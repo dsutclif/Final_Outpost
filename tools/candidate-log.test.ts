@@ -29,7 +29,7 @@ describe("keepRawLog", () => {
 });
 
 describe("play-trace of a logged candidate", () => {
-  const m = loadManifest("s1-L061");
+  const m = loadManifest("s1-L007");
   it("reads the manifest from a gzipped row and finds a candidate by its n, in .jsonl and .jsonl.gz", () => {
     const rows = [{ kind: "build" }, { n: 1, manifestGz: "x" }, { n: 2, manifestGz: packManifest(m as never) }].map((r) => JSON.stringify(r));
     const plain = join(dir, "c.jsonl");

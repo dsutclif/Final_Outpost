@@ -1,10 +1,10 @@
 {
  "_doc": "Pads hidden (75% or more of the disc covered) or partly hidden on screen per shipped level, tower pads included. Test: pad-view-pack.test.ts. Only ever rewritten when the numbers go down.",
  "total": {
-  "levelsAffected": 31,
-  "levelsHidden": 26,
-  "hiddenPads": 65,
-  "partlyPads": 47
+  "levelsAffected": 4,
+  "levelsHidden": 4,
+  "hiddenPads": 12,
+  "partlyPads": 9
  },
  "levels": {
   "s1-L006": {
@@ -28,12 +28,9 @@
    "partlyPads": []
   },
   "s1-L009": {
-   "hidden": 2,
+   "hidden": 0,
    "partly": 0,
-   "hiddenPads": [
-    "saw_feeder",
-    "sawyer"
-   ],
+   "hiddenPads": [],
    "partlyPads": []
   },
   "s1-L010": {
@@ -78,12 +75,9 @@
    "partlyPads": []
   },
   "s1-L014": {
-   "hidden": 2,
+   "hidden": 0,
    "partly": 0,
-   "hiddenPads": [
-    "saw_feeder",
-    "sawyer"
-   ],
+   "hiddenPads": [],
    "partlyPads": []
   },
   "s1-L015": {
@@ -111,23 +105,16 @@
    "partlyPads": []
   },
   "s1-L019": {
-   "hidden": 1,
-   "partly": 2,
-   "hiddenPads": [
-    "hire_core"
-   ],
-   "partlyPads": [
-    "saw_feeder",
-    "sawyer"
-   ]
+   "hidden": 0,
+   "partly": 0,
+   "hiddenPads": [],
+   "partlyPads": []
   },
   "s1-L020": {
    "hidden": 0,
-   "partly": 1,
+   "partly": 0,
    "hiddenPads": [],
-   "partlyPads": [
-    "housing1"
-   ]
+   "partlyPads": []
   },
   "s1-L021": {
    "hidden": 3,
@@ -145,12 +132,9 @@
   },
   "s1-L022": {
    "hidden": 0,
-   "partly": 2,
+   "partly": 0,
    "hiddenPads": [],
-   "partlyPads": [
-    "core_level0",
-    "core_level1"
-   ]
+   "partlyPads": []
   },
   "s1-L023": {
    "hidden": 0,
@@ -165,333 +149,10 @@
    "partlyPads": []
   },
   "s1-L025": {
-   "hidden": 4,
-   "partly": 0,
-   "hiddenPads": [
-    "hire_core",
-    "refined_carrier",
-    "smith",
-    "component_server"
-   ],
-   "partlyPads": []
-  },
-  "s1-L026": {
-   "hidden": 3,
-   "partly": 3,
-   "hiddenPads": [
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3"
-   ],
-   "partlyPads": [
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
-  },
-  "s1-L027": {
    "hidden": 0,
    "partly": 0,
    "hiddenPads": [],
    "partlyPads": []
-  },
-  "s1-L028": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L029": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L030": {
-   "hidden": 1,
-   "partly": 0,
-   "hiddenPads": [
-    "hire_cashier"
-   ],
-   "partlyPads": []
-  },
-  "s1-L031": {
-   "hidden": 1,
-   "partly": 1,
-   "hiddenPads": [
-    "grill"
-   ],
-   "partlyPads": [
-    "grill_level"
-   ]
-  },
-  "s1-L032": {
-   "hidden": 3,
-   "partly": 3,
-   "hiddenPads": [
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3"
-   ],
-   "partlyPads": [
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
-  },
-  "s1-L033": {
-   "hidden": 0,
-   "partly": 1,
-   "hiddenPads": [],
-   "partlyPads": [
-    "housing1"
-   ]
-  },
-  "s1-L034": {
-   "hidden": 1,
-   "partly": 0,
-   "hiddenPads": [
-    "ranger"
-   ],
-   "partlyPads": []
-  },
-  "s1-L035": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L036": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L037": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L038": {
-   "hidden": 1,
-   "partly": 0,
-   "hiddenPads": [
-    "core_level0"
-   ],
-   "partlyPads": []
-  },
-  "s1-L039": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L040": {
-   "hidden": 3,
-   "partly": 2,
-   "hiddenPads": [
-    "feeder",
-    "cook",
-    "server"
-   ],
-   "partlyPads": [
-    "saw_feeder",
-    "sawyer"
-   ]
-  },
-  "s1-L041": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L042": {
-   "hidden": 4,
-   "partly": 0,
-   "hiddenPads": [
-    "grill",
-    "feeder",
-    "cook",
-    "server"
-   ],
-   "partlyPads": []
-  },
-  "s1-L043": {
-   "hidden": 3,
-   "partly": 3,
-   "hiddenPads": [
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3"
-   ],
-   "partlyPads": [
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
-  },
-  "s1-L044": {
-   "hidden": 0,
-   "partly": 1,
-   "hiddenPads": [],
-   "partlyPads": [
-    "housing1"
-   ]
-  },
-  "s1-L045": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L046": {
-   "hidden": 1,
-   "partly": 0,
-   "hiddenPads": [
-    "hire_core"
-   ],
-   "partlyPads": []
-  },
-  "s1-L047": {
-   "hidden": 1,
-   "partly": 2,
-   "hiddenPads": [
-    "hire_core"
-   ],
-   "partlyPads": [
-    "saw_feeder",
-    "sawyer"
-   ]
-  },
-  "s1-L048": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L049": {
-   "hidden": 3,
-   "partly": 0,
-   "hiddenPads": [
-    "core_level0",
-    "core_level1",
-    "clear0"
-   ],
-   "partlyPads": []
-  },
-  "s1-L050": {
-   "hidden": 0,
-   "partly": 2,
-   "hiddenPads": [],
-   "partlyPads": [
-    "saw_feeder",
-    "sawyer"
-   ]
-  },
-  "s1-L051": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L052": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L053": {
-   "hidden": 1,
-   "partly": 5,
-   "hiddenPads": [
-    "grill"
-   ],
-   "partlyPads": [
-    "feeder",
-    "cook",
-    "server",
-    "saw_feeder",
-    "sawyer"
-   ]
-  },
-  "s1-L054": {
-   "hidden": 3,
-   "partly": 3,
-   "hiddenPads": [
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3"
-   ],
-   "partlyPads": [
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
-  },
-  "s1-L055": {
-   "hidden": 1,
-   "partly": 0,
-   "hiddenPads": [
-    "core_level0"
-   ],
-   "partlyPads": []
-  },
-  "s1-L056": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L057": {
-   "hidden": 0,
-   "partly": 0,
-   "hiddenPads": [],
-   "partlyPads": []
-  },
-  "s1-L058": {
-   "hidden": 3,
-   "partly": 0,
-   "hiddenPads": [
-    "hire_core",
-    "saw_feeder",
-    "sawyer"
-   ],
-   "partlyPads": []
-  },
-  "s1-L059": {
-   "hidden": 4,
-   "partly": 3,
-   "hiddenPads": [
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3",
-    "medic"
-   ],
-   "partlyPads": [
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
-  },
-  "s1-L060": {
-   "hidden": 7,
-   "partly": 4,
-   "hiddenPads": [
-    "hire_core",
-    "hire_cashier",
-    "tower_n1",
-    "tower_n1_up",
-    "tower_n1_up3",
-    "train",
-    "barracks_up"
-   ],
-   "partlyPads": [
-    "hire_food",
-    "tower_n2",
-    "tower_n2_up",
-    "tower_n2_up3"
-   ]
   },
   "story-L001": {
    "hidden": 0,

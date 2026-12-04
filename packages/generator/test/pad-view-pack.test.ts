@@ -39,8 +39,8 @@ describe("pad visibility of the shipped levels (baseline: can only go down)", ()
   }
   const base = JSON.parse(readFileSync(FILE, "utf8")) as Baseline;
 
-  it("measures every shipped level (60: 5 story and 55 pack)", () => {
-    expect(Object.keys(now).length).toBe(60);
+  it("measures every shipped level (25: 5 story and 20 pack)", () => {
+    expect(Object.keys(now).length).toBe(25);
     expect(Object.keys(base.levels).sort()).toEqual(Object.keys(now).sort());
   });
 

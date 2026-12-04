@@ -29,7 +29,7 @@ function compare(st: State, cp: ReturnType<typeof createSim>["compiled"], rnd: (
 }
 
 describe("wall grids equal the plain scans", () => {
-  for (const id of ["s1-L010", "s1-L021", "s1-L026", "s1-L048"]) {
+  for (const id of ["s1-L010", "s1-L021", "s1-L023"]) {
     it(id, () => {
       const sim = createSim({ ...(pack(id) as object), seed: 1 });
       const st = sim.state, cp = sim.compiled;

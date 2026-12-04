@@ -9,7 +9,7 @@ import { defendInput, predictRho, DEFEND_FIT, type DefendFit, type DefendInput }
 const RUNGS = ["good", "average", "weak", "novice", "floor"];
 interface Row { id: string; inp: DefendInput; meas: number[] }
 const rows: Row[] = [];
-for (const pack of ["s1", "s1-061"]) {
+for (const pack of ["s1"]) {
   const dir = `levels/eval/${pack}`;
   if (!existsSync(dir)) continue;
   for (const f of readdirSync(dir)) {

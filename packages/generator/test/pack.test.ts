@@ -20,8 +20,8 @@ describe("level pack s1", () => {
   it("is pinned to the running engine and content versions", () => {
     expect(pack.engineVersion).toBe(ENGINE_VERSION);
     expect(pack.contentVersion).toBe(CONTENT_VERSION);
-    // levels 1-5 are hand-made (levels/story), so the pack holds 6-60 in order, none missing
-    expect(pack.levels.map((e) => e.id)).toEqual(Array.from({ length: 55 }, (_, i) => `s1-L${String(i + 6).padStart(3, "0")}`));
+    // levels 1-5 are hand-made (levels/story), so the pack holds 6-25 in order, none missing
+    expect(pack.levels.map((e) => e.id)).toEqual(Array.from({ length: 20 }, (_, i) => `s1-L${String(i + 6).padStart(3, "0")}`));
   });
 
   it("every level parses, cross-checks against content and matches its pack entry", () => {

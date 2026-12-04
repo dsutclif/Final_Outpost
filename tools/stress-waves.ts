@@ -1,6 +1,6 @@
 // outpost-ops#233: how does the sim cope when waves are 2x, 5x and 10x today's size? Dev-only: the multiplier scales the wave counts of a COPY of
 // the manifest in this script; the game never reads it. Prints sim ms per step per multiplier and a top-5 profile at the largest one, writes a JSON report.
-//   pnpm stress:waves [-- --level levels/packs/s1/s1-L026.json --mult 1,2,5,10 --out out/stress-waves.json --maxSeconds 200]
+//   pnpm stress:waves [-- --level levels/packs/s1/s1-L021.json --mult 1,2,5,10 --out out/stress-waves.json --maxSeconds 200]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { Session } from "node:inspector";
@@ -8,7 +8,7 @@ import { createSim, TPS } from "../packages/sim/src/index.js";
 
 const argv = process.argv.slice(2);
 const arg = (n: string, d: string): string => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1]! : d; };
-const LEVEL = arg("--level", "levels/packs/s1/s1-L026.json"), OUT = arg("--out", "out/stress-waves.json");
+const LEVEL = arg("--level", "levels/packs/s1/s1-L021.json"), OUT = arg("--out", "out/stress-waves.json");
 const MULTS = arg("--mult", "1,2,5,10").split(",").map(Number), MAX_S = Number(arg("--maxSeconds", "175"));
 
 interface Wave { t: number; counts: Record<string, number> }

@@ -7,7 +7,7 @@ import { GAME_SPEEDS, nextSpeed, runToWave, startWaveParam, testBuildOn } from "
 // Test-build controls for defend checks (outpost-ops#248): a game speed (1x/2x/4x) and "start at wave N",
 // which fast-forwards the sim with the reference bot until wave N starts, then hands control to the player.
 
-const defend = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L026.json", import.meta.url), "utf8")) as { waves: unknown[] };
+const defend = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L021.json", import.meta.url), "utf8")) as { waves: unknown[] };
 const shelter = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L006.json", import.meta.url), "utf8")) as object;
 
 describe("game speed", () => {

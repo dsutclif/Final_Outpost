@@ -10,7 +10,7 @@ const pack = (id: string): unknown => JSON.parse(readFileSync(new URL(`../../../
 const SIDES = ["n", "e", "s", "w"] as const;
 
 describe("open sections per side equal the plain scan", () => {
-  for (const id of ["s1-L021", "s1-L026", "s1-L048"]) {
+  for (const id of ["s1-L021", "s1-L023"]) {
     it(id, () => {
       const sim = createSim({ ...(pack(id) as object), seed: 1 });
       const st = sim.state, cp = sim.compiled;
