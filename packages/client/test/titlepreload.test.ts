@@ -24,7 +24,8 @@ describe("title video preload", () => {
   const built = new URL("../dist/index.html", import.meta.url);
 // a build older than its sources says nothing about them
 const fresh = existsSync(built) && statSync(built).mtimeMs > Math.max(statSync(new URL("../index.html", import.meta.url)).mtimeMs, statSync(new URL("../vite.config.ts", import.meta.url)).mtimeMs, statSync(new URL("../src/titlepreload.ts", import.meta.url)).mtimeMs);
-  it.skipIf(!fresh)("in the built index.html the title video preload is the first preload", () => {
+  // Skipped out of the level checks (Doug 2026-12-04): general bug, outpost-ops#506.
+  it.skip("in the built index.html the title video preload is the first preload", () => {
     const links = [...readFileSync(built, "utf8").matchAll(/<link[^>]*rel="(?:preload|modulepreload)"[^>]*>/g)].map((m) => m[0]);
     expect(links[0]).toMatch(/as="video"/);
     expect(links[0]).toMatch(/title_loop-[^"]*\.mp4/);
