@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { content } from "@fo/content";
-import { COUNTER_PAD_MARGIN_S, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, type R1Play } from "../src/defendTune.js";
+import { COUNTER_PAD_MARGIN_S, RULE1, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
 
 // Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
 type Loose = Record<string, any>;
@@ -115,6 +115,72 @@ describe("counter pads open before the first counter wave", () => {
       for (const r of rows) expect(r.ok, `${l.id} wave ${r.k}: ${r.need} pads, afford ${r.afford} s, wave ${r.t} s`).toBe(true);
     }
   }, 600_000);
+});
+
+describe("panel 2026-12-04 items 1, 6, 7", () => {
+  const ladder = { turrets_first: 16, without_turrets: 3, guards_first: 3, drones_first: 1 };
+  it("item 1: Captain is never below S_sep when 1.5 x H_other < S_sep (Captain = S_sep, it must separate)", () => {
+    // everything-but-towers wins up to 6 on seeds 1-4 and up to 3 on seeds 5-6: hold 3 (H_other 3), but it loses 5/6 only from 8 up, so S_sep 8 > 1.5 x 3
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, without_turrets: (sd) => (sd <= 4 ? 6 : 3), weak: 2.5, average: 3, human: 10 }));
+    expect(r.H_other).toBe(3);
+    expect(r.S_sep).toBe(8);
+    expect(RULE1.ceil.captain * r.H_other).toBeLessThan(r.S_sep!);
+    expect(r.sizes.captain).toBe(8);
+    expect(r.veteranTrial).toBe(false);
+    expect(r.pool).toBeNull();
+  });
+  it("item 7: N is the counters the counter bot owned at S_sep (not the full-kit count), capped by the pads the map offers; first-wave pads open at level start before the ladder", () => {
+    let padsSeen = -1;
+    const base = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const play: R1Play = (x, b, sd, ph) => {
+      if (padsSeen < 0) padsSeen = (x["entities"] as Loose[]).filter((e) => e.build === "struct.ranged_defense" && !e.requires).length;
+      const size = ((x["waves"] as Loose[])[1]!.counts[RAIDER] ?? 0) / 10;
+      return { ...base(x, b, sd, ph), counters: b === "turrets_first" ? (size === 4 ? 3 + (sd % 2) : 9) : 0 };
+    };
+    const r = floorFirst(level(), 1, content, play);
+    expect(padsSeen).toBe(6); // t3-t6 (wave 1 unlock) already open at the first ladder run
+    expect(r.S_sep).toBe(4);
+    expect(r.pads!.need).toBe(4); // most over the ladder seeds at S_sep 4; the 9 owned at bigger sizes do not count
+    expect(r.pads!.first).toBe(true);
+    expect(r.pads!.opened.sort()).toEqual(["t3", "t4", "t5", "t6"]);
+    expect((r.manifest["entities"] as Loose[]).filter((e) => e.build === "struct.ranged_defense" && e.requires).length).toBe(0);
+    const capped = floorFirst(level(), 1, content, (x, b, sd, ph) => ({ ...base(x, b, sd, ph), counters: 50 }));
+    expect(capped.pads!.need).toBe(6); // six tower pads on the map
+  });
+  it("item 7: the wave start shifts by income so GOAL_GUARDS guards + N counters are affordable 15 s ahead; the floors play the shifted level", () => {
+    const m = level();
+    m.entities[0].stock = 0;
+    const tFloor: number[] = [];
+    const base = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const r = floorFirst(m, 1, content, (x, b, sd, ph) => {
+      if (ph.startsWith("r1-floor")) tFloor.push(Number((x["waves"] as Loose[])[1]!.t));
+      return { ...base(x, b, sd, ph), counters: b === "turrets_first" ? 6 : 0 };
+    });
+    expect(r.pads!.shifted).toBeGreaterThan(0);
+    expect(r.pads!.ok).toBe(true);
+    expect(r.levers).toContain("prep");
+    expect(Number((r.manifest["waves"] as Loose[])[1]!.t)).toBe(80 + r.pads!.shifted);
+    expect(r.pads!.afford + COUNTER_PAD_MARGIN_S).toBeLessThanOrEqual(r.pads!.t);
+    expect(new Set(tFloor)).toEqual(new Set([80 + r.pads!.shifted]));
+    expect(m.waves[1].t).toBe(80); // the input level is not changed
+  });
+  it("item 7: when the money never comes the wave cannot be moved far enough: pool", () => {
+    const m = level();
+    m.entities[0].stock = 0;
+    m.waves[0].counts = { "hostile.creature": 1 };
+    const base = stub({ ...ladder, weak: 2.5, average: 3, human: 5 });
+    const r = floorFirst(m, 1, content, (x, b, sd, ph) => ({ ...base(x, b, sd, ph), counters: b === "turrets_first" ? 6 : 0 }));
+    expect(r.pool).toMatch(/^counter pads/);
+  });
+  it("item 6: an unscored hard-counter wave is named (it pools; no margin sizing), scored or non-counter waves are not", () => {
+    const m = level();
+    expect(unscoredCounterWave(m, 1, content)).toBeNull();
+    m.entities[0].stock = 0;
+    m.waves[0].counts = { "hostile.creature": 1 };
+    expect(unscoredCounterWave(m, 1, content)).toMatch(/^unscored hard-counter wave: .*needs/);
+    expect(unscoredCounterWave(m, 0, content)).toBeNull(); // the opening
+    expect(unscoredCounterWave(m, 2, content)).toBeNull(); // warlord wave: margin sizing stays for non-counter waves
+  });
 });
 
 describe("rule 4 computed: boss goal n = warlords on the last wave", () => {

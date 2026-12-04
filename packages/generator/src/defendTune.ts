@@ -62,9 +62,9 @@ export interface TuneOptions {
   perMode?: boolean;
   /** With perMode: called for every scored wave once its size is final; the sizes it returns (a wave size multiplier per mode, same scale as TuneWave.final) are written into the overlay by setWaveModeSizes. No rule is built in: absent = the overlay is left as the level file has it. */
   modeSizes?: (w: TuneWave) => Partial<Record<ModeName, number>> | undefined;
-  /** Defend rule 1 (DEFEND-LEVEL-RULES.md revision 2026-12-04): every scored hard-counter wave (raiders, mites) is sized per mode by floorFirst
+  /** Defend rule 1 (DEFEND-LEVEL-RULES.md revision 2026-12-04): every hard-counter wave (raiders, mites) is sized per mode by floorFirst (an unscored one pools the slot)
    * (ladder bots judge separation, rule 1b stand-ins judge the floors; levers, Veteran trial flag, pool). Implies perMode. The counter-pad rule
-   * (counterPads) runs before the waves are sized, rule 4 (bossGoal) after; the dial is off (the floors set the sizes). Default off. */
+   * (counterPads via leverPrep) runs inside floorFirst after S_sep and before the floors, rule 4 (bossGoal) after; the dial is off (the floors set the sizes). Default off. */
   rule1?: boolean;
   /** With rule1: progress lines (ladder holds, floors, levers). */
   rule1Log?: (s: string) => void;
@@ -189,6 +189,16 @@ export function budgetBefore(m: Json, k: number, c: Content): number {
   const piles = (m["entities"] as Json[]).filter((e) => e["type"] === "node.salvage_pile").reduce((a, e) => a + Number(e["stock"] ?? c.nodes["node.salvage_pile"]?.stock ?? 0), 0);
   return start + piles + ws.filter((w, i) => i !== k && Number(w["t"] ?? 0) < tk).reduce((a, w) =>
     a + Object.entries(w["counts"] as Record<string, number>).reduce((b, [h, n]) => b + n * (c.hostiles[h]?.drops["res.salvage"] ?? 0), 0), 0);
+}
+
+/** Item 6 (panel 2026-12-04): why hard-counter wave k (raider or mite, k >= 1) is unscored (some strategy cannot afford its first purchase before it),
+ * or null when it is scored or not a hard-counter wave. An unscored hard-counter wave is never margin-sized: the slot goes to the pool. */
+export function unscoredCounterWave(m: Json, k: number, c: Content, ss: readonly ModelStrategy[] = GAP_STRATEGIES): string | null {
+  const w = (m["waves"] as Json[])[k];
+  if (k < 1 || !w || !ladderBots(String(w["shape"] ?? shapeOfCounts(w["counts"])))) return null;
+  const budget = budgetBefore(m, k, c), fb = firstBuys(m, k);
+  const short = ss.filter((s) => budget < fb[s]);
+  return short.length ? `unscored hard-counter wave: ${short.map((s) => `${s.split("_")[0]} needs ${fb[s]}`).join(", ")} (budget ${budget}); no margin sizing for a counter wave` : null;
 }
 
 /** The choice rules for n scored waves: "best on 2+ waves" becomes 1+ below 4 scored waves (2 strategies can each be best only once on 2-3). */
@@ -399,18 +409,13 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const ws1 = x["waves"] as Json[];
     const y = playBot(x, profileFor(bot), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
     record(phase, ws1.length - 1, bot, Object.values(ws1[ws1.length - 1]!["counts"] as Record<string, number>).reduce((a, n) => a + n, 0), seed, y.won, t, y.defend);
-    return { won: y.won, peakLive: y.defend?.peakLive ?? 0, capS: y.defend?.capSeconds ?? 0 };
+    const lb = ladderBots(String(ws1[ws1.length - 1]!["shape"] ?? shapeOfCounts(ws1[ws1.length - 1]!["counts"])));
+    return { won: y.won, peakLive: y.defend?.peakLive ?? 0, capS: y.defend?.capSeconds ?? 0, counters: lb ? countersAt(y.defend, lb.counter, ws1.length - 1) : 0 };
   };
   const rule1: Rule1Wave[] = [];
   let pool: string | undefined;
-  let padRows: CounterPadRow[] | undefined;
-  if (o.rule1 && !o.playFn) {
-    // the counter-pad rule first: the full-kit ladder bot's counter count at each hard-counter wave's arrival, measured with every counter pad open
-    const need = fullKitCounters(m, c, (k, sd, won, t, d) => record("pads-full", k, "full", 1, sd, won, t, d), tail);
-    padRows = counterPads(m, c, need);
-    for (const r of padRows) if (!r.ok) warnings.push(`wave ${r.k}: COUNTER-PADS: ${r.need} ${r.counter.split("_")[0]} pads not open and affordable ${COUNTER_PAD_MARGIN_S} s before the wave (afford at ${r.afford} s, wave at ${r.t} s)`);
-    if (gate) Object.assign(gate, setPileStock(m, c));
-  }
+  // the counter-pad rule (panel 2026-12-04 item 7) runs per hard-counter wave inside floorFirst, its N taken from the counter bot at S_sep
+  const padRows: CounterPadRow[] | undefined = o.rule1 && !o.playFn ? [] : undefined;
   const probe = JSON.parse(JSON.stringify(m)) as Json; // probe history: earlier waves small enough for every only-X bot, so a wave sized to its counter does not zero the others later
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
@@ -433,13 +438,29 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       for (let sd = 1; sd <= searchSeeds; sd++) if (play(x, s, sd, g)) w++;
       return w / searchSeeds >= 0.5;
     };
+    // item 6 (panel 2026-12-04): every raider and mite wave goes through rule 1; none keeps the old margin sizing. An unscored one (some strategy cannot
+    // afford its first purchase before it) is an income defect: delaying it cannot help (budgetBefore counts the salvage of the waves before it, and
+    // every later wave shifts with it), so the slot goes to the pool and re-rolls its recipe.
+    const why = o.rule1 && !o.playFn ? unscoredCounterWave(m, k, c, ss) : null;
+    if (why) {
+      const ctr1 = ladderBots(String(waves[k]!["shape"] ?? shapeOfCounts(tpl)))!;
+      rule1.push({ k, shape: String(waves[k]!["shape"] ?? shapeOfCounts(tpl)), counter: ctr1.counter, holds: {}, H_ctr: 0, H_other: 0, S_sep: null, sizes: {}, floors: {}, base: { ...tpl }, tries: [], levers: [], flags: [why], veteranTrial: false, pool: why, pads: null, manifest: m });
+      pool = `wave ${k}: ${why}`;
+      warnings.push(`POOL ${pool}`);
+      out.push({ k, holds: {}, final: 0, counts: { ...tpl }, budget, firstBuy: fb, scored, notes: [`POOL: ${why}`], ...(waves[k]!["shape"] ? { shape: String(waves[k]!["shape"]) } : {}) });
+      break;
+    }
     const lb1 = o.rule1 && !o.playFn && scored ? ladderBots(String(waves[k]!["shape"] ?? shapeOfCounts(tpl))) : undefined;
     if (lb1) {
       // rule 1 (floor-first): sizes per mode from the ladder holds and the stand-in floors, on the real history (earlier waves as now in m)
       const r = floorFirst(m, k, c, play1, { ...(pin !== undefined ? { pin } : {}), ...(o.rule1Log ? { log: o.rule1Log } : {}) });
       rule1.push(r);
-      if (r.levers.length) {
-        // a lever changed the level (wave times, pile stock or this wave's composition): take it over in place
+      if (r.pads) {
+        padRows!.push(r.pads);
+        if (!r.pads.ok) warnings.push(`wave ${k}: COUNTER-PADS: ${r.pads.need} ${r.pads.counter.split("_")[0]} pads not open and affordable ${COUNTER_PAD_MARGIN_S} s before the wave (afford at ${r.pads.afford} s, wave at ${r.pads.t} s)`);
+      }
+      if (r.levers.length || r.pads?.opened.length || r.pads?.shifted) {
+        // a lever or the counter-pad rule changed the level (wave times, pads, pile stock or this wave's composition): take it over in place
         (r.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; if (i === k) waves[i]!["counts"] = w["counts"]; });
         const ents = m["entities"] as Json[];
         ents.splice(0, ents.length, ...(r.manifest["entities"] as Json[]));
@@ -689,8 +710,6 @@ export const RULE1 = {
   capSeconds: { cadet: 0, pilot: 0, captain: 5 } as Record<ModeName, number>,
   /** A wave's spawn time (attackers x gap) is at most this. */
   spawnSecondsMax: 120,
-  /** Lever (a): prep time before the wave, + this share of the gap since the previous wave (or of the wave's start time for the first wave). */
-  prepShare: 0.25,
   /** Lever (b): start stock + this many counter units (salvage spread over the level's piles). */
   stockUnits: 1,
 } as const;
@@ -717,7 +736,7 @@ export function ladderBots(shape: string): { counter: ModelStrategy; without: st
 }
 
 /** One run as rule 1 needs it. */
-export interface R1Run { won: boolean; peakLive: number; capS: number }
+export interface R1Run { won: boolean; peakLive: number; capS: number; /** Counter units of the wave's counter the bot owned when the measured wave arrived (towers standing; drone bays bought). */ counters?: number }
 /** Plays manifest x with a bot: a ladder bot name (turrets_first, without_turrets, ...) or a stand-in profile name (weak, average, human). */
 export type R1Play = (x: Json, bot: string, seed: number, phase: string) => R1Run;
 
@@ -738,6 +757,8 @@ export interface Rule1Wave {
   veteranTrial: boolean;
   /** Set when the wave cannot ship: the slot goes to the level pool. */
   pool: string | null;
+  /** The counter-pad rule for this wave (item 7): N from the counter bot at S_sep, pads opened, wave start shifted (the prep lever). */
+  pads: CounterPadRow | null;
   /** The level with any lever applied (the input when no lever was used). */
   manifest: Json;
 }
@@ -745,13 +766,14 @@ export interface Rule1Wave {
 const r1clone = (x: Json): Json => JSON.parse(JSON.stringify(x)) as Json;
 const spawnSeconds = (counts: Record<string, number>, gap: number): number => Object.values(counts).reduce((a, n) => a + n, 0) * gap;
 
-/** Lever (a): wave k and every later wave start `prepShare` x (gap since the previous wave) later. */
-export function leverPrep(m: Json, k: number): string {
-  const ws = m["waves"] as Json[];
-  const tk = Number(ws[k]!["t"] ?? 0), prev = k > 0 ? Number(ws[k - 1]!["t"] ?? 0) : 0;
-  const dt = Math.round(RULE1.prepShare * (tk - prev));
-  for (const w of ws.slice(k)) w["t"] = Number(w["t"] ?? 0) + dt;
-  return `prep: waves ${k}+ start ${dt} s later`;
+/** Lever (a), prep (panel 2026-12-04 item 7): the counter-pad shift. Wave k's counter pads for n counters open (the first hard-counter wave's at level
+ * start) and wave k and every later wave start late enough that GOAL_GUARDS guards + n counters are affordable COUNTER_PAD_MARGIN_S before it.
+ * Not limited to a share of the gap; bounded only by the money ever arriving (row.ok false = it never does). Returns the row and a note. */
+export function leverPrep(m: Json, k: number, c: Content, n: number): { row: CounterPadRow | null; note: string | null } {
+  const row = counterPads(m, c, { [k]: n })[0] ?? null;
+  if (!row) return { row, note: null };
+  const did = [row.opened.length ? `counter pads ${row.opened.join(", ")} open${row.first ? " at level start" : " earlier"}` : "", row.shifted ? `waves ${k}+ start ${row.shifted} s later` : ""].filter(Boolean);
+  return { row, note: did.length ? `prep: ${did.join("; ")} (N ${n}, afford at ${row.afford} s, wave at ${row.t} s)` : null };
 }
 
 /** Lever (b): the level's salvage piles hold one more counter unit (the counter's first price open at wave k), spread over the piles. */
@@ -777,8 +799,33 @@ export function leverComposition(m: Json, k: number, c: Content): string | null 
   return `composition: wave ${k} pure ${main.split(".")[1]} (${w["counts"][main]})`;
 }
 
-function applyLever(m: Json, k: number, c: Content, counter: ModelStrategy, lever: Rule1Lever): string | null {
-  return lever === "prep" ? leverPrep(m, k) : lever === "stock" ? leverStock(m, k, c, counter) : leverComposition(m, k, c);
+function applyLever(m: Json, k: number, c: Content, counter: ModelStrategy, lever: "stock" | "composition"): string | null {
+  return lever === "stock" ? leverStock(m, k, c, counter) : leverComposition(m, k, c);
+}
+
+/** Counter units of `counter` a run owned when wave k arrived (towers standing; drone bays bought before wave k). */
+export function countersAt(d: DefendRecord | undefined, counter: ModelStrategy, k: number): number {
+  if (!d) return 0;
+  return counter === "turrets_first" ? Number(d.towers[k] ?? 0) : d.buys.filter((b) => b.endsWith(":drone") && Number(b.split(":")[0]) < k).length;
+}
+
+/** The first hard-counter wave (raider or mite, k >= 1; wave 0 is the opening), or -1. */
+export function firstCounterWave(m: Json): number {
+  const ws = m["waves"] as Json[];
+  for (let k = 1; k < ws.length; k++) if (ladderBots(String(ws[k]!["shape"] ?? shapeOfCounts(ws[k]!["counts"])))) return k;
+  return -1;
+}
+
+/** Opens every pad of the wave's counter that unlocks by wave k at level start (the first hard-counter wave has no earlier wave to unlock them). */
+function openFirstWavePads(m: Json, k: number, counter: ModelStrategy): string[] {
+  const opened: string[] = [];
+  for (const e of m["entities"] as Json[]) {
+    if (!counterPadOf(counter)(e) || !e["requires"]?.["wave"] || unlockWave(e) > k) continue;
+    delete e["requires"]["wave"];
+    if (Object.keys(e["requires"]).length === 0) delete e["requires"];
+    opened.push(String(e["id"]));
+  }
+  return opened;
 }
 
 /**
@@ -792,6 +839,9 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const shape = String(w["shape"] ?? shapeOfCounts(w["counts"]));
   const lb = ladderBots(shape);
   if (!lb) throw new Error(`floorFirst: wave ${k} (${shape}) is not a hard-counter wave`);
+  // item 7: the first hard-counter wave's counter pads open at level start, before the ladder measures anything
+  const first = firstCounterWave(m) === k;
+  const openedEarly = first ? openFirstWavePads(m, k, lb.counter) : [];
   const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0);
   const log = o.log ?? (() => {});
   const sized = (s: number, mode?: ModeName): Json => {
@@ -803,12 +853,13 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   };
   const fits = (s: number): boolean => spawnSeconds(scaleShaped(base, s, c, o.pin), gap) <= RULE1.spawnSecondsMax;
   // ladder: memoised wins per bot and size over the paired seeds, stopping as soon as the share is decided
-  const memo = new Map<string, boolean>();
-  const once = (bot: string, s: number, sd: number): boolean => {
+  const memo = new Map<string, R1Run>();
+  const run = (bot: string, s: number, sd: number): R1Run => {
     const key = `${bot}@${s}#${sd}`;
-    if (!memo.has(key)) memo.set(key, play(sized(s), bot, sd, `r1-ladder-w${k}`).won);
+    if (!memo.has(key)) memo.set(key, play(sized(s), bot, sd, `r1-ladder-w${k}`));
     return memo.get(key)!;
   };
+  const once = (bot: string, s: number, sd: number): boolean => run(bot, s, sd).won;
   const need = Math.ceil(RULE1.holdShare * RULE1.ladderSeeds - 1e-9);
   const holdsAt = (bot: string, s: number): boolean => {
     let won = 0, lost = 0;
@@ -832,6 +883,17 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const H_other = Math.max(...lb.others.map((b) => holds[b]!.hold));
   const S_sep = grid.find((s) => s >= RULE1.separation * H_other - 1e-9 && s <= ctrTop + 1e-9 && sepAt(s)) ?? null;
   log(`w${k} ladder: ${Object.entries(holds).map(([b, h]) => `${b} ${h.hi ? ">=" : ""}${h.hold}`).join(", ")}; H_ctr ${H_ctr} H_other ${H_other} S_sep ${S_sep ?? "none"}`);
+  // item 7, the counter-pad rule (binding): N = the counters the ladder counter bot owned at wave arrival when it held S_sep (most over the ladder
+  // seeds), capped by the counter pads the map offers by wave k; then the prep lever (leverPrep) opens those pads and shifts wave k so the stand-ins
+  // can afford GOAL_GUARDS guards + N counters COUNTER_PAD_MARGIN_S before it. Runs before the floors, so the floors are measured on the shifted level.
+  const padsOffered = (m["entities"] as Json[]).filter((e) => counterPadOf(lb.counter)(e) && unlockWave(e) <= k).length;
+  let nSep = 0;
+  if (S_sep !== null) for (let sd = 1; sd <= RULE1.ladderSeeds; sd++) nSep = Math.max(nSep, run(lb.counter, S_sep, sd).counters ?? 0);
+  const N = Math.min(nSep, padsOffered);
+  const prep = leverPrep(m, k, c, N);
+  const pads = prep.row ? { ...prep.row, opened: [...new Set([...openedEarly, ...prep.row.opened])] } : null;
+  const prepNote = openedEarly.length && !prep.note ? `prep: counter pads ${openedEarly.join(", ")} open at level start (N ${N})` : openedEarly.length ? `${prep.note}; counter pads ${openedEarly.join(", ")} open at level start` : prep.note;
+  if (prepNote) log(`w${k} ${prepNote}`);
   // floors: the stand-in on its mode's level, seeds 1..30, stopping once the floor is reached or out of reach; a run over the peak-live allowance fails it
   const floorRuns = new Map<string, Rule1Floor & { ok: boolean }>();
   const floorAt = (mode: ModeName, s: number, full = false): Rule1Floor & { ok: boolean } => {
@@ -857,7 +919,11 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     for (const s of between(lo, hi)) { const f = floorAt(mode, s); if (f.ok) return f; }
     return null;
   };
-  const out: Rule1Wave = { k, shape, counter: lb.counter, holds, H_ctr, H_other, S_sep, sizes: {}, floors: {}, base, tries: [], levers: [], flags: [], veteranTrial: false, pool: null, manifest: m };
+  const out: Rule1Wave = { k, shape, counter: lb.counter, holds, H_ctr, H_other, S_sep, sizes: {}, floors: {}, base, tries: [], levers: pads?.shifted ? ["prep"] : [], flags: prepNote ? [prepNote] : [], veteranTrial: false, pool: null, pads, manifest: m };
+  if (pads && !pads.ok) {
+    out.pool = `counter pads: GOAL_GUARDS guards + ${N} ${lb.counter.split("_")[0]} are never affordable ${COUNTER_PAD_MARGIN_S} s before wave ${k} (afford ${pads.afford})`;
+    return out;
+  }
   const humanAt = (s: number | null): string => { if (s === null) return "-"; const f = floorAt("captain", s); return `${f.wins}/${f.runs} at ${s}`; };
   const bottom = grid[0] ?? 0;
   // Cadet: largest size <= 0.9 x H_other where weak clears 30/30 (hard)
@@ -874,13 +940,14 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const retry = (order: readonly Rule1Lever[], why: string): Rule1Wave | null => {
     if (o.levers === false) return null;
     for (const lever of order) {
+      if (lever === "prep") { out.tries.push({ lever, note: `applied at base as the counter-pad shift (${prepNote ?? "nothing to open or shift"})`, H_ctr, H_other, S_sep, captain: null, human: "-" }); continue; }
       const m2 = r1clone(m0);
       const note = applyLever(m2, k, c, lb.counter, lever);
       if (note === null) { out.tries.push({ lever, note: "not available on this level", H_ctr, H_other, S_sep, captain: null, human: "-" }); continue; }
       log(`w${k} ${why}: try lever ${note}`);
       const r = floorFirst(m2, k, c, play, { ...o, levers: false });
       out.tries.push(...r.tries.map((t) => ({ ...t, lever, note })));
-      if (r.pool === null && !r.veteranTrial) return { ...r, tries: out.tries, levers: [lever], flags: [...r.flags, `lever ${note}`] };
+      if (r.pool === null && !r.veteranTrial) return { ...r, tries: out.tries, levers: [...r.levers, lever], flags: [...r.flags, `lever ${note}`] };
     }
     return null;
   };
@@ -924,7 +991,7 @@ const counterPadOf = (counter: ModelStrategy) => (e: Json): boolean =>
   e["type"] === "pad.build" && (counter === "turrets_first" ? e["build"] === "struct.ranged_defense" : e["build"] === "struct.barracks.t2");
 const unlockWave = (e: Json): number => Number(e["requires"]?.["wave"] ?? 0);
 
-export interface CounterPadRow { k: number; counter: string; need: number; afford: number; t: number; opened: string[]; shifted: number; ok: boolean }
+export interface CounterPadRow { k: number; counter: string; need: number; afford: number; t: number; opened: string[]; shifted: number; ok: boolean; /** The level's first hard-counter wave (its pads open at level start). */ first: boolean }
 
 /**
  * The counter-pad rule, by arithmetic on the level file (no bot): for every hard-counter wave k, the pads of its counter needed to reach `need[k]`
@@ -940,6 +1007,7 @@ export function counterPads(m: Json, c: Content, need: Record<number, number>, a
   const growth = Number(m["params"]?.["pads.defenceGrowth"] ?? c.defaults?.["pads.defenceGrowth"] ?? 1);
   const def = Number(c.nodes[PILE]?.stock ?? 0);
   const rows: CounterPadRow[] = [];
+  const k1 = firstCounterWave(m);
   for (let k = 1; k < ws.length; k++) {
     const shape = String(ws[k]!["shape"] ?? shapeOfCounts(ws[k]!["counts"]));
     const lb = ladderBots(shape);
@@ -967,7 +1035,7 @@ export function counterPads(m: Json, c: Content, need: Record<number, number>, a
     if (apply) {
       for (const p of chosen.filter((e) => openT(e) + COUNTER_PAD_MARGIN_S > tk())) {
         const j = [...ws.keys()].filter((i) => i < k && Number(ws[i]!["t"] ?? 0) + COUNTER_PAD_MARGIN_S <= tk()).pop();
-        if (j === undefined || j === 0) delete p["requires"]["wave"]; else p["requires"]["wave"] = j;
+        if (k === k1 || j === undefined || j === 0) delete p["requires"]["wave"]; else p["requires"]["wave"] = j;
         if (Object.keys(p["requires"]).length === 0) delete p["requires"];
         opened.push(String(p["id"]));
       }
@@ -975,12 +1043,12 @@ export function counterPads(m: Json, c: Content, need: Record<number, number>, a
       if (Number.isFinite(short) && short > 0) { shifted = Math.ceil(short); for (const w of ws.slice(k)) w["t"] = Number(w["t"] ?? 0) + shifted; }
     }
     const unlockT = Math.max(0, ...chosen.map(openT));
-    rows.push({ k, counter: lb.counter, need: n, afford, t: tk(), opened, shifted, ok: chosen.length >= n && Math.max(unlockT, afford) + COUNTER_PAD_MARGIN_S <= tk() });
+    rows.push({ k, counter: lb.counter, need: n, afford, t: tk(), opened, shifted, ok: chosen.length >= n && Math.max(unlockT, afford) + COUNTER_PAD_MARGIN_S <= tk(), first: k === k1 });
   }
   return rows;
 }
 
-/** The counter-pad rule's need: per hard-counter wave k, the counter units the full-kit ladder bot owns when wave k arrives (towers standing; drone
+/** Measurement only since panel 2026-12-04 item 7 (the rule's N now comes from the counter bot at S_sep, floorFirst): per hard-counter wave k, the counter units the full-kit ladder bot owns when wave k arrives (towers standing; drone
  * bays bought), most over the ladder seeds, measured on the level cut to wave k with every counter pad open from the start. */
 export function fullKitCounters(m: Json, c: Content, onRun?: (k: number, seed: number, won: boolean, t: number, d?: DefendRecord) => void, tail = 900): Record<number, number> {
   const ws = m["waves"] as Json[];
@@ -997,8 +1065,7 @@ export function fullKitCounters(m: Json, c: Content, onRun?: (k: number, seed: n
       const t = Date.now(), y = playBot(x, FULL_BOT, sd, { maxTicks: Math.round((lastT + tail) * TPS), content: c });
       onRun?.(k, sd, y.won, t, y.defend);
       const d = y.defend;
-      const owned = !d ? 0 : lb.counter === "turrets_first" ? Number(d.towers[k] ?? 0) : d.buys.filter((b) => b.endsWith(":drone") && Number(b.split(":")[0]) < k).length;
-      most = Math.max(most, owned);
+      most = Math.max(most, countersAt(d, lb.counter, k));
     }
     need[k] = most;
   }
@@ -1043,6 +1110,8 @@ export interface DefendTuneReport {
   waves: { k: number; shape: string; H_ctr: number; H_other: number; S_sep: number | null; holds: Record<string, string>; sizes: Partial<Record<ModeName, number>>;
     floors: Partial<Record<ModeName, string>>; levers: string[]; tries: Rule1Try[]; flags: string[]; veteranTrial: boolean; pool: string | null }[];
   counterPads: CounterPadRow[];
+  /** Item 7: the first hard-counter wave's start, afford time and N (null when the level has none). */
+  firstWave: { k: number; t: number; afford: number; need: number; shifted: number; opened: string[]; ok: boolean } | null;
   modes: { mode: ModeName; bot: string; wins: number; runs: number; ci95: [number, number]; seeds: string; pass: boolean }[];
 }
 export function defendReport(r: TuneResult): DefendTuneReport {
@@ -1054,6 +1123,7 @@ export function defendReport(r: TuneResult): DefendTuneReport {
       floors: Object.fromEntries(Object.entries(w.floors).map(([md, f]) => [md, `${f!.wins}/${f!.runs} at ${f!.size} (${f!.seeds})`])),
       levers: w.levers, tries: w.tries, flags: w.flags, veteranTrial: w.veteranTrial, pool: w.pool })),
     counterPads: r.counterPads?.applied ?? [],
+    firstWave: ((f) => (f ? { k: f.k, t: f.t, afford: f.afford, need: f.need, shifted: f.shifted, opened: f.opened, ok: f.ok } : null))((r.counterPads?.applied ?? []).find((x) => x.first)),
     modes: (r.modes ?? []).map((x) => ({ mode: x.mode, bot: x.bot, wins: x.wins, runs: x.runs, ci95: ci(x.wins, x.runs), seeds: `1-${x.runs}`, pass: x.pass })),
   };
 }
