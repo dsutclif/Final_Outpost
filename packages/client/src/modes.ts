@@ -1,9 +1,8 @@
 // Difficulty modes (defend phase 5): Cadet / Pilot / Captain. Levels 1-10 are always Cadet; the player picks from Level 11 on.
 // Mission Control: after two fails in a row on a level, that level steps one mode easier (never below Cadet).
-// The level version for a mode comes from Phase 4's applyModeOverlay; until that exists the level is returned unchanged.
+// The level version for a mode comes from applyModeOverlay (@fo/content).
 import type { Manifest } from "@fo/content";
-import * as contentNs from "@fo/content";
-import * as simNs from "@fo/sim";
+import { applyModeOverlay } from "@fo/content";
 
 export const MODES = ["cadet", "pilot", "captain"] as const;
 export type Mode = (typeof MODES)[number];
@@ -41,13 +40,10 @@ export function recordFail(id: string, index: number, picked: Mode | null, p: Mo
 /** A win clears the level's fail run and any step. */
 export function recordWin(id: string, p: ModeProgress): void { delete p.fails[id]; delete p.stepped[id]; }
 
-type Overlay = (level: Manifest, mode: Mode) => Manifest;
-
-/** The one place the mode version is loaded. Phase 4's `applyModeOverlay(level, mode)` plugs in here; without it the level is unchanged. */
+/** The one place the mode version is loaded: the level's `modes` overlay via the shared applyModeOverlay. A level with no `modes` (story, Levels 1-10) comes back as the same object with version "base". */
 export function levelForMode(level: Manifest, mode: Mode): { manifest: Manifest; version: string } {
-  const fn = ((simNs as Record<string, unknown>)["applyModeOverlay"] ?? (contentNs as Record<string, unknown>)["applyModeOverlay"]) as Overlay | undefined;
-  if (typeof fn !== "function") return { manifest: level, version: "base" };
-  return { manifest: fn(level, mode), version: mode };
+  const manifest = applyModeOverlay(level, mode);
+  return { manifest, version: manifest === level ? "base" : mode };
 }
 
 export const MODE_LABEL: Record<Mode, string> = { cadet: "Cadet", pilot: "Pilot", captain: "Captain" };

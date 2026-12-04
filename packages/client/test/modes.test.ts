@@ -1,6 +1,7 @@
 import { createSim } from "@fo/sim";
 import { describe, expect, it } from "vitest";
 import level1 from "../../../levels/golden/proto-L001.json";
+import type { Manifest } from "@fo/content";
 import { MISSION_CONTROL_FAILS, easier, effectiveMode, levelForMode, needsPicker, recordFail, recordWin, type Mode, type ModeProgress } from "../src/modes.js";
 import { Reporter } from "../src/report.js";
 import { DEFAULT_SETTINGS, MemoryStore, mergeProgress, mergeSettings, type TelemetryEvent } from "../src/save.js";
@@ -48,10 +49,16 @@ describe("difficulty modes", () => {
     expect((await s.getSettings()).mode).toBe("captain");
   });
 
-  it("levelForMode returns the level unchanged until Phase 4's applyModeOverlay exists", () => {
+  it("levelForMode: a level without modes is returned unchanged; one with modes gets that mode's overlay", () => {
     const r = levelForMode(level1 as never, "pilot");
     expect(r.manifest).toBe(level1);
     expect(r.version).toBe("base");
+    const base = { ...(level1 as object), waves: [{ t: 10, counts: { "hostile.creature": 10 } }], modes: { captain: { waveScale: 2 } } } as never as Manifest;
+    const c = levelForMode(base, "captain");
+    expect((c.manifest as any).waves[0].counts["hostile.creature"]).toBe(20);
+    expect((c.manifest as any).modes).toBeUndefined();
+    expect(c.version).toBe("captain");
+    expect((levelForMode(base, "pilot").manifest as any).waves[0].counts["hostile.creature"]).toBe(10);
   });
 
   it("level telemetry carries mode, version and attempt", () => {
