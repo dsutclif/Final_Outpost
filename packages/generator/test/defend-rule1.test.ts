@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { content } from "@fo/content";
 import { GEN } from "../src/build.js";
-import { COUNTER_PAD_MARGIN_S, leverDenser, LEVERS_CADET, LEVERS_SATURATED, RULE1, openingAfford, openingFloor, bossGoal, counterPads, floorFirst, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
+import { COUNTER_PAD_MARGIN_S, leverDenser, LEVERS_CADET, LEVERS_SATURATED, RULE1, openingAfford, openingFloor, bossGoal, counterPads, floorFirst, measuredCounter, fullKitCounters, ladderBots, lossReason, postTuneGate, preTuneGate, unscoredCounterWave, type R1Play } from "../src/defendTune.js";
 
 // Defend rule 1 (floor-first), the counter-pad rule and rule 4 as code (DEFEND-LEVEL-RULES.md revision 2026-12-04 / 2026-12-04 b).
 type Loose = Record<string, any>;
@@ -68,8 +68,9 @@ describe("rule 1: floor-first sizing per mode", () => {
     expect(r.pool).toBeNull();
   });
   it("below the floor of floors at S_sep the wave is not shipped: pool", () => {
-    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 2.5, average: 3, human: (sd) => (sd < RULE1.floorOfFloors ? 4 : 3) }));
-    expect(r.pool).toMatch(/floor of floors 12\/30/);
+    // rule C (panel 2026-12-04 raider counter): the human also misses the floor of floors at every size below S_sep (down to Pilot)
+    const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 2.5, average: 3, human: (sd) => (sd < RULE1.floorOfFloors ? 4 : 2) }));
+    expect(r.pool).toMatch(/floor of floors 12\/30.*at no size from 3 below S_sep/);
     expect(r.veteranTrial).toBe(false);
   });
   it("a wave that separates at no size never ships tied (rule 5 retired): pool after the rule 2 levers", () => {
@@ -80,7 +81,8 @@ describe("rule 1: floor-first sizing per mode", () => {
   it("panel 2026-12-05: a counter bot that holds less than the best other bot pools as 'counter bot fails: fix the bot' without trying a lever", () => {
     for (const ctr of [0, 1]) {
       const phases: string[] = [];
-      const inner = stub({ turrets_first: ctr, without_turrets: 3, guards_first: 3, drones_first: 1, weak: 2.5, average: 3, human: 5 });
+      // rule A (panel 2026-12-04 raider counter): no other class beats the claim here (a class that did would become the counter); the everything-but-towers bot does
+      const inner = stub({ turrets_first: ctr, without_turrets: 3, guards_first: ctr, drones_first: ctr, weak: 2.5, average: 3, human: 5 });
       const r = floorFirst(level(), 1, content, (x, b, sd, ph) => { phases.push(ph); return inner(x, b, sd, ph); });
       expect(r.pool).toMatch(/^counter bot fails: fix the bot [(]turrets_first holds [01], the best other bot holds 3/);
       expect(r.H_ctr).toBeLessThan(r.H_other);
@@ -319,7 +321,7 @@ describe("panel 2026-12-04 opening and saturation", () => {
     const r = openingFloor(level(), content, opening({ weak: () => 0.1, average: () => 2, human: () => 3 }), { cap: 4 });
     expect(r.pool).toMatch(/^opening: .*at the lowest size 0.25 the weak stand-in won 0\/30.*\(after lever later \(opening\)/);
   });
-  it("saturation: denser spawns first, then composition (ladder re-run at the shorter gap), then pool", () => {
+  it("saturation: denser spawns first, then composition (ladder re-run at the shorter gap), then (rule B, raider tie at the spawn bound) a pressure wave", () => {
     const lv0 = level(); (lv0["waves"] as Loose[])[1]!.gap = 0.3; // above minGap, so denser has room
 
     expect(LEVERS_SATURATED).toEqual(["denser", "composition"]);
@@ -327,7 +329,8 @@ describe("panel 2026-12-04 opening and saturation", () => {
     expect(r.saturated).toBe(true);
     expect(r.spawnBound).toBe(48); // 10 raiders x 48 x 0.3 s = 144 s > 120
     expect(r.tries.map((t) => t.lever).filter((l) => l !== "base")).toEqual(["denser", "composition"]);
-    expect(r.pool).toMatch(/^saturated: .*levers denser, composition tried/);
+    expect(r.pool).toBeNull();
+    expect(r.flags.some((f) => /^raider-saturated: .*after levers denser, composition/.test(f))).toBe(true);
   });
   it("saturation: a base that separates after denser but then fails a floor pools with the floor reason, not the saturated text", () => {
     const sat = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 });
@@ -407,10 +410,92 @@ describe("panel 2026-12-05 mite counter: swarm-saturated pressure wave (interim 
     expect(r.sizes.pilot).toBe(16);
     expect(r.sizes.captain).toBeGreaterThan(0);
   });
-  it("a raider tie at the saturated top still pools", () => {
-    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1000, weak: 12, average: 16, human: 30 }));
+  it("a raider tie at the saturated top stopped by the live cap still pools (rule B, panel 2026-12-04 raider counter, covers only a spawn-bound stop)", () => {
+    const base = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1000, weak: 12, average: 16, human: 30 });
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => ({ ...base(x, b, sd, ph), peakLive: ((x["waves"] as Loose[])[1]!.counts[RAIDER] ?? 0) / 10 > 16 ? RULE1.peakLive + 1 : 50 }));
     expect(r.saturated).toBe(true);
     expect(r.pool).toMatch(/^saturated: /);
     expect(r.flags.some((f) => f.startsWith("swarm-saturated"))).toBe(false);
+  });
+});
+
+describe("panel 2026-12-04 raider counter: rules A, B, C", () => {
+  const h = (x: number, hi = false): { hold: number; hi: boolean } => ({ hold: x, hi });
+  it("rule A: the measured counter is the class bot that holds the most; ties keep the fixed mapping; swarm and warlord claims stay", () => {
+    expect(measuredCounter("raider", { turrets_first: h(0.75), guards_first: h(12), drones_first: h(2) })).toBe("guards_first");
+    expect(measuredCounter("raider", { turrets_first: h(6, true), guards_first: h(6, true), drones_first: h(6, true) })).toBe("turrets_first");
+    expect(measuredCounter("raider", { turrets_first: h(3), without_turrets: h(12), guards_first: h(2), drones_first: h(1) })).toBe("turrets_first"); // a without-bot is no class
+    expect(measuredCounter("swarm", { drones_first: h(0), turrets_first: h(5), guards_first: h(5) })).toBe("drones_first");
+    expect(measuredCounter("warlord", { turrets_first: h(20), guards_first: h(1) })).toBe("guards_first");
+    expect(ladderBots("raider", "guards_first")).toEqual({ counter: "guards_first", without: "without_guards", others: ["without_guards", "turrets_first", "drones_first"] });
+    expect(ladderBots("warlord", "guards_first")).toBeUndefined();
+  });
+  it("rule A: ladder turrets 0.75, guards 12 -> the counter is re-mapped to guards_first and the wave is not pooled as 'counter bot fails'", () => {
+    const logs: string[] = [];
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 0.8, guards_first: 12, without_guards: 3, drones_first: 2, without_turrets: 3, weak: 2.5, average: 3, human: 5 }), { log: (x) => logs.push(x) });
+    expect(r.counter).toBe("guards_first");
+    expect(r.H_ctr).toBe(12);
+    expect(r.H_other).toBe(3);
+    expect(r.S_sep).toBe(4);
+    expect(r.pool).toBeNull();
+    expect(r.sizes).toEqual({ cadet: 2, pilot: 3, captain: 4.5 });
+    expect(r.flags.some((f) => f.startsWith("counter re-mapped: turrets_first holds 0.75, guards_first holds 12"))).toBe(true);
+    expect(logs.some((x) => /counter re-mapped/.test(x))).toBe(true);
+    expect(r.pads?.need ?? 0).toBe(0); // guards are hired, no counter pads
+  });
+  it("rule A: 'counter bot fails' still pools when the best class bot is below the best other bot", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1, guards_first: 2, drones_first: 1, without_guards: 6, without_turrets: 6, weak: 2.5, average: 3, human: 5 }));
+    expect(r.counter).toBe("guards_first");
+    expect(r.pool).toMatch(/^counter bot fails: fix the bot \(guards_first holds 2, the best other bot holds 6/);
+  });
+  it("rule A: the warlord keeps guards_first (it never reaches the raider ladder)", () => {
+    const m = level(); (m["waves"] as Loose[])[1]!.shape = "warlord";
+    expect(() => floorFirst(m, 1, content, stub({}))).toThrow(/not a hard-counter wave/);
+  });
+  const tieTop = { turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1000, weak: 12, average: 16, human: 30 };
+  /** Wave 1 at gap 0.3: the ladder extension stops at 48 on the 120 s spawn bound (10 raiders x 48 x 0.3 s = 144 s). */
+  const boundLevel = (): Loose => { const m = level(); (m["waves"] as Loose[])[1]!.gap = 0.3; return m; };
+  it("rule B: a raider tie at the top with the next size over the spawn bound is an unscored pressure wave, flagged raider-saturated, not pooled", () => {
+    const r = floorFirst(boundLevel(), 1, content, stub(tieTop));
+    expect(r.saturated).toBe(true);
+    expect(r.spawnBound).toBe(48);
+    expect(r.pool).toBeNull();
+    expect(r.flags.some((f) => f.startsWith("raider-saturated") && f.includes("48 is over the 120 s spawn bound"))).toBe(true);
+    expect(r.sizes.cadet).toBe(12);
+    expect(r.sizes.pilot).toBe(16);
+    expect(r.sizes.captain).toBeGreaterThan(0);
+  });
+  it("rule B: a raider tie stopped by the live cap (not the spawn bound) still pools", () => {
+    const base = stub(tieTop);
+    const r = floorFirst(level(), 1, content, (x, b, sd, ph) => ({ ...base(x, b, sd, ph), peakLive: ((x["waves"] as Loose[])[1]!.counts[RAIDER] ?? 0) / 10 > 16 ? RULE1.peakLive + 1 : 50 }));
+    expect(r.saturated).toBe(true);
+    expect(r.spawnBound).toBeUndefined();
+    expect(r.pool).toMatch(/^saturated: /);
+    expect(r.flags.some((f) => f.startsWith("raider-saturated"))).toBe(false);
+  });
+  it("rule B: a raider wave whose counter holds the top but the other bots do not still pools (no tie)", () => {
+    const r = floorFirst(boundLevel(), 1, content, stub({ ...tieTop, without_turrets: (sd) => (sd <= 3 ? 3 : 1000), guards_first: (sd) => (sd <= 3 ? 3 : 1000), drones_first: 1 }));
+    expect(r.saturated).toBe(true);
+    expect(r.pool).toMatch(/^saturated: /);
+  });
+  it("rule C: Captain 1/30 at S_sep (20 here; 24 on Level 10), 13/30 at 12 -> Captain at 12 (below S_sep), not pooled", () => {
+    // ladder: the counter holds 1000, everything-but-towers 16 on every seed -> H_other 16, S_sep 20 (the first extension size)
+    const human = (sd: number): number => (sd === 1 ? 24 : sd <= 13 ? 12 : 0);
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 8, average: 12, human }));
+    expect(r.H_other).toBe(16);
+    expect(r.S_sep).toBe(20);
+    expect(r.floors.captain?.wins).toBe(13);
+    expect(r.sizes.captain).toBe(12);
+    expect(r.sizes.pilot).toBe(12);
+    expect(r.pool).toBeNull();
+    expect(r.veteranTrial).toBe(true);
+    expect(r.flags.some((f) => f.startsWith("Captain below S_sep (rule C): human 1/30 at S_sep 20"))).toBe(true);
+  });
+  it("rule C: a size below S_sep that meets the full Captain floor ships without the Veteran trial flag", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 8, average: 12, human: (sd) => (sd === 1 ? 20 : 16) }));
+    expect(r.S_sep).toBe(20);
+    expect(r.sizes.captain).toBe(16);
+    expect(r.veteranTrial).toBe(false);
+    expect(r.pool).toBeNull();
   });
 });
