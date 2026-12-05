@@ -1,5 +1,5 @@
 # Reflection: generator
-Source: 2f7c93bd
+Source: 91597749
 Covers: packages/generator/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -22,6 +22,8 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `wavefront.ts`: `placeWavefront`, `WfState`, `wavefronts`, `fitWalls`, `placeGateRock`, `placeMedic`, `scatterScrap`.
 - `index.ts`: `settleObjectives` puts a survive star (`defendFree.surviveStars`) first on wall-free defend levels and drops wall stars. Their second star prefers a build-defenses star (`defendFree.buildStars`: `build_count` of ranged defenses, or `turret_level`).
 - `band.ts`: `bandHalf`, `inDifficultyBand` (the accept rule).
+- `pool.ts`: `assignPool`, `fits` (exported as `poolFits`), `PoolEntry`, `PoolSlot` place gate-passing candidates on slots (pool and place, outpost-ops#254).
+- `index.ts`: `GenOptions.onGated` reports every candidate that passed every gate, in band or not. It changes no decision.
 - `padRepair.ts`: `repairPads`, `padTimeline`, `hiddenStacks` move hidden pads. `viewVisibility.ts`: `hides`, `viewOf`.
 - `record.ts`: `CandidateRecord` and `candidateSettings` log each search iteration.
 - `defendModel.ts`: `predictRho` estimates defend pressure; `DEFEND_FIT` holds the fitted numbers.
@@ -32,6 +34,9 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - The same request, options and content give the same manifest.
 - The generator may use floats. The manifest it emits still follows content schemas.
 - The search accepts a candidate only if bots can win it and the rating D is inside the family's difficulty band (`band.ts`, `search.band` in data).
+- `assignPool` places a level only when it passed every gate and matches the slot's family, secondary, goal and features.
+- `assignPool` places a level only inside the slot family's band and at or above the slot's fun bar. Each level fills one slot.
+- `levels:build --pool` (default off) runs one short search per slot, places pool levels, then builds only the empty slots.
 - Pad visibility uses the renderer-matched test in `viewVisibility.ts`. Do not add a second test.
 - A level needs a hire pad when a run exceeds the loop cap (`loopOverCap` in `loops.ts`).
 

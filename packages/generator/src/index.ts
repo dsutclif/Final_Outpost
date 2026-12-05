@@ -61,6 +61,11 @@ export interface GenOptions {
   memory?: SearchMemory;
   /** Fully verify the closest candidates when the search ends. False on all but a level's last attempt. */
   finish?: boolean;
+  /**
+   * Pool and place (outpost-ops#254): called with every candidate that passed every gate (full rating, filters, idle,
+   * objectives, stars, the fun bar), in band or not. Opt-in and read-only: the search decides exactly as without it.
+   */
+  onGated?: (cand: Candidate) => void;
 }
 
 /** One level's search across its attempts: what was learned, and the candidates awaiting verification. */
@@ -616,6 +621,7 @@ export function generateDetailed(req: GenRequest, opts: GenOptions = {}): GenDet
             attachRating(fin.m, fin.r, req.introduced ?? [], fin.v.summary, fin.loopMax);
             const cand: Candidate = { manifest: fin.m, rating: fin.r, p, err: fin.err, stars: fin.v.summary, starsByRung: fin.v.byRung };
             if (!best || cand.err < best.err) { best = cand; rec!.kept = true; }
+            if (fin.r.F >= fmin) opts.onGated?.(cand);
             if (inDifficultyBand(fin.r.D, req.target, half) && fin.r.F >= fmin) { rec!.shipped = true; flush(); return { r, done: { manifest: fin.m, best: cand, stats } }; }
             if (inDifficultyBand(fin.r.D, req.target, half)) { reject("lowFun", { F: round3(fin.r.F), min: fmin }); memory.settled = true; } else reject("offTarget", { D: round3(fin.r.D), target: req.target, gap: round3(fin.r.D - req.target), half });
           }
@@ -861,3 +867,4 @@ export function calibrationSample(req: GenRequest, opts: { content?: Content } =
 export { BASE_BUILD_SCALE, GAME_PAD, PLOT_PADS, computePlots, modelBounds, type PlotData, type PlotInput } from "./plots.js";
 export { padVisibility, padVisibilityReport, flattenHidingScrap, occluders, viewOf, hides, segHitsBox, discPoints, SIGHT, HIDDEN_AT, PAD_RADIUS, type PadView, type PadVisibilityReport, type ViewEnt, type ViewOpts, type Occluder } from "./viewVisibility.js";
 export { bandHalf, inDifficultyBand, type BandData } from "./band.js";
+export { assignPool, fits as poolFits, type PoolEntry, type PoolSlot, type PoolAssignment, type PoolResult } from "./pool.js";

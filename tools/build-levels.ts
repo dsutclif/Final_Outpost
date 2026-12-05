@@ -4,12 +4,12 @@ import { compactRow, keepRawLog } from "./candidate-log.js";
 import { cpus } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTENT_VERSION } from "../packages/content/src/index.js";
+import { CONTENT_VERSION, type Manifest } from "../packages/content/src/index.js";
 import { ENGINE_VERSION } from "../packages/sim/src/index.js";
 import { computeReference, type HistoryEntry, type Measurement, type Metrics } from "../packages/rater/src/index.js";
 import { recipeKey, recipeOf, sequenceRange, type LevelRequest, type RecipeRegister } from "../packages/sequencer/src/index.js";
 import { buildWithRerolls, describeRecipe, stopMessage, type SlotOutcome } from "./recipe-reroll.js";
-import { applyNightCadence, calibrationSample, dedupeTitles, generateDetailed, newSearchMemory, templateById, withWaveFallback, type Candidate, type CandidateRecord } from "../packages/generator/src/index.js";
+import { applyNightCadence, assignPool, calibrationSample, dedupeTitles, generateDetailed, newSearchMemory, skinText, templateById, withWaveFallback, type Candidate, type CandidateRecord, type PoolEntry, type PoolSlot } from "../packages/generator/src/index.js";
 import { hashStr, mix } from "../packages/generator/src/rand.js";
 import { digestLog } from "./candidate-digest.js";
 import { VARIETY } from "../packages/rater/src/variety.js";
@@ -31,6 +31,9 @@ import { varietyPass, type Signed } from "./variety-pass.js";
 // Every search iteration, rejected or not, is appended to levels/candidates/<pack>.jsonl (outside
 // levels/packs, which the client serves; gitignored) and folded into a small daily digest for working
 // out up-front generation rules (tools/candidate-digest.ts).
+// `--pool [--pool-retries N] [--pool-dir path]` (outpost-ops#254, default off): pool and place. One short search per slot
+// keeps every candidate that passed every gate, places them on slots by family, goal, features and measured D
+// (packages/generator/src/pool.ts), and runs targeted builds only for the slots left empty.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
@@ -94,7 +97,16 @@ const requestsFor = (indices: number[], targetOffset: number) => (register: Reci
   return new Map(indices.map((i) => [i, all[i - 1]!] as const));
 };
 
-function workLevel(index: number, outDir: string, retries: number, verbose: boolean, targetOffset: number, retryBase = 0, registerPath = DEFAULT_REGISTER_PATH, avoidPath?: string): void {
+/** A gate-passing candidate as the pool phase reports it (outpost-ops#254): the pool entry plus what a LevelResult needs. */
+export interface PoolRow extends PoolEntry {
+  source: number;
+  seed: number;
+  dense: boolean;
+  template: string;
+  result: Pick<LevelResult, "objectives" | "stars" | "starsByRung" | "modules" | "margin" | "winRate" | "botsPassed" | "beats" | "signature">;
+}
+
+function workLevel(index: number, outDir: string, retries: number, verbose: boolean, targetOffset: number, retryBase = 0, registerPath = DEFAULT_REGISTER_PATH, avoidPath?: string, poolDir?: string): void {
   const register = loadRegister(registerPath);
   const reqs = sequenceRange(1, index, [], { targetOffset, register, engine: ENGINE_VERSION });
   const req = reqs[index - 1]!;
@@ -111,13 +123,31 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
   const rejects: Record<string, number> = {};
   let ratings = 0, attempts = 0;
   const candidates: (CandidateRecord & { attempt: number; seed: number })[] = [];
+  // --pool-dir (outpost-ops#254): every gate-passing candidate is saved there and reported, in band or not.
+  const gated: PoolRow[] = [];
+  const seen = new Set<string>();
+  let searches = 0;
   const search = () => {
     let best: Candidate | null = null, shipped: Candidate | null = null;
     const memory = newSearchMemory();
+    const dense = ++searches === 1;
     for (let k = retryBase; k <= retryBase + retries && !shipped && !memory.settled; k++) {
       attempts++;
       const seed = k === 0 ? req.seed : mix(req.seed, hashStr(`retry${k}`)) & 0x7fffffff;
-      const d = generateDetailed({ ...req, seed }, { history, memory, finish: k === retryBase + retries, onCandidate: (c) => candidates.push({ ...c, attempt: k, seed }), ...(verbose ? { log: (s: string) => process.stderr.write(`[${req.id}] ${s}\n`) } : {}) });
+      const onGated = poolDir === undefined ? undefined : (cand: Candidate) => {
+        // the search can verify the same level more than once (a revisited pressure): it enters the pool once
+        const text = JSON.stringify(cand.manifest, null, 2) + "\n";
+        if (seen.has(text)) return;
+        seen.add(text);
+        const ref = `${req.id}-s${searches}-a${k}-g${gated.length}`;
+        const file = join(poolDir, `${ref}.json`);
+        writeFileSync(file, text);
+        const r = cand.rating;
+        gated.push({ ref, manifest: file, family: req.family, secondary: req.secondary, goal: cand.manifest.goal.type, features: [...req.features].sort(), D: r.D, F: r.F, passedGates: true,
+          source: index, seed: cand.manifest.seed, dense, template: req.template,
+          result: { objectives: (cand.manifest.objectives ?? []) as LevelResult["objectives"], stars: cand.stars, starsByRung: cand.starsByRung, modules: cand.manifest.modules, margin: r.margin, winRate: r.winRate, botsPassed: r.botsPassed, beats: r.beats, signature: r.signature } });
+      };
+      const d = generateDetailed({ ...req, seed }, { history, memory, finish: k === retryBase + retries, onCandidate: (c) => candidates.push({ ...c, attempt: k, seed }), ...(onGated ? { onGated } : {}), ...(verbose ? { log: (s: string) => process.stderr.write(`[${req.id}] ${s}\n`) } : {}) });
       for (const [r, n] of Object.entries(d.stats.rejects)) rejects[r] = (rejects[r] ?? 0) + n;
       ratings += d.stats.ratings;
       if (d.manifest && d.best) shipped = d.best;
@@ -132,6 +162,7 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
   if (verbose && !dense && (req.family === "defend" || req.secondary === "defend")) process.stderr.write(`[${req.id}] built with today's wave sizing\n`);
   const level = { index, id: req.id, family: req.family, secondary: req.secondary, features: req.features, goalType: req.goalType, template: req.template, target: req.target };
   process.stdout.write(`CANDIDATES ${JSON.stringify(candidates.map((c) => ({ ...level, ...c })))}\n`);
+  if (poolDir !== undefined) process.stdout.write(`POOL ${JSON.stringify(gated)}\n`);
   // The recipe failed (outpost-ops#198): nothing ships, or the closest level is further than the
   // register's failGap from its target. Nothing is written; the parent registers it and re-rolls.
   if (!pick || Math.abs(pick.rating.D - req.target) > register.settings.failGap) {
@@ -161,6 +192,22 @@ function workCalib(index: number): void {
 }
 
 // ---------- main ----------
+
+/** Write a pool level into the pack as the slot's level: the slot's id, night cadence and intro text; ratings as measured. */
+function placeFromPool(q: LevelRequest, row: PoolRow, outDir: string): LevelResult {
+  const m = JSON.parse(readFileSync(row.manifest, "utf8")) as Manifest;
+  m.id = q.id;
+  applyNightCadence(m, q.index);
+  m.text = { ...m.text, mars_greenhouse: skinText(m, q.introduced) };
+  const file = `${m.id}.json`;
+  writeFileSync(join(outDir, file), JSON.stringify(m, null, 2) + "\n");
+  return {
+    index: q.index, id: m.id, file, title: m.text["mars_greenhouse"]?.title ?? m.id, phase: q.phase, introduced: q.introduced,
+    family: q.family, secondary: q.secondary, features: q.features, ...row.result, goal: m.goal.type, template: row.template, target: q.target,
+    D: row.D, F: row.F, onTarget: true, seconds: 0, seed: row.seed, attempts: 0, rejects: {}, ratings: 0,
+    ...(q.family === "defend" || q.secondary === "defend" ? { denseWaves: row.dense } : {}),
+  };
+}
 
 function runChild(args: string[]): Promise<string> {
   const viteNode = join(root, "node_modules", "vite-node", "vite-node.mjs");
@@ -235,18 +282,27 @@ async function main(): Promise<void> {
   log({ kind: "build", buildId, pack: packId, start: run, jobs, retries, only: only ?? null, from, to, targetOffset: Number(arg("--target-offset", "0")), indices });
   const rerolls = new Map<number, number>();
   let candN = 0;
-  const build = async (i: number, sent: LevelRequest, extra: string[] = []): Promise<SlotOutcome<LevelResult>> => {
-    const out = await runChild(["--worker", "--index", String(i), "--out", outDir, "--retries", String(retries), "--retry-base", retryBase, "--target-offset", offset, "--register", registerPath, ...(verbose ? ["--verbose"] : []), ...extra]);
-    const r = parseResult(out);
+  // --pool (outpost-ops#254): candidates are counted per phase ("pool" or "targeted") for the end report.
+  const poolMode = flag("--pool");
+  let phase: "pool" | "targeted" = "targeted";
+  const candsByPhase = { pool: 0, targeted: 0 };
+  const logCandidates = (out: string, i: number, sent: LevelRequest) => {
     const cands = out.split("\n").find((l) => l.startsWith("CANDIDATES "));
-    if (cands) {
-      const rows = JSON.parse(cands.slice(11)) as (CandidateRecord & { index: number })[];
-      const recipeId = recipeKey(recipeOf(sent)), reroll = rerolls.get(i) ?? 0;
-      for (const c of rows) log({ n: ++candN, recipeId, reroll, ...compactRow(c) });
-      // per recipe: the lowest and highest D any candidate reached (a target outside it is out of reach for this recipe)
-      const Ds = rows.map((c) => c.rating?.D).filter((d): d is number => typeof d === "number");
-      log({ kind: "recipe", index: i, id: sent.id, recipeId, reroll, target: sent.target, candidates: rows.length, rated: Ds.length, Dmin: Ds.length ? Math.min(...Ds) : null, Dmax: Ds.length ? Math.max(...Ds) : null, shipped: rows.some((c) => c.shipped) });
-    }
+    if (!cands) return;
+    const rows = JSON.parse(cands.slice(11)) as (CandidateRecord & { index: number })[];
+    candsByPhase[phase] += rows.length;
+    const recipeId = recipeKey(recipeOf(sent)), reroll = rerolls.get(i) ?? 0;
+    const tag = poolMode ? { phase } : {};
+    for (const c of rows) log({ n: ++candN, recipeId, reroll, ...tag, ...compactRow(c) });
+    // per recipe: the lowest and highest D any candidate reached (a target outside it is out of reach for this recipe)
+    const Ds = rows.map((c) => c.rating?.D).filter((d): d is number => typeof d === "number");
+    log({ kind: "recipe", index: i, id: sent.id, recipeId, reroll, ...tag, target: sent.target, candidates: rows.length, rated: Ds.length, Dmin: Ds.length ? Math.min(...Ds) : null, Dmax: Ds.length ? Math.max(...Ds) : null, shipped: rows.some((c) => c.shipped) });
+  };
+  let buildRetryBase = retryBase;
+  const build = async (i: number, sent: LevelRequest, extra: string[] = []): Promise<SlotOutcome<LevelResult>> => {
+    const out = await runChild(["--worker", "--index", String(i), "--out", outDir, "--retries", String(retries), "--retry-base", buildRetryBase, "--target-offset", offset, "--register", registerPath, ...(verbose ? ["--verbose"] : []), ...extra]);
+    const r = parseResult(out);
+    logCandidates(out, i, sent);
     if (!r) { console.log(`  L${i}: worker crashed`); return { req: sent, ok: false, crashed: true, closestD: null, seeds: 0, rejects: {} }; }
     const req = r["req"] as LevelRequest;
     if (r["failed"]) {
@@ -258,9 +314,9 @@ async function main(): Promise<void> {
     console.log(`  L${i} ${lr.onTarget ? "ok " : "off"} D=${lr.D.toFixed(3)} (target ${lr.target}) F=${lr.F.toFixed(3)} ${lr.seconds.toFixed(0)}s`);
     return { req, ok: true, result: lr, closestD: lr.D, seeds: lr.attempts, rejects: lr.rejects };
   };
-  const rep = await buildWithRerolls({
-    indices, register, engine: ENGINE_VERSION, jobs, date: new Date(t0).toISOString().slice(0, 10),
-    requests: requestsFor(indices, Number(offset)), build,
+  const targeted = (ix: number[]) => buildWithRerolls({
+    indices: ix, register, engine: ENGINE_VERSION, jobs, date: new Date(t0).toISOString().slice(0, 10),
+    requests: requestsFor(ix, Number(offset)), build,
     // written whole then renamed, so a worker starting meanwhile never reads half a file
     onRegister: (_e, reg) => { writeFileSync(`${registerPath}.tmp`, JSON.stringify(reg, null, 2) + "\n"); renameSync(`${registerPath}.tmp`, registerPath); },
     onEvent: (ev) => {
@@ -269,6 +325,59 @@ async function main(): Promise<void> {
       console.log(`  L${ev.index}: re-roll -> ${ev.to ? describeRecipe(ev.to) : "none"}`);
     },
   });
+  // Pool and place (outpost-ops#254, --pool): one short search per slot keeps every gate-passing candidate, in band or
+  // not; pool levels are placed on slots by family, goal, mechanics and measured D (assignPool); only the slots left
+  // empty get targeted builds, on seeds the pool phase did not try. Off by default: without --pool nothing changes.
+  const fromPool = new Map<number, LevelResult>();
+  const placedReq = new Map<number, LevelRequest>();
+  let poolRows: PoolRow[] = [];
+  let toBuild = indices;
+  if (poolMode) {
+    const poolRetries = Number(arg("--pool-retries", "0"));
+    const poolDir = abs(arg("--pool-dir", join(root, "levels", "candidates", "pool", `${packId}-${buildId}`))!);
+    const shipDir = join(poolDir, "ship");
+    mkdirSync(shipDir, { recursive: true });
+    const slotReqs = requestsFor(indices, Number(offset))(register);
+    console.log(`pool phase: ${indices.length} slots, ${poolRetries + 1} seed(s) each, candidates in ${poolDir}`);
+    phase = "pool";
+    await pool(indices, jobs, (i) => runChild(["--worker", "--index", String(i), "--out", shipDir, "--retries", String(poolRetries), "--retry-base", retryBase, "--target-offset", offset, "--register", registerPath, "--pool-dir", poolDir, ...(verbose ? ["--verbose"] : [])]), (i, out) => {
+      logCandidates(out, i, slotReqs.get(i)!);
+      const line = out.split("\n").find((l) => l.startsWith("POOL "));
+      const rows = line ? (JSON.parse(line.slice(5)) as PoolRow[]) : [];
+      poolRows.push(...rows);
+      console.log(`  L${i}: ${line ? `${rows.length} gate-passing candidate(s)${rows.length ? ` D=${rows.map((r) => r.D.toFixed(3)).join(",")}` : ""}` : "worker crashed"}`);
+    });
+    poolRows = poolRows.sort((a, b) => (a.ref < b.ref ? -1 : 1));
+    const slots: PoolSlot[] = indices.map((i) => { const q = slotReqs.get(i)!; return { index: i, family: q.family, secondary: q.secondary, goal: q.goalType, features: q.features, target: q.target, funThreshold: q.funThreshold }; });
+    const placed = assignPool(slots, poolRows);
+    for (const a of placed.assignments) {
+      const q = slotReqs.get(a.index)!, row = poolRows.find((r) => r.ref === a.ref)!;
+      fromPool.set(a.index, placeFromPool(q, row, outDir));
+      placedReq.set(a.index, q);
+      log({ kind: "pool", index: a.index, id: q.id, ref: a.ref, source: row.source, D: row.D, target: q.target, gap: a.gap });
+      console.log(`  L${a.index} pool D=${row.D.toFixed(3)} (target ${q.target}) from L${row.source}`);
+    }
+    toBuild = placed.empty;
+    phase = "targeted";
+    // targeted builds start past the seeds the pool phase searched
+    buildRetryBase = String(Number(retryBase) + poolRetries + 1);
+    console.log(`pool: ${poolRows.length} gate-passing candidates, ${placed.assignments.length} of ${indices.length} slots filled; targeted builds for ${toBuild.length ? toBuild.join(",") : "none"}`);
+  }
+  const rep = toBuild.length > 0 ? await targeted(toBuild) : { results: new Map<number, LevelResult>(), failedRecipes: new Map(), builtWith: new Map(), events: [], crashed: [] as number[], stopped: null };
+  if (poolMode) {
+    // A re-roll can change a later slot's request; a pool level placed for the old request is built again, targeted.
+    const now = requestsFor(indices, Number(offset))(loadRegister(registerPath));
+    const stale = [...fromPool.keys()].filter((i) => JSON.stringify(now.get(i)) !== JSON.stringify(placedReq.get(i)));
+    for (const i of stale) fromPool.delete(i);
+    if (stale.length > 0 && !rep.stopped) {
+      console.log(`pool: requests changed by a re-roll, building ${stale.join(",")} targeted`);
+      const rep2 = await targeted(stale);
+      for (const [i, r] of rep2.results) rep.results.set(i, r);
+      rep.crashed.push(...rep2.crashed);
+      if (rep2.stopped) rep.stopped = rep2.stopped;
+    }
+    for (const [i, r] of fromPool) rep.results.set(i, r);
+  }
   // Variety pass (outpost-ops#150): no level of the pack the same as an earlier one. Earlier levels outside this
   // build come from the pack's build log; levels from before the rule carry no signature and match nothing.
   const logPath = join(outDir, "build-log.json");
@@ -340,6 +449,12 @@ async function main(): Promise<void> {
   if (!flag("--no-doc")) writeFileSync(join(root, "docs", "LEVELS.md"), levelsDoc(packId, all));
 
   printSummary(results, failed.length, (Date.now() - t0) / 1000);
+  if (poolMode) {
+    const shipped = results.length, viaPool = results.filter((r) => fromPool.get(r.index) === r).length;
+    const targetedShipped = shipped - viaPool;
+    console.log(`\npool and place: ${viaPool} of ${shipped} shipped slots from the pool (${pct(shipped ? viaPool / shipped : 0)}), ${targetedShipped} from targeted builds; ${poolRows.length} gate-passing candidates in the pool`);
+    console.log(`candidates built: pool phase ${candsByPhase.pool}, targeted phase ${candsByPhase.targeted}; per shipped level: ${(candN / Math.max(1, shipped)).toFixed(1)} overall, targeted phase alone ${targetedShipped ? (candsByPhase.targeted / targetedShipped).toFixed(1) : "-"}`);
+  }
   // Re-roll summary: slot, recipes tried, the one that built.
   if (rep.failedRecipes.size > 0) {
     console.log(`\nre-rolls (register ${relative(root, registerPath)}, ${register.entries.length} entries):`);
@@ -428,6 +543,6 @@ function levelsDoc(packId: string, rs: LevelResult[]): string {
   return lines.join("\n");
 }
 
-if (flag("--worker")) workLevel(Number(arg("--index")), arg("--out")!, Number(arg("--retries", "3")), flag("--verbose"), Number(arg("--target-offset", "0")), Number(arg("--retry-base", "0")), arg("--register", DEFAULT_REGISTER_PATH)!, arg("--avoid"));
+if (flag("--worker")) workLevel(Number(arg("--index")), arg("--out")!, Number(arg("--retries", "3")), flag("--verbose"), Number(arg("--target-offset", "0")), Number(arg("--retry-base", "0")), arg("--register", DEFAULT_REGISTER_PATH)!, arg("--avoid"), arg("--pool-dir"));
 else if (flag("--calib")) workCalib(Number(arg("--index")));
 else void main();
