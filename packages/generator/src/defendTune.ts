@@ -1,6 +1,6 @@
 import { applyModeOverlay, type Content } from "@fo/content";
 import { repin } from "@fo/rater";
-import { playBot, onlyProfile, commanderOnlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
+import { playBot, strategyProfile, onlyProfile, commanderOnlyProfile, withoutProfile, FULL_BOT, type DefendRecord } from "@fo/bots";
 import { GAP_STRATEGIES, PROFILES, type BotProfile, type ModelStrategy } from "@fo/bots";
 import { TPS, combatTraits } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
@@ -409,7 +409,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const play1: R1Play = (x, bot, seed, phase, counterTarget) => {
     const t = Date.now();
     const ws1 = x["waves"] as Json[];
-    const y = playBot(x, counterTarget !== undefined ? { ...profileFor(bot), counterTarget } : profileFor(bot), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
+    const lbPlay = ladderBots(String(ws1[ws1.length - 1]!["shape"] ?? shapeOfCounts(ws1[ws1.length - 1]!["counts"])));
+    // the drone counter bot is no drones-only bot: it plays the earlier (raider) waves too, so it buys the guards and towers they need until the swarm wave is next (a drones-only bot died on the history raiders and "failed" the mite wave)
+    const base1 = bot === "drones_first" && lbPlay?.counter === "drones_first" ? (o.commanderPolicy ? { ...strategyProfile("drones_first"), commander: o.commanderPolicy } : strategyProfile("drones_first")) : profileFor(bot);
+    const y = playBot(x, counterTarget !== undefined ? { ...base1, counterTarget } : base1, seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
     record(phase, ws1.length - 1, bot, Object.values(ws1[ws1.length - 1]!["counts"] as Record<string, number>).reduce((a, n) => a + n, 0), seed, y.won, t, y.defend);
     const lb = ladderBots(String(ws1[ws1.length - 1]!["shape"] ?? shapeOfCounts(ws1[ws1.length - 1]!["counts"])));
     return { won: y.won, peakLive: y.defend?.peakLive ?? 0, capS: y.defend?.capSeconds ?? 0, counters: lb ? countersAt(y.defend, lb.counter, ws1.length - 1) : 0, death: y.defend?.waveOfDeath ?? -1, goalUnmet: y.defend?.goalUnmet ?? false };
@@ -1126,6 +1129,13 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const H_other = otherHold();
   const S_sep = saturated ? null : findSep();
   log(`w${k} ladder: ${Object.entries(holds).map(([b, h]) => `${b} ${h.hi ? ">=" : ""}${h.hold}`).join(", ")}; H_ctr ${H_ctr} H_other ${H_other} S_sep ${S_sep ?? "none"}${extended.length ? `; extended ${extended.join(", ")}` : ""}${saturated ? "; SATURATED" : ""}`);
+  // panel 2026-12-05 drone wave: the counter is a claim the ladder must validate. A counter bot that holds less than the best other bot (or nothing) cannot be separated
+  // by size, and no lever (stock, denser, composition) fixes a bot: pool with its own reason instead of the generic "not separated".
+  if (H_ctr === 0 || H_ctr < H_other) {
+    const why = `counter bot fails: fix the bot (${lb.counter} holds ${H_ctr}, the best other bot holds ${H_other}; ladder ${Object.entries(holds).map(([b, h]) => `${b} ${h.hi ? ">=" : ""}${h.hold}`).join(", ")})`;
+    log(`w${k} POOL: ${why}`);
+    return { k, shape, counter: lb.counter, holds, H_ctr, H_other, S_sep: null, sizes: {}, floors: {}, base, tries: [], levers: [], flags: [why], veteranTrial: false, pool: why, pads: null, manifest: m };
+  }
   // item 7, the counter-pad rule (binding): N = the counters the ladder counter bot owned at wave arrival when it held S_sep (most over the ladder
   // seeds), capped by the counter pads the map offers by wave k; then the prep lever (leverPrep) opens those pads and shifts wave k so the stand-ins
   // can afford GOAL_GUARDS guards + N counters COUNTER_PAD_MARGIN_S before it. Runs before the floors, so the floors are measured on the shifted level.

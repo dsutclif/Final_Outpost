@@ -238,7 +238,17 @@ export class Brain {
     if (!tower && !drones) return -1;
     if (strat === undefined) return 1;
     // after the first guards: the strategy's own purchase first, then the others in its order
-    return strat === "turrets_first" ? (tower ? 1 : 3) : strat === "guards_first" ? (tower ? 2 : 3) : drones ? 1 : 3;
+    return strat === "turrets_first" ? (tower ? 1 : 3) : strat === "guards_first" ? (tower ? 2 : 3) : drones ? (this.droneDue(st) ? 1 : 4) : 3;
+  }
+
+  /**
+   * drones_first: the barracks Lv2 is bought ahead of the towers only while it is due. A strict wait for it starved the bot (Level 15: raiders were killing the
+   * guards-only bot while it saved for the 40 salvage upgrade, so it never reached the mite wave a drone troop beats): until a swarm wave is the next or live wave
+   * (or the level has none: today's order), the towers and further guards are bought meanwhile and the barracks comes after them.
+   */
+  private droneDue(st?: State): boolean {
+    if (!st || !this.cp.waves.some((w) => w.types.includes("hostile.swarmling"))) return true;
+    return (this.cp.waves[this.focusWave(st)]?.types ?? []).includes("hostile.swarmling");
   }
 
   /**

@@ -77,6 +77,22 @@ describe("rule 1: floor-first sizing per mode", () => {
     expect(r.S_sep).toBeNull();
     expect(r.pool).toMatch(/not separated/);
   });
+  it("panel 2026-12-05: a counter bot that holds less than the best other bot pools as 'counter bot fails: fix the bot' without trying a lever", () => {
+    for (const ctr of [0, 1]) {
+      const phases: string[] = [];
+      const inner = stub({ turrets_first: ctr, without_turrets: 3, guards_first: 3, drones_first: 1, weak: 2.5, average: 3, human: 5 });
+      const r = floorFirst(level(), 1, content, (x, b, sd, ph) => { phases.push(ph); return inner(x, b, sd, ph); });
+      expect(r.pool).toMatch(/^counter bot fails: fix the bot [(]turrets_first holds [01], the best other bot holds 3/);
+      expect(r.H_ctr).toBeLessThan(r.H_other);
+      expect(r.tries).toEqual([]);
+      expect(r.levers).toEqual([]);
+      expect(phases.every((p) => p.startsWith("r1-ladder"))).toBe(true);
+    }
+  });
+  it("panel 2026-12-05: a counter that ties the best other bot is still the generic 'not separated' (the bot is not the fault)", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 3, without_turrets: 3, guards_first: 3, drones_first: 1, weak: 2.5, average: 3, human: 5 }));
+    expect(r.pool).not.toMatch(/counter bot fails/);
+  });
   it("Cadet below 30/30 at every size: levers (a), (b), composition, later, then pool, never shipped", () => {
     const r = floorFirst(level(), 1, content, stub({ ...ladder, weak: 0.1, average: 3, human: 5 }));
     expect(r.pool).toMatch(/^Cadet/);

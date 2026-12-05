@@ -53,6 +53,19 @@ describe("fixed-strategy bots", () => {
     }
   });
 
+  it("drones_first does not starve on a raider wave: the towers come first until a swarm wave is next, the barracks after (panel 2026-12-05)", () => {
+    const lv = level();
+    // raiders first, mites at index 3: the swarm wave is not the next wave while the first raider waves come
+    lv.waves = [8, 50, 90, 130, 170].map((t, k) => ({ t, counts: k === 3 ? { "hostile.swarmling": 24 } : { "hostile.raider_humanoid": 3 + k }, side: "n", gap: 0.5 }));
+    const order: string[] = [];
+    playBot(lv, strategyProfile("drones_first"), 1, { onTick: (_st, _b, ev) => {
+      for (const e of ev) { if (e.t === "hired") order.push("guard"); else if (e.t === "built") order.push(e.build === "struct.ranged_defense" ? "tower" : e.build === "struct.barracks.t2" ? "drones" : e.build); }
+    } });
+    expect(order.indexOf("tower"), order.join()).toBeGreaterThanOrEqual(0);
+    // a tower stands before the barracks upgrade while no swarm wave is the next wave; a level with no swarm wave at all keeps today's order (barracks first, test above)
+    if (order.includes("drones")) expect(order.indexOf("tower")).toBeLessThan(order.indexOf("drones"));
+  });
+
   it("is deterministic: the same strategy and seed give the same hash", () => {
     for (const s of STRATEGIES) expect(purchases(s, 3).hash).toBe(purchases(s, 3).hash);
   });
