@@ -8,6 +8,8 @@ import { TPS } from "@fo/sim";
 // Cadet stand-in bought every tower and Lv2 first; the Lv3 then cost 188 salvage (9x its base 20) after the last wave's drops, and the run
 // timed out with every wave cleared and the base standing (fixture: tuned Level 10 at dial 0.25, Cadet sizes; seeds 1-3 all lost that way).
 const m = JSON.parse(readFileSync(new URL("./fixtures/goal-first-L10.json", import.meta.url), "utf8"));
+// rule 1b (stand-ins buy no guards on a turret goal): the fixture waves are cut to 30% so the goal-path check still isolates buy order, not the old guard-first sizing
+for (const w of m.waves as { counts: Record<string, number> }[]) for (const k of Object.keys(w.counts)) w.counts[k] = Math.max(1, Math.round(w.counts[k]! * 0.3));
 const last = Math.max(...(m.waves as { t?: number }[]).map((w) => Number(w.t ?? 0)));
 
 describe("goal path first for judgment bots", () => {
@@ -24,7 +26,18 @@ describe("goal path first for judgment bots", () => {
   it("on a survive goal the Cadet stand-in still fields 2+ guards at the warlord (tuned Level 21, seed 2)", () => {
     const m21 = JSON.parse(readFileSync(new URL("./fixtures/goal-first-L21.json", import.meta.url), "utf8"));
     const last21 = Math.max(...(m21.waves as { t?: number }[]).map((w) => Number(w.t ?? 0)));
-    const y = playBot(m21, PROFILES["weak"]!, 2, { maxTicks: Math.round((last21 + 300) * TPS) });
+    const y = playBot(m21, { ...PROFILES["weak"]!, counterTarget: 3 }, 2, { maxTicks: Math.round((last21 + 300) * TPS) });
     expect(y.defend?.guardsAtWarlord).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+
+  // Rule 1b (stand-ins only): guards only up to the boss goal (none on a turret goal), counters first while short.
+  it("a stand-in buys a tower before a third guard on a raider wave (tuned Level 10, Pilot stand-in)", () => {
+    let tower = -1, thirdGuard = -1;
+    playBot(m, PROFILES["average"]!, 2, { maxTicks: Math.round((last + 300) * TPS), onTick: (st, brain) => {
+      if (tower < 0 && st.pads.some((p) => p.done && p.id.startsWith("tower_"))) tower = st.tick;
+      if (thirdGuard < 0 && (brain.hiresByPad["train"] ?? 0) >= 3) thirdGuard = st.tick;
+    } });
+    expect(tower).toBeGreaterThanOrEqual(0);
+    expect(thirdGuard < 0 || tower < thirdGuard).toBe(true);
   }, 120_000);
 });

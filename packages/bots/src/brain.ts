@@ -104,7 +104,7 @@ export class Brain {
     if (!this.standIn) return { towers: false, drone: false, owned: 0 };
     const owned = st.pads.filter((p) => p.done && (this.cp.entityById[p.id] as { build?: string } | undefined)?.build === "struct.ranged_defense").length;
     const hasDrone = this.cp.manifest.entities.some((e) => e.type === "pad.build" && e.build === "struct.barracks.t2");
-    return { towers: owned < this.towerPads - (this.prof.standInLag ?? 0), drone: hasDrone && this.swarmSeen(st) && !this.counterOwned(st, "drones_first"), owned };
+    return { towers: owned < (this.prof.counterTarget !== undefined ? Math.max(1, this.prof.counterTarget - (this.prof.standInLag ?? 0)) : this.towerPads - (this.prof.standInLag ?? 0)), drone: hasDrone && this.swarmSeen(st) && !this.counterOwned(st, "drones_first"), owned };
   }
   /** A swarm wave has already started (the types of waves seen are on screen; the waves to come are not read). */
   private swarmSeen(st: State): boolean { return this.cp.waves.slice(0, st.waves.idx).some((w) => w.types.includes("hostile.swarmling")); }
@@ -253,10 +253,10 @@ export class Brain {
     if (goalPath && PURCHASE_GOALS.has(this.cp.manifest.goal.type) && e.type === "pad.build") return 1;
     const cs = this.counterShort(st), short = cs.towers || cs.drone;
     if (guardHire) {
-      const g = this.cp.manifest.goal as { type: string; n?: number }, bossN = g.type === "boss" ? Number(g.n ?? 1) : 1;
-      const cap = this.card ? Math.max(3, bossN) : 1; // the card's warlord count is the guards it asks for
+      const g = this.cp.manifest.goal as { type: string; n?: number }, bossN = g.type === "boss" ? Number(g.n ?? 1) : 0;
+      const cap = g.type === "boss" ? bossN : 0; // the card's boss count is the guards it asks for; none otherwise (the counters come first)
       const hired = Object.entries(this.hiresByPad).reduce((a, [p, n]) => a + ((this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined)?.type === "pad.hire" && this.cp.roles[(this.cp.entityById[p] as { role: { role: string } }).role.role]?.behavior === "guard" ? n : 0), 0);
-      if (hired < cap) return 0;
+      if (hired < cap) return short ? 4 : 0;
       // a warlord on the card: the guards that kill it come right after the counters, before tower upgrades
       return short ? 4 : this.card ? 1 : undefined;
     }

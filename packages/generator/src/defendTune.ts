@@ -406,10 +406,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     return y.won;
   };
   // rule 1: one run of a ladder bot or a stand-in on a level cut to the measured wave (the size is logged as attackers on that wave)
-  const play1: R1Play = (x, bot, seed, phase) => {
+  const play1: R1Play = (x, bot, seed, phase, counterTarget) => {
     const t = Date.now();
     const ws1 = x["waves"] as Json[];
-    const y = playBot(x, profileFor(bot), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
+    const y = playBot(x, counterTarget !== undefined ? { ...profileFor(bot), counterTarget } : profileFor(bot), seed, { maxTicks: Math.round((lastOf(x) + tail) * TPS) });
     record(phase, ws1.length - 1, bot, Object.values(ws1[ws1.length - 1]!["counts"] as Record<string, number>).reduce((a, n) => a + n, 0), seed, y.won, t, y.defend);
     const lb = ladderBots(String(ws1[ws1.length - 1]!["shape"] ?? shapeOfCounts(ws1[ws1.length - 1]!["counts"])));
     return { won: y.won, peakLive: y.defend?.peakLive ?? 0, capS: y.defend?.capSeconds ?? 0, counters: lb ? countersAt(y.defend, lb.counter, ws1.length - 1) : 0, death: y.defend?.waveOfDeath ?? -1, goalUnmet: y.defend?.goalUnmet ?? false };
@@ -777,7 +777,7 @@ export interface R1Run { won: boolean; peakLive: number; capS: number; /** Count
   /** Rule C diagnostic: the wave the run lost on (-1: none, or every wave cleared and the goal unmet) and whether the goal was unmet. */
   death?: number; goalUnmet?: boolean }
 /** Plays manifest x with a bot: a ladder bot name (turrets_first, without_turrets, ...) or a stand-in profile name (weak, average, human). */
-export type R1Play = (x: Json, bot: string, seed: number, phase: string) => R1Run;
+export type R1Play = (x: Json, bot: string, seed: number, phase: string, counterTarget?: number) => R1Run;
 
 export interface Rule1Floor { size: number; wins: number; runs: number; seeds: string }
 export interface Rule1Try { lever: Rule1Lever | "base"; note: string; H_ctr: number; H_other: number; S_sep: number | null; captain: number | null; human: string }
@@ -815,13 +815,13 @@ const r1clone = (x: Json): Json => JSON.parse(JSON.stringify(x)) as Json;
 type FloorRun = Rule1Floor & { ok: boolean; losses: { seed: number; death: number; over: boolean; goalUnmet: boolean }[] };
 /** One stand-in floor measurement: mode's stand-in on level x (cut to wave k, the measured wave at size s), seeds 1..floorSeeds, stopping once the
  * floor is reached or out of reach (`full`: all seeds, for the loss log); a run over the peak-live allowance fails it. */
-function standInFloor(play: R1Play, x: Json, mode: ModeName, k: number, s: number, full: boolean, log: (s: string) => void): FloorRun {
+function standInFloor(play: R1Play, x: Json, mode: ModeName, k: number, s: number, full: boolean, log: (s: string) => void, counterTarget?: number): FloorRun {
   const target = RULE1.floors[mode];
   let won = 0, n = 0, over = false;
   const seeds: string[] = [];
   const losses: FloorRun["losses"] = [];
   for (let sd = 1; sd <= RULE1.floorSeeds; sd++) {
-    const r = play(x, STAND_IN[mode], sd, `r1-floor-${mode}-w${k}`);
+    const r = play(x, STAND_IN[mode], sd, `r1-floor-${mode}-w${k}`, counterTarget);
     n++;
     const overNow = r.capS > RULE1.capSeconds[mode] || r.peakLive > RULE1.peakLive;
     if (overNow) over = true;
@@ -1141,7 +1141,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   const floorRuns = new Map<string, FloorRun>();
   const floorAt = (mode: ModeName, s: number, full = false): FloorRun => {
     const key = `${mode}@${s}${full ? "!" : ""}`;
-    if (!floorRuns.has(key)) floorRuns.set(key, standInFloor(play, sized(s, mode), mode, k, s, full, log));
+    if (!floorRuns.has(key)) floorRuns.set(key, standInFloor(play, sized(s, mode), mode, k, s, full, log, nSep));
     return floorRuns.get(key)!;
   };
   const between = (lo: number, hi: number): number[] => [...new Set([...grid.filter((s) => s >= lo - 1e-9 && s <= hi + 1e-9), ...(fits(hi) ? [hi] : [])])].sort((a, b) => b - a);

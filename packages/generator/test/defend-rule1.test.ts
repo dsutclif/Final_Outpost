@@ -147,6 +147,11 @@ describe("panel 2026-12-04 items 1, 6, 7", () => {
     expect(r.pads!.first).toBe(true);
     expect(r.pads!.opened.sort()).toEqual(["t3", "t4", "t5", "t6"]);
     expect((r.manifest["entities"] as Loose[]).filter((e) => e.build === "struct.ranged_defense" && e.requires).length).toBe(0);
+    // the stand-ins get the counter target (N at S_sep) with every floor run; the ladder bots get none
+    const targets: Record<string, Set<number | undefined>> = {};
+    floorFirst(level(), 1, content, (x, b, sd, ph, ct) => { (targets[b] ??= new Set()).add(ct); return play(x, b, sd, ph); });
+    expect([...targets["human"]!]).toEqual([4]);
+    expect([...targets["turrets_first"]!]).toEqual([undefined]);
     const capped = floorFirst(level(), 1, content, (x, b, sd, ph) => ({ ...base(x, b, sd, ph), counters: 50 }));
     expect(capped.pads!.need).toBe(6); // six tower pads on the map
   });

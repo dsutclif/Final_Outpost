@@ -44,6 +44,8 @@ export interface BotProfile {
    * level's tower pads minus this many purchases (weak 2, average 1, human 0). Only on defend levels (not the story levels); absent = off.
    */
   standInLag?: number;
+  /** Stand-in counter target (rule 1b): the counters the ladder counter bot owned at wave arrival at S_sep; the stand-in wants max(1, this - lag) towers. Absent = all tower pads minus lag. */
+  counterTarget?: number;
 }
 
 export type Strategy = "turrets_first" | "guards_first" | "drones_first";
