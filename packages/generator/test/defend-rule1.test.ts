@@ -386,3 +386,31 @@ describe("panel 2026-12-04 opening and saturation", () => {
     expect(never.pool).toMatch(new RegExp(`later step ${RULE1.openingLaterSteps}`));
   });
 });
+
+describe("panel 2026-12-05 mite counter: swarm-saturated pressure wave (interim rule b)", () => {
+  const SW = "hostile.swarmling";
+  /** The measured wave (index 1) as a swarm of 10 base mites; the stub's size is its mites over 10. */
+  const swarmLevel = (): Loose => { const m = level(); (m["waves"] as Loose[])[1] = { t: 80, gap: 0.3, shape: "swarm", counts: { [SW]: 10 } }; return m; };
+  const swarmStub = (limits: Record<string, number>): R1Play => (x, bot, seed) => {
+    const ws = x["waves"] as Loose[];
+    const size = (ws[1]!.counts[SW] ?? 0) / 10;
+    const won = size <= (limits[bot] ?? 0) + 1e-9;
+    return { won, peakLive: 50, capS: 0, death: won ? -1 : 1, goalUnmet: false };
+  };
+  const tie = { drones_first: 1000, turrets_first: 1000, without_drones: 1000, guards_first: 1000, weak: 12, average: 16, human: 30 };
+  it("a swarm tie at the saturated top is flagged swarm-saturated and not pooled; sized by the floors only", () => {
+    const r = floorFirst(swarmLevel(), 1, content, swarmStub(tie));
+    expect(r.saturated).toBe(true);
+    expect(r.pool).toBeNull();
+    expect(r.flags.some((f) => f.startsWith("swarm-saturated"))).toBe(true);
+    expect(r.sizes.cadet).toBe(12);
+    expect(r.sizes.pilot).toBe(16);
+    expect(r.sizes.captain).toBeGreaterThan(0);
+  });
+  it("a raider tie at the saturated top still pools", () => {
+    const r = floorFirst(level(), 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1000, weak: 12, average: 16, human: 30 }));
+    expect(r.saturated).toBe(true);
+    expect(r.pool).toMatch(/^saturated: /);
+    expect(r.flags.some((f) => f.startsWith("swarm-saturated"))).toBe(false);
+  });
+});

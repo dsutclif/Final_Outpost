@@ -1185,6 +1185,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     return null;
   };
   const top = grid[grid.length - 1] ?? 0;
+  let pressure = false;
   if (saturated) {
     // rule B + per-slot cost cap: a saturated ladder pools fast, before any floor is run; one more ladder with the composition lever first
     out.tries.push({ lever: "base", note: "as generated", H_ctr, H_other, S_sep, captain: null, human: "-" });
@@ -1192,8 +1193,16 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     if (r) return r;
     const fu = furthest as { lever: Rule1Lever; pool: string; sep: boolean } | null;
     if (fu && fu.sep) { out.pool = `after the ${fu.lever} lever the ladder separates but: ${fu.pool}`; return out; }
+    if (shape === "swarm" && o.levers !== false) {
+      // panel 2026-12-05 mite counter, interim rule (b): a swarm tie at the saturated top cannot be judged (the live cap hides any counter difference), so it is an unscored
+      // pressure wave sized by the floors path only; raider and warlord waves keep full rule 1 (a tie pools)
+      pressure = true;
+      out.flags.push(`swarm-saturated: ${lb.counter} and the best other bot (H_other ${H_other}) tie at the ladder top ${top} after levers ${LEVERS_SATURATED.join(", ")}; unscored pressure wave, sized by the floors only`);
+      log(`w${k} swarm-saturated: pressure wave, floors only`);
+    } else {
     out.pool = `saturated: the counter (${lb.counter}) and the best other bot (H_other ${H_other}) both hold the ladder top ${top}${extended.length ? ` after extending it to ${extended.join(", ")}` : ""}, so no size >= ${RULE1.separation} x H_other exists (no room above: ${extStop}); levers ${LEVERS_SATURATED.join(", ")} tried`;
     return out;
+    }
   }
   const bottom = grid[0] ?? 0;
   // Cadet: largest size <= 0.9 x H_other where weak clears 30/30 (hard)
@@ -1223,6 +1232,15 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   out.sizes.cadet = cadet.size; out.floors.cadet = cadet;
   if (pilot) { out.sizes.pilot = Math.max(pilot.size, cadet.size); out.floors.pilot = pilot; }
   else out.flags.push(`Pilot: the average stand-in clears ${RULE1.floors.pilot}/30 at no size <= H_other; Pilot takes the Cadet size`), out.sizes.pilot = cadet.size;
+  if (pressure) {
+    // swarm-saturated: Captain = the largest size <= 1.5 x H_other where the human stand-in clears >= 24/30; else the floor of floors at the lowest size, else pool
+    const cap = largest("captain", bottom, RULE1.ceil.captain * H_other);
+    if (cap) { out.sizes.captain = cap.size; out.floors.captain = cap; return out; }
+    const low = floorAt("captain", bottom, true);
+    if (low.wins >= RULE1.floorOfFloors && low.runs === RULE1.floorSeeds) { out.sizes.captain = bottom; out.floors.captain = low; out.veteranTrial = true; out.flags.push(`Captain stand-in below floor: human ${low.wins}/30 at the lowest size ${bottom} (>= ${RULE1.floorOfFloors}/30): ships as Veteran trial`); return out; }
+    out.pool = `swarm-saturated pressure wave: human ${low.wins}/${low.runs} at the lowest size ${bottom} is below the floor of floors ${RULE1.floorOfFloors}/30`;
+    return out;
+  }
   if (S_sep === null) {
     const r = retry(LEVERS_NO_SEPARATION, "no size separates");
     if (r) return r;
