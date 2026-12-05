@@ -223,7 +223,7 @@ describe("panel 2026-12-04 build failures: rules A, B, C", () => {
       return { ...base(x, b, sd, ph), peakLive: size > 16 ? RULE1.peakLive + 1 : 50 };
     });
     expect(r.saturated).toBe(true);
-    expect(r.pool).toMatch(/^saturated: .*ladder top 16.*no room above: 20 is over the 200 live cap.*levers composition, denser tried/);
+    expect(r.pool).toMatch(/^saturated: .*ladder top 16.*no room above: 20 is over the 200 live cap.*levers denser, composition tried/);
     expect(phases.some((p) => p.startsWith("r1-floor"))).toBe(false);
   });
   it("rule B: an unsaturated ladder that separates nowhere pools as 'not separated', not 'saturated'", () => {
@@ -298,15 +298,24 @@ describe("panel 2026-12-04 opening and saturation", () => {
     const r = openingFloor(level(), content, opening({ weak: () => 0.1, average: () => 2, human: () => 3 }), { cap: 4 });
     expect(r.pool).toMatch(/^opening: .*at the lowest size 0.25 the weak stand-in won 0\/30.*\(after lever later \(opening\)/);
   });
-  it("saturation: composition first, then denser spawns (ladder re-run at the shorter gap), then pool", () => {
+  it("saturation: denser spawns first, then composition (ladder re-run at the shorter gap), then pool", () => {
     const lv0 = level(); (lv0["waves"] as Loose[])[1]!.gap = 0.3; // above minGap, so denser has room
 
-    expect(LEVERS_SATURATED).toEqual(["composition", "denser"]);
+    expect(LEVERS_SATURATED).toEqual(["denser", "composition"]);
     const r = floorFirst(lv0, 1, content, stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 }));
     expect(r.saturated).toBe(true);
     expect(r.spawnBound).toBe(48); // 10 raiders x 48 x 0.3 s = 144 s > 120
-    expect(r.tries.map((t) => t.lever).filter((l) => l !== "base")).toEqual(["composition", "denser"]);
-    expect(r.pool).toMatch(/^saturated: .*levers composition, denser tried/);
+    expect(r.tries.map((t) => t.lever).filter((l) => l !== "base")).toEqual(["denser", "composition"]);
+    expect(r.pool).toMatch(/^saturated: .*levers denser, composition tried/);
+  });
+  it("saturation: a base that separates after denser but then fails a floor pools with the floor reason, not the saturated text", () => {
+    const sat = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 });
+    const dense = stub({ turrets_first: 1000, without_turrets: 16, guards_first: 16, drones_first: 1, weak: 0, average: 16, human: 30 }); // the weak stand-in never clears
+    const lv0 = level(); (lv0["waves"] as Loose[])[1]!.gap = 0.3;
+    const r = floorFirst(lv0, 1, content, (x, b, sd, ph) => (Number((x["waves"] as Loose[])[1]!.gap) < 0.3 ? dense : sat)(x, b, sd, ph));
+    expect(r.pool).not.toBeNull();
+    expect(r.pool).not.toMatch(/^saturated:/);
+    expect(r.pool).toMatch(/^after the denser lever the ladder separates but: .*weak stand-in/);
   });
   it("saturation: denser spawns that make the wave threaten the other bots separate it; the shorter gap ships, peak live within the cap", () => {
     const sat = stub({ turrets_first: 1000, without_turrets: 1000, guards_first: 1000, drones_first: 1, weak: 12, average: 16, human: 30 });

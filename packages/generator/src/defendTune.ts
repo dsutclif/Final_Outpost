@@ -758,7 +758,7 @@ export const LEVERS_CADET: readonly Rule1Lever[] = ["prep", "stock", "compositio
 /** Rule B / saturation (panel 2026-12-04 opening-saturation item 2): a saturated ladder (no room above the top, or still saturated after extending it)
  * tries, one per try: (a) composition (tougher units only the counter handles well; no extra spawn load), (b) denser spawns (a shorter gap, the ladder
  * re-run at that gap, the peak-live cap still binding); then pools. The 120 s spawn bound and the 200 live cap are never raised; no burst split. */
-export const LEVERS_SATURATED: readonly Rule1Lever[] = ["composition", "denser"];
+export const LEVERS_SATURATED: readonly Rule1Lever[] = ["denser", "composition"];
 /** Rule 2 (no size separates), the levers that are data on the same map, in rule 2's order: (1) composition, (4) start stock, (5) wave timing. */
 export const LEVERS_NO_SEPARATION: readonly Rule1Lever[] = ["composition", "stock", "prep"];
 
@@ -1157,6 +1157,8 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   }
   const humanAt = (s: number | null): string => { if (s === null) return "-"; const f = floorAt("captain", s); return `${f.wins}/${f.runs} at ${s}`; };
   let laterFrom = k;
+  // the inner failure of the lever that got furthest (one that separates beats one still saturated; ties keep the first): reported instead of a stale saturated line
+  let furthest: { lever: Rule1Lever; pool: string; sep: boolean } | null = null;
   const retry = (order: readonly Rule1Lever[], why: string): Rule1Wave | null => {
     if (o.levers === false) return null;
     for (const lever of order) {
@@ -1167,6 +1169,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
       log(`w${k} ${why}: try lever ${note}`);
       const r = floorFirst(m2, k, c, play, { ...o, levers: false });
       out.tries.push(...r.tries.map((t) => ({ ...t, lever, note })));
+      if (r.pool !== null) { const sep = r.S_sep !== null; if (!furthest || (sep && !furthest.sep)) furthest = { lever, pool: r.pool, sep }; }
       if (r.pool === null && !r.veteranTrial) return { ...r, tries: out.tries, levers: [...r.levers, lever], flags: [...r.flags, `lever ${note}`] };
     }
     return null;
@@ -1177,6 +1180,8 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     out.tries.push({ lever: "base", note: "as generated", H_ctr, H_other, S_sep, captain: null, human: "-" });
     const r = retry(LEVERS_SATURATED, "saturated ladder");
     if (r) return r;
+    const fu = furthest as { lever: Rule1Lever; pool: string; sep: boolean } | null;
+    if (fu && fu.sep) { out.pool = `after the ${fu.lever} lever the ladder separates but: ${fu.pool}`; return out; }
     out.pool = `saturated: the counter (${lb.counter}) and the best other bot (H_other ${H_other}) both hold the ladder top ${top}${extended.length ? ` after extending it to ${extended.join(", ")}` : ""}, so no size >= ${RULE1.separation} x H_other exists (no room above: ${extStop}); levers ${LEVERS_SATURATED.join(", ")} tried`;
     return out;
   }
