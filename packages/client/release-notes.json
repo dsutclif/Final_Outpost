@@ -1,1 +1,1 @@
-{"notes":["Behind the scenes: the level builder can now reuse good levels it would have thrown away, and nothing changes in play.","Behind the scenes: play data the game sends is now checked more strictly, and nothing changes in play."]}
+{"notes":["Behind the scenes: the level builder now starts its search from numbers measured on the current game rules, and nothing changes in play."]}
