@@ -359,3 +359,12 @@ Decisions made after `SPEC.md` was written. Where they conflict with the spec, t
   rate F 0.25-0.45 (mean 0.35) against 0.85-0.92 for economy levels; two proxies (threat peaks, reward gaps) score every
   defend level -1 by construction. Call: a defend entry of 0.20 in sequencer `funThresholds`, no proxy fix now. Table,
   reasons and the exact part-2 change are in `docs/DEFEND-FUN.md`.
+
+- **Guards die outright, each death brings one settler (Doug, 2026-12-07; outpost-ops#515).** `combat.traits` bit 16, on through
+  the game-wide content value (now 31; story Levels 1-5 stay 0 via `combatTraits`, so they keep the downed/heal rules and their
+  replay hashes). With the bit: a guard fights its whole health pool and dies at 0 hp (no 25% down line, no downed state, no
+  medic or med bay heal, no commander revive); each death sends one settler to the level's arrivals gate at once, through the
+  same queue and admission as scheduled arrivals (it does not use up `arrivals.total` and ignores `gate.queueMax` and
+  `arrivals.after`); the dead guard frees its housing slot. A level with no arrivals gate sends none (none is added). Medics
+  still heal the commander (knock-down and standing beside her); the med bay still heals the commander and injured settlers.
+  Code: `systems/combat.ts guardsDie`, `systems/guards.ts`, `systems/housing.ts guardDeathSettler`. No engine bump.

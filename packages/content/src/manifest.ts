@@ -332,7 +332,7 @@ export const SkinText = z.object({
 export const MODE_NAMES = ["cadet", "pilot", "captain"] as const;
 export type ModeKey = (typeof MODE_NAMES)[number];
 /**
- * Game-wide settings a level may not carry (panel 2026-12-04, Doug approved): combat.traits is one content value (defaults.json, 15; story
+ * Game-wide settings a level may not carry (panel 2026-12-04, Doug approved): combat.traits is one content value (defaults.json, 31; story
  * levels 0 via legacyStats combatTraits). A level or mode param with one of these keys fails Manifest parsing (LevelParams below), and the
  * LevelParams type makes code that writes one fail typecheck.
  */

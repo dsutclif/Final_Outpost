@@ -129,6 +129,7 @@ describe("the commander can be downed (#21)", () => {
 describe("a downed guard has a timer, and the commander or a medic can heal it (#21, #92)", () => {
   const withGuard = (medic: boolean) => {
     const sim = createSim(level({ people: [{ role: "role.defender" }, ...(medic ? [{ role: "role.medic" }] : [])] }));
+    sim.compiled.defense.traits &= ~16; // pins the downed/heal rules (bit 16, guards die outright, is covered by guard-death.test.ts)
     const g = sim.state.residents.find((r) => sim.compiled.roles[r.role]?.behavior === "guard")!;
     sim.state.hostiles.length = 0;
     return { sim, g, cp: sim.compiled };

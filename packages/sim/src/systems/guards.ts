@@ -5,6 +5,8 @@ import { clamp, fp, isqrt, within, type Vec } from "../fixed.js";
 import type { ResidentState, State } from "../state.js";
 import { outsideLines } from "./barriers.js";
 import { moveAgent, ringPoint } from "./common.js";
+import { guardsDie } from "./combat.js";
+import { guardDeathSettler } from "./housing.js";
 
 // R5 #26 (Doug): hired guards have the commander's health. At guards.downPct of it they stop fighting until
 // healed: a medic patches them up where they fell, or (with no medic) they walk to the med bay, or the commander
@@ -12,6 +14,9 @@ import { moveAgent, ringPoint } from "./common.js";
 // dies, on every level; nobody can start healing it during its fall (guards.fallSeconds). A guard lying where it
 // fell can't be hit (only one walking to the med bay can, and dies if it is), so the medic can reach it through a
 // wave. A guard going down is not a settler injury.
+// Combat traits bit 16 (Doug, 2026-12-07) replaces all of that: a guard fights to 0 hp and dies there, nothing heals or revives it (no
+// downed state, no medic or med bay heal, no commander revive; medics heal the commander only), and each death sends one settler to the
+// arrivals gate (housing.ts guardDeathSettler). Story Levels 1-5 never have the bit (combatTraits), so they keep the rules above.
 
 const isGuard = (cp: Compiled, r: ResidentState): boolean => cp.roles[r.role]?.behavior === "guard" && cp.roles[r.role]!.hp > 0;
 
@@ -44,12 +49,18 @@ export function nearestGuard(st: State, cp: Compiled, p: Vec, r: number): Reside
 export function hitGuard(st: State, cp: Compiled, g: ResidentState, dmg: number, out: SimEvent[]): void {
   const hpMax = cp.roles[g.role]!.hp;
   out.push({ t: "hit", target: "resident", id: g.id, at: { ...g.pos }, by: "hostile" });
+  if (guardsDie(cp)) { // bit 16: the whole health pool, no down threshold; 0 hp is death
+    const left = (g.hp ?? hpMax) - dmg;
+    if (left <= 0) return killGuard(st, cp, g, out);
+    g.hp = left;
+    return;
+  }
   if (g.status === "healing") return; // a medic is at work: nothing can hurt it
   if (g.status !== "ok") {
     // a guard lying where it fell still draws fire but cannot be killed by it (its timer is the only clock); one walking to the med bay takes half damage and dies at 0
     if (!onTheWay(st, cp, g)) return;
     const left = (g.hp ?? hpMax) - Math.max(1, dmg >> 1);
-    if (left <= 0) return killGuard(st, g, out);
+    if (left <= 0) return killGuard(st, cp, g, out);
     g.hp = left;
     return;
   }
@@ -61,9 +72,11 @@ export function hitGuard(st: State, cp: Compiled, g: ResidentState, dmg: number,
   out.push({ t: "guard_down", resident: g.id, at: { ...g.pos } });
 }
 
-function killGuard(st: State, g: ResidentState, out: SimEvent[]): void {
+function killGuard(st: State, cp: Compiled, g: ResidentState, out: SimEvent[]): void {
+  if (guardsDie(cp) && !st.residents.includes(g)) return; // already dead: one death, one settler
   st.residents = st.residents.filter((x) => x !== g);
   out.push({ t: "guard_died", resident: g.id, at: { ...g.pos } });
+  if (guardsDie(cp)) guardDeathSettler(st, cp);
 }
 
 const hasMedic = (st: State, cp: Compiled): boolean => st.residents.some((m) => m.status === "ok" && cp.roles[m.role]?.behavior === "medic");
@@ -74,9 +87,11 @@ const hasMedic = (st: State, cp: Compiled): boolean => st.residents.some((m) => 
  */
 export function downedGuardStep(st: State, cp: Compiled, r: ResidentState, out: SimEvent[]): boolean {
   if (r.status !== "injured" || !isGuard(cp, r)) return false;
+  // bit 16: no guard is ever downed, so none lies here; one that is (a save made before the bit) dies at once rather than being healed
+  if (guardsDie(cp)) { killGuard(st, cp, r, out); return true; }
   // #92: the clock runs from the fall; at downTicks the guard dies unless healing started (a healing guard is not here)
   r.downAge = (r.downAge ?? 0) + 1;
-  if (r.downAge >= cp.guards.downTicks) { killGuard(st, r, out); return true; }
+  if (r.downAge >= cp.guards.downTicks) { killGuard(st, cp, r, out); return true; }
   if (r.downAge < cp.guards.fallTicks) return true; // falling: it does not get up and walk for the med bay either
   if (hasMedic(st, cp)) return true;
   const med = st.structures.find((s) => s.type === "struct.medical");
@@ -110,6 +125,11 @@ export function medicStep(st: State, cp: Compiled, r: ResidentState, role: Compi
     return;
   }
   if (r.target === "player") r.target = null;
+  if (guardsDie(cp)) { // bit 16: a medic treats the commander only; with no commander to treat she waits at home
+    const med0 = st.structures.find((s) => s.type === "struct.medical");
+    boxedMove(st, cp, r.pos, med0 ? med0.pos : ringPoint(st.core.pos, r.slot, cp.residents.idleRadiusX, cp.residents.idleRadiusY), role.speed, med0 ? cp.residents.workRange : cp.residents.arrive);
+    return;
+  }
   let patient = r.target === null ? null : st.residents.find((g) => String(g.id) === r.target && (g.status === "injured" || g.status === "healing")) ?? null;
   if (!patient) {
     r.target = null;
@@ -198,6 +218,7 @@ export function leashedMove(st: State, cp: Compiled, pos: Vec, target: Vec, step
  * (no medic or med bay needed). The heal then takes guards.commanderHealSeconds, whether or not he stays.
  */
 export function commanderRevive(st: State, cp: Compiled, out: SimEvent[]): void {
+  if (guardsDie(cp)) return; // bit 16: a guard cannot be revived
   if (st.player.stun > 0 || st.player.down !== undefined) return;
   for (const g of st.residents) {
     if (!healable(cp, g) || !within(g.pos, st.player.pos, cp.guards.reviveRange)) continue;

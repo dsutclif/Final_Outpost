@@ -2,7 +2,7 @@ import type { Compiled } from "../compile.js";
 import type { SimEvent } from "../events.js";
 import { FP, TPS, within, type Vec } from "../fixed.js";
 import { between } from "../rng.js";
-import type { State } from "../state.js";
+import type { ResidentState, State } from "../state.js";
 import { admitRecruit, freeSlots, moveAgent, newResident } from "./common.js";
 
 /** Waiting residents walk to the waiting area and move in as soon as a slot frees; releasing containers free their recruit. */
@@ -41,6 +41,26 @@ export function stepHousing(st: State, cp: Compiled, out: SimEvent[]): void {
 /** Ticks a recruit waits for a hostile-free lull (arrivals.after) before it appears regardless. */
 const GATE_LULL_WAIT = 20 * TPS;
 
+/** A new settler appears just past the map edge at the gate's x and joins the gate queue (scheduled arrivals and guard-death settlers alike). */
+function spawnAtGate(st: State, cp: Compiled): ResidentState {
+  const g = cp.gate!;
+  const pos = { x: g.pos.x + between(st.rng, -g.spawnSpread, g.spawnSpread + 1), y: cp.map.h + g.spawnOffsetY };
+  const r = newResident(st, pos, "idle", "arriving", "gate");
+  st.gateQueue.push(r.id);
+  return r;
+}
+
+/**
+ * Combat traits bit 16 (Doug, 2026-12-07): a guard died, so one new settler is sent to the arrivals gate at once. It joins the same queue and is
+ * admitted the same way as a scheduled arrival (the commander stands at the gate), and is then hired into a guard at the hire pad. It does not use up
+ * `arrivals.total`, and `arrivals.after`, the gate's timer and `gate.queueMax` do not hold it back: one death, one settler. A level with no gate sends none
+ * (none is added). The dead guard already freed its housing slot, so the settler has a slot unless another recruit took it first.
+ */
+export function guardDeathSettler(st: State, cp: Compiled): void {
+  if (!cp.gate) return;
+  spawnAtGate(st, cp);
+}
+
 /** Recruits appear at the arrivals gate on a timer, queue, and are admitted when the player stands by the gate. */
 export function stepGate(st: State, cp: Compiled, out: SimEvent[]): void {
   const g = cp.gate;
@@ -54,9 +74,7 @@ export function stepGate(st: State, cp: Compiled, out: SimEvent[]): void {
   if (!waiting && T.gateAcc <= 0 && T.gateLeft > 0 && lull && st.gateQueue.length < g.queueMax) {
     T.gateAcc = g.everyTicks;
     T.gateLeft--;
-    const pos = { x: g.pos.x + between(st.rng, -g.spawnSpread, g.spawnSpread + 1), y: cp.map.h + g.spawnOffsetY };
-    const r = newResident(st, pos, "idle", "arriving", "gate");
-    st.gateQueue.push(r.id);
+    const r = spawnAtGate(st, cp);
     if (g.after !== null) out.push({ t: "gate_arrival", resident: r.id });
   }
   if (g.walkIn) { stepGateWalkIn(st, cp, out); return; }

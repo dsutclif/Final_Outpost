@@ -25,6 +25,7 @@ const level = (opts: { medBay?: boolean; medic?: boolean } = {}): Loose => ({
 function setup(opts: { medBay?: boolean; medic?: boolean } = {}) {
   const sim = createSim(level(opts));
   const st = sim.state, cp = sim.compiled;
+  cp.defense.traits &= ~16; // these pin the downed/heal rules, which story Levels 1-5 and any level without combat.traits bit 16 keep (guard-death.test.ts covers bit 16)
   cp.roles["role.defender"]!.sortie = false;
   cp.roles["role.defender"]!.rally = false;
   const g = st.residents.find((r) => r.role === "idle")!;

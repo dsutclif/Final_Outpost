@@ -15,6 +15,12 @@ export function landed(cp: Compiled, t: string, dmg: number, by: Attacker): numb
   return Math.max(0, dmg - (pierce ? 0 : d?.armour ?? 0) - (by === "troop" ? d?.troopArmour ?? 0 : 0) - gA);
 }
 
+/**
+ * Traits bit 16 (Doug, 2026-12-07): guards die outright. A guard fights until 0 hp and dies there: no downed state, no medic or med bay heal,
+ * no commander revive. Each guard death sends one settler to the arrivals gate (housing.ts guardDeathSettler); the dead guard frees its slot.
+ */
+export const guardsDie = (cp: Compiled): boolean => (cp.defense.traits & 16) !== 0;
+
 /** Under traits bit 1 a unit only engages (targets, chases) attackers its hit can hurt; otherwise every attacker. */
 export const engages = (cp: Compiled, h: HostileState, dmg: number, by: Attacker): boolean => (cp.defense.traits & 1) === 0 || landed(cp, h.type, dmg, by) > 0;
 

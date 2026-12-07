@@ -324,7 +324,8 @@ export interface Compiled {
   convParams: { playerOperateRange: number; operatorRange: number; pickupRange: number; hintRange: number };
   defense: {
     /** Structural counter traits under test (panel 2026-12-02), a bit set from the game-wide content value `combat.traits` (combatTraits: legacy story levels 0; a level param is never read).
-     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A); 8 = counter-aware bots counter the live wave first (Test A buy-order fix). */
+     * 1 = units never engage an attacker they cannot hurt; 2 = guards pierce plating (armour does not apply to their hits); 4 = a hostile guardArmour comes off guard hits (Test A); 8 = counter-aware bots counter the live wave first (Test A buy-order fix);
+     * 16 = guards die outright (Doug 2026-12-07): no downed state, no medic/med bay/commander heal or revive of a guard, and each guard death sends one settler to the arrivals gate (combat.ts guardsDie, housing.ts guardDeathSettler). */
     traits: number;
     spawnGapTicks: number; spawnY: number; fleeSpeed: number; spawnMarginX: number; barrierStop: number; barrierHitTicks: number; barrierDamage: number;
     /**

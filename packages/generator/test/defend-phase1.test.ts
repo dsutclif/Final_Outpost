@@ -60,15 +60,15 @@ describe("defend Phase 1: hard-counter sizing (outpost-ops#273)", () => {
 
 describe("defend Phase 1: probe history and money (outpost-ops#273)", () => {
   it("knows who can hurt whom: only guards hurt the warlord, towers hurt raiders", () => {
-    // combat.traits is the game-wide content value (15): guards pierce warlord plating (bit 2)
+    // combat.traits is the game-wide content value (31, bit 16 added 2026-12-07): guards pierce warlord plating (bit 2)
     expect(canHurt(content, "guards_first", WL)).toBe(true);
     expect(canHurt(content, "turrets_first", WL)).toBe(false);
     expect(canHurt(content, "drones_first", WL)).toBe(false);
     expect(canHurt(content, "full", WL)).toBe(true);
     expect(canHurt(content, "turrets_first", RA)).toBe(true);
     // without bit 2, plating 9 (content 0.24.0) is above every hit: nothing hurts the warlord (why traits 15 is game-wide)
-    expect(Number(content.defaults["combat.traits"])).toBe(15);
-    expect(canHurt(content, "full", WL, 15 & ~2)).toBe(false);
+    expect(Number(content.defaults["combat.traits"])).toBe(31);
+    expect(canHurt(content, "full", WL, 31 & ~2)).toBe(false);
   });
 
   it("drops the attackers an only-X bot cannot hurt from its probe history (the warlord for only-towers), never from the wave measured", () => {

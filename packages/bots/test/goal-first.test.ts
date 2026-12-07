@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PROFILES, playBot } from "../src/index.js";
 import { TPS } from "@fo/sim";
+import { content } from "@fo/content";
 
 // Defend Phase 1 (outpost-ops#273): a judgment bot (the mode stand-ins weak / average / human) used its chosen defence strategy to skip the
 // goal path, as only the fixed-strategy probes should. On Level 10 (goal: a turret at Lv3; price rise 1.15 on every defence purchase) the
@@ -26,8 +27,14 @@ describe("goal path first for judgment bots", () => {
   it("on a survive goal the Cadet stand-in still fields 2+ guards at the warlord (tuned Level 21, seed 2)", () => {
     const m21 = JSON.parse(readFileSync(new URL("./fixtures/goal-first-L21.json", import.meta.url), "utf8"));
     const last21 = Math.max(...(m21.waves as { t?: number }[]).map((w) => Number(w.t ?? 0)));
-    const y = playBot(m21, { ...PROFILES["weak"]!, counterTarget: 3 }, 2, { maxTicks: Math.round((last21 + 300) * TPS) });
-    expect(y.defend?.guardsAtWarlord).toBeGreaterThanOrEqual(2);
+    // pins the buy order, not the death rule: this fixture was tuned with downed, healable guards (combat.traits 15). Under bit 16 (guards die outright, 31) its
+    // guards die in the early waves and Level 21 has no arrivals gate, so none reach the warlord (checked: traits 15 gives 2 at the warlord, 0 died; 31 gives 0, 2 died).
+    const traits = content.defaults["combat.traits"] ?? 15;
+    content.defaults["combat.traits"] = 15;
+    try {
+      const y = playBot(m21, { ...PROFILES["weak"]!, counterTarget: 3 }, 2, { maxTicks: Math.round((last21 + 300) * TPS) });
+      expect(y.defend?.guardsAtWarlord).toBeGreaterThanOrEqual(2);
+    } finally { content.defaults["combat.traits"] = traits; }
   }, 120_000);
 
   // Rule 1b (stand-ins only): guards only up to the boss goal (none on a turret goal), counters first while short.
