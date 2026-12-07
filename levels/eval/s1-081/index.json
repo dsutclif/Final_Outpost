@@ -5,8 +5,8 @@
   {
    "id": "s1-L081",
    "goal": "converters_running",
-   "D": 0.3323,
-   "F": 0.8851,
+   "D": 0.1337,
+   "F": 0.8172,
    "botsPassed": [
     "good",
     "average",
@@ -21,8 +21,8 @@
   {
    "id": "s1-L082",
    "goal": "waves_survived",
-   "D": 0.1409,
-   "F": 0.0708,
+   "D": 0.1402,
+   "F": 0.0691,
    "botsPassed": [
     "good",
     "average",
@@ -83,7 +83,7 @@
    "id": "s1-L087",
    "goal": "survive",
    "D": 0.9989,
-   "F": 0.142,
+   "F": 0.1419,
    "botsPassed": [
     "good",
     "average",

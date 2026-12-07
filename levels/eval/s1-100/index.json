@@ -84,8 +84,8 @@
   {
    "id": "s1-L106",
    "goal": "rescue",
-   "D": 0.8051,
-   "F": 0.7955,
+   "D": 0.7999,
+   "F": 0.7931,
    "botsPassed": [
     "good",
     "average",

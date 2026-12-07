@@ -172,8 +172,8 @@
   {
    "id": "s1-L164",
    "goal": "converters_running",
-   "D": 0.8424,
-   "F": 0.8398,
+   "D": 0.6553,
+   "F": 0.8907,
    "botsPassed": [
     "good",
     "average",
@@ -217,8 +217,8 @@
   {
    "id": "s1-L167",
    "goal": "rescue_all",
-   "D": 0.8457,
-   "F": 0.8329,
+   "D": 0.838,
+   "F": 0.8317,
    "botsPassed": [
     "good",
     "average",

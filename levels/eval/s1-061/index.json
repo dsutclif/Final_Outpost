@@ -20,8 +20,8 @@
   {
    "id": "s1-L062",
    "goal": "rescue",
-   "D": 0.4583,
-   "F": 0.7219,
+   "D": 0.454,
+   "F": 0.7198,
    "botsPassed": [
     "good",
     "average",
@@ -82,7 +82,7 @@
   {
    "id": "s1-L067",
    "goal": "rescue_all",
-   "D": 0.4981,
+   "D": 0.4985,
    "F": 0.9724,
    "botsPassed": [
     "good",
@@ -143,8 +143,8 @@
   {
    "id": "s1-L071",
    "goal": "hire",
-   "D": 0.0936,
-   "F": 0.1448,
+   "D": 0.098,
+   "F": 0.1453,
    "botsPassed": [
     "good",
     "average",
@@ -174,8 +174,8 @@
   {
    "id": "s1-L073",
    "goal": "rescue_before_freeze",
-   "D": 0.5334,
-   "F": 0.8251,
+   "D": 0.5239,
+   "F": 0.8239,
    "botsPassed": [
     "good",
     "average",
@@ -220,13 +220,14 @@
   {
    "id": "s1-L076",
    "goal": "turret_level",
-   "D": 0.8234,
-   "F": 0.2326,
+   "D": 0.2073,
+   "F": 0.3508,
    "botsPassed": [
     "good",
     "average",
     "weak",
-    "novice"
+    "novice",
+    "floor"
    ],
    "ok": true,
    "waves": 4,
@@ -249,8 +250,8 @@
   {
    "id": "s1-L078",
    "goal": "crates",
-   "D": 0.2007,
-   "F": 0.869,
+   "D": 0.2005,
+   "F": 0.8701,
    "botsPassed": [
     "good",
     "average",

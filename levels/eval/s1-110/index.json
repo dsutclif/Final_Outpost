@@ -64,7 +64,7 @@
    "id": "s1-L115",
    "goal": "survive",
    "D": 0.9997,
-   "F": 0.0964,
+   "F": 0.0884,
    "botsPassed": [
     "good",
     "average",
@@ -138,8 +138,8 @@
   {
    "id": "s1-L121",
    "goal": "waves",
-   "D": 0.0118,
-   "F": 0.2706,
+   "D": 0.0117,
+   "F": 0.2689,
    "botsPassed": [
     "good",
     "average",
@@ -232,8 +232,8 @@
   {
    "id": "s1-L128",
    "goal": "protein",
-   "D": 0.3767,
-   "F": 0.7689,
+   "D": 0.3461,
+   "F": 0.7911,
    "botsPassed": [
     "good",
     "average",

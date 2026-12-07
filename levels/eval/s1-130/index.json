@@ -5,8 +5,8 @@
   {
    "id": "s1-L130",
    "goal": "rescue",
-   "D": 0.2878,
-   "F": 0.743,
+   "D": 0.2841,
+   "F": 0.7421,
    "botsPassed": [
     "good",
     "average",
@@ -97,8 +97,8 @@
   {
    "id": "s1-L139",
    "goal": "rescue_before_freeze",
-   "D": 0.8943,
-   "F": 0.8156,
+   "D": 0.8886,
+   "F": 0.8142,
    "botsPassed": [
     "good",
     "average",
@@ -160,8 +160,8 @@
   {
    "id": "s1-L143",
    "goal": "waves_survived",
-   "D": 0.7333,
-   "F": 0.1986,
+   "D": 0.7317,
+   "F": 0.1978,
    "botsPassed": [
     "good",
     "average",
@@ -239,7 +239,7 @@
    "id": "s1-L148",
    "goal": "survive",
    "D": 1,
-   "F": 0.1446,
+   "F": 0.1419,
    "botsPassed": [
     "good",
     "average",
