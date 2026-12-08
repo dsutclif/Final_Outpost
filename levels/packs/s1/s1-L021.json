@@ -867,7 +867,6 @@
   ],
   "events": [],
   "params": {
-    "combat.traits": 15,
     "player.attackInterval": 0.64,
     "player.rangedInterval": 1.2,
     "start.currency": 7,
