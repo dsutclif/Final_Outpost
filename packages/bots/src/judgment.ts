@@ -47,10 +47,10 @@ export class Judge {
     this.card = warlordCard(cp.manifest as unknown as Manifest, content);
   }
   private readonly content: Content;
-  private brain: { plan: Plan; hiresByPad: Record<string, number> } | null = null;
+  private brain: { plan: Plan; hiresByPad: Record<string, number>; lostByPad?: Record<string, number> } | null = null;
   private readonly card: boolean;
   /** The brain tells its judge who it belongs to: the plan (guards it will train) and the hires made so far. */
-  attach(brain: { plan: Plan; hiresByPad: Record<string, number> }): void { this.brain = brain; }
+  attach(brain: { plan: Plan; hiresByPad: Record<string, number>; lostByPad?: Record<string, number> }): void { this.brain = brain; }
 
   get sigma(): number { return 0.5 * (1 - this.judgment); }
   get horizon(): number { return 1 + Math.round(2 * this.judgment); }
@@ -66,6 +66,8 @@ export class Judge {
     const hiresSoFar = this.brain ? Object.entries(this.brain.hiresByPad).filter(([p]) => guardPad(p)).reduce((a, [, n]) => a + n, 0) : 0;
     const planned = this.brain ? this.brain.plan.steps.filter((x) => guardPad(x.pad)).reduce((a, x) => a + x.repeat, 0) : inp.colonists ?? DEFEND_FIT.guardsMax;
     const idleNow = st.residents.filter((r) => r.role === "idle" && r.status === "ok").length;
+    // bit 16 (S6): guards that died free their planned hire again; the price still counts every hire (the shared count only goes up)
+    const lost = this.brain?.lostByPad ? Object.entries(this.brain.lostByPad).filter(([p]) => guardPad(p)).reduce((a, [, n]) => a + n, 0) : 0;
     const from = {
       t: st.tick / TPS,
       scrap: count(st.player.stack, "res.salvage") + st.currency / COIN_RATE,
@@ -75,9 +77,10 @@ export class Judge {
       waveIdx: st.waves.idx,
       waves: this.horizon,
       hires: hiresSoFar,
-      hiresLeft: Math.max(0, Math.min(planned - hiresSoFar, idleNow)),
+      hiresLeft: Math.max(0, Math.min(planned - hiresSoFar + lost, idleNow)),
       troops: (st.troops ?? []).length,
       medic: st.residents.some((r) => r.status === "ok" && this.cp.roles[r.role]?.behavior === "medic"),
+      defenceBought: st.defenceBought ?? 0,
     };
     // Margin = share of attacker hit points the defence kills in the horizon minus the share of the gate and base lost, plus a
     // 0.3 weight on the defender dps standing at each wave start (relative to the best strategy): on a level that every strategy

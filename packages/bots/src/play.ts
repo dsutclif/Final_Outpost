@@ -437,7 +437,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
           if (firstWaveTick < 0) firstWaveTick = st.tick;
         }
       }
-      if (e.t === "hired") brain.hiresByPad[e.pad] = (brain.hiresByPad[e.pad] ?? 0) + 1;
+      brain.noteEvent(e);
       if (e.t === "gathered") { const n = st.nodes[e.node]; nodesUsed.add(n ? n.type : String(e.node)); }
       if (e.t === "converted") convUsed.add(e.conv);
       if (e.t === "built") builtPads.add(e.pad);

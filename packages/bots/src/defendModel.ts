@@ -1,5 +1,5 @@
 import type { Content, Manifest } from "@fo/content";
-import { combatTraits } from "@fo/sim";
+import { combatTraits, padCost, type Compiled, type State } from "@fo/sim";
 
 // P9 attack-defence model, v0 (BACKLOG #16). A pure function of a defend manifest and the content tables:
 // a small per-lane simulation of defender damage per second against attackers in flight, reinvesting the
@@ -29,8 +29,15 @@ export const DEFEND_FIT: DefendFit = {
   skill: { good: 1, average: 0.982, weak: 0.914, novice: 0.793, floor: 0.756 },
 };
 
+/**
+ * Traits bit 16 (guards die; S6 outpost-ops#521), fight model only. Seconds from a guard's death until its replacement settler can be hired (walk-up: it
+ * is housed the next tick; gated: it waits in the gate queue until the commander admits it), and from the hire until the new guard is operational
+ * (it walks from the hire pad to its post). Measured with the S6 bots on Levels 10, 15 and 21 (fo-tune-data/defend-rates/S6, S6-REPORT.md).
+ */
+export const GUARD_DEATH_LAGS = { walkUp: 2, gated: 8, post: 6 };
+
 type Json = Record<string, any>;
-interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number }
+interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number; /** the pad's own cost (salvage, coin), priced by the sim's padCost under bit 16 */ base?: Record<string, number> }
 interface Body { hp0?: number; shot?: number; gun?: number; type?: string; hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number; guardArmour?: number }
 
 export interface DefendInput {
@@ -41,7 +48,7 @@ export interface DefendInput {
   traits?: number;
   buys: Buy[];
   /** Guard price list entry (repeatable). */
-  guard: { cost: number; growth: number; dps: number } | null;
+  guard: { cost: number; growth: number; dps: number; base?: Record<string, number> } | null;
   start: number;
   gateHp: number;
   baseHp: number;
@@ -68,13 +75,20 @@ export interface DefendInput {
   towerGeo?: { lane: string; s0: number; d: number; gate: number }[];
   towerRange?: number[];
   /** The barracks Lv2 pad (S0 "drones"): price and the troops it trains (one per `every` s, up to `max`, `dps` each). */
-  drone: { id: string; cost: number; every: number; max: number; dps: number } | null;
+  drone: { id: string; cost: number; every: number; max: number; dps: number; base?: Record<string, number> } | null;
+  /** Bit 16 (S6): a guard's whole health pool (role hp): it dies at 0, with no down line, heal or revive. */
+  guardHp?: number;
+  /** Bit 16: the level has an arrivals gate (death settlers queue there for admission) rather than walk-up settlers. */
+  gated?: boolean;
+  /** Bit 16: pads.defenceGrowth in per-mille (as compile.ts) and the coin rate, for the sim's padCost on the shared defence count. */
+  defenceGrowthPm?: number;
+  coinRate?: number;
 }
 
 /** The fixed defence strategies the generator probes (spec section 2): the order the model buys in. */
 export type ModelStrategy = "turrets_first" | "guards_first" | "drones_first";
 /** Start the run from a live state (defend S3): time, wallet, pads already built (by pad id), guards fielded, drone upgrade built, waves already started; `waves` stops after that many more waves have cleared. */
-export interface ModelFrom { t: number; scrap: number; bought: ReadonlySet<string>; guards: number; drone: boolean; waveIdx: number; waves?: number; /** fight model: guards hired so far (the price steps), hires left (idle colonists), live drone troops, a medic is hired */ hires?: number; hiresLeft?: number; troops?: number; medic?: boolean }
+export interface ModelFrom { t: number; scrap: number; bought: ReadonlySet<string>; guards: number; drone: boolean; waveIdx: number; waves?: number; /** fight model: guards hired so far (the price steps), hires left (idle colonists), live drone troops, a medic is hired */ hires?: number; hiresLeft?: number; troops?: number; medic?: boolean; /** bit 16: the sim's shared defence count (st.defenceBought); else hires + pads bought + drone */ defenceBought?: number }
 export interface PredictOptions { from?: ModelFrom; dt?: number; strategy?: ModelStrategy | undefined; /** Multiplies every wave's attacker count (breaking-volume probe). */ volume?: number; /** Per-wave multipliers (wave index from 0; missing = `volume`), the defend gap placement (S4). */ volumes?: number[]; /** Replaces fit.eta (per-strategy fit). */ eta?: number;
   /**
    * The fight model (Phase 0 A, 2026-12-01; off = the fitted v0 model the generator and its fixtures use). Armour and overkill together set the share of a hit
@@ -84,7 +98,9 @@ export interface PredictOptions { from?: ModelFrom; dt?: number; strategy?: Mode
    */
   fight?: boolean;
   /** Buy only this defence class (the counter check: which class holds a wave). */
-  only?: "tower" | "guard" | "drone" }
+  only?: "tower" | "guard" | "drone";
+  /** Bit 16, fight model: seconds from a death to its settler being hireable, and from a hire to the guard being operational (default GUARD_DEATH_LAGS). */
+  replaceLag?: number; postLag?: number }
 
 /** Outward direction of each lane from its gate (map y grows south). */
 const SIDE_OUT: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -123,13 +139,14 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
   for (const e of ents) {
     // coinRate > 0 (the bots, S3): coin-priced towers count as salvage at that rate; the generator leaves it 0 and sees them as free, as before
     const cost = Number(e["cost"]?.["res.salvage"] ?? 0) + (coinRate > 0 ? Number(e["cost"]?.["res.currency"] ?? 0) / coinRate : 0);
+    const base: Record<string, number> = { "res.salvage": Number(e["cost"]?.["res.salvage"] ?? 0), ...(coinRate > 0 ? { "res.currency": Number(e["cost"]?.["res.currency"] ?? 0) } : {}) };
     if (e["type"] === "pad.hire" && c.roles[e["role"]?.role]?.behavior === "guard" && cost > 0) {
       const dps = hunt ? Number(hunt["damage"] ?? 1) / Number(hunt["attackInterval"] ?? 0.7) : 1.4;
-      guard = { cost, growth: D("pads.defenceGrowth", 1), dps };
+      guard = { cost, growth: D("pads.defenceGrowth", 1), dps, base };
     } else if (e["type"] === "pad.build" && e["build"] === "struct.barracks.t2" && cost > 0) {
       // barracks troops (content structures.struct.barracks.troops: every 5 s, at most 16, 1 damage per second each)
       const bs = c.structures["struct.barracks"] as Json | undefined, tr = bs?.["troops"] as Json | undefined;
-      drone = { id: String(e["id"]), cost, every: Number(tr?.["every"] ?? 5), max: Number(tr?.["max"] ?? 16), dps: Number(tr?.["damage"] ?? 1) / Number(tr?.["attackInterval"] ?? 1) };
+      drone = { id: String(e["id"]), cost, base, every: Number(tr?.["every"] ?? 5), max: Number(tr?.["max"] ?? 16), dps: Number(tr?.["damage"] ?? 1) / Number(tr?.["attackInterval"] ?? 1) };
     } else if (e["type"] === "pad.build" && String(e["build"] ?? "").startsWith("struct.ranged_defense") && cost > 0) {
       const tier = e["build"] === "struct.ranged_defense" ? 1 : Number(String(e["build"]).slice(-1));
       const id = String(e["target"] ?? e["id"]);
@@ -144,7 +161,7 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
         }
       }
       const gain = towerDps(c, tier) - (tier > 1 ? towerDps(c, tier - 1) : 0);
-      buys.push({ id: String(e["id"]), cost, dps: gain, kind: "tower", tower: idx, tier, wave: Number(e["requires"]?.wave ?? 0) });
+      buys.push({ id: String(e["id"]), cost, dps: gain, kind: "tower", tower: idx, tier, wave: Number(e["requires"]?.wave ?? 0), base });
     }
   }
   const waves = ((mm["waves"] ?? []) as Json[]).map((w) => ({
@@ -168,6 +185,7 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
     quiet: D("defense.waveQuiet", 8), reach: 100, laneLen: Object.keys(laneLen).length ? laneLen : { n: core ? Number(core["at"][1]) : 600 },
     playerDps: 1 / pr, innerWalk: 4, colonists: ((mm["people"] ?? []) as Json[]).filter((p) => p["role"] === "idle").length,
     guardDown: hunt ? Math.ceil(Number(hunt["hp"] ?? 15) * (1 - Number(c.defaults["guards.downPct"] ?? 25) / 100)) : 12, troopHp: Number(((c.structures["struct.barracks"] as Json | undefined)?.["troops"] as Json | undefined)?.["hp"] ?? 14),
+    guardHp: Number(hunt?.["hp"] ?? 15), gated: ents.some((e) => e["type"] === "struct.gate"), defenceGrowthPm: Math.round(D("pads.defenceGrowth", 1) * 1000), coinRate,
     maxLive: Math.max(1, D("defense.maxLive", 1)), overlapMin: D("defense.overlapMin", 6), gateHitters: D("defense.gateHitters", 2), drone,
     ...(towerGeo.length && towerGeo.every(Boolean) ? { towerGeo, towerRange: ((c.structures["struct.ranged_defense"]?.tiers ?? []) as { range: number }[]).map((x) => Number(x.range)) } : {}),
   };
@@ -193,7 +211,19 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
   let towerDpsSum = 0, guardDpsSum = 0, guards = 0, waveIdx = 0, active = false, quietUntil = 0, lastStart = -1e9, droneAt = -1;
   let hires = 0, hiresLeft = inp.colonists ?? fit.guardsMax, troops = 0, troopClock = 0, gDmg = 0, tDmg = 0, medic = false;
   const back: number[] = [];
-  const gDown = inp.guardDown ?? 12, tHp = inp.troopHp ?? 14, gDpsOne = inp.guard?.dps ?? 0;
+  // bit 16 (guards die, S6), fight model only: a guard fights its whole pool to 0 hp and dies (no medic return); its settler is hireable replaceLag s later,
+  // a hired guard stands postLag s after the hire, and every defence purchase is priced by the sim's own padCost on the shared count (towers too)
+  const dies = fight && ((inp.traits ?? 0) & 16) !== 0;
+  const gDown = dies ? inp.guardHp ?? 15 : inp.guardDown ?? 12, tHp = inp.troopHp ?? 14, gDpsOne = inp.guard?.dps ?? 0;
+  const lagIn = o.replaceLag ?? (inp.gated ? GUARD_DEATH_LAGS.gated : GUARD_DEATH_LAGS.walkUp), lagPost = o.postLag ?? GUARD_DEATH_LAGS.post;
+  const refill: number[] = [];
+  let shared = 0;
+  const priceStub = { pads: { defenceGrowthPm: inp.defenceGrowthPm ?? 1000, automationGrowthPm: 1000 } } as unknown as Compiled;
+  const priced = (b: { cost: number; base?: Record<string, number> }): number => {
+    if (!dies || !b.base) return b.cost;
+    const p = padCost({ defenceBought: shared } as unknown as State, priceStub, { type: "pad.build", build: "struct.ranged_defense", cost: b.base } as never);
+    return (p["res.salvage"] ?? 0) + ((inp.coinRate ?? 0) > 0 ? (p["res.currency"] ?? 0) / inp.coinRate! : 0);
+  };
   const pending: (Body & { at: number; lane: string; w: number })[] = [];
   const live: (Body & { lane: string; w: number })[] = [];
   const perWave: DefendResult["perWave"] = [];
@@ -223,7 +253,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
   // rank of a purchase class under the strategy (lower buys first); the default has no ranks
   const rank = (cls: "tower" | "guard" | "drone"): number => {
     if (!strategy) return 0;
-    if (cls === "guard" && guards < FIRST) return 0;
+    if (cls === "guard" && guards + (dies ? back.length : 0) < FIRST) return 0;
     return strategy === "turrets_first" ? (cls === "tower" ? 1 : cls === "guard" ? 2 : 3)
       : strategy === "guards_first" ? (cls === "guard" ? 1 : cls === "tower" ? 2 : 3)
       : cls === "drone" ? 1 : cls === "guard" ? 2 : 3;
@@ -250,20 +280,24 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
         if (bought.has(i) || b.wave > waveIdx) return;
         if (b.tier! > 1 && !towerOwned.has(b.tower!)) return;
         if (only && only !== "tower") return;
-        if (b.cost > scrap) { blocked = Math.min(blocked, rank("tower")); return; }
-        consider(i, b.dps / b.cost, rank("tower"), false, false);
+        const bc = priced(b);
+        if (bc > scrap) { blocked = Math.min(blocked, rank("tower")); return; }
+        consider(i, b.dps / bc, rank("tower"), false, false);
       });
       if (inp.guard && (!only || only === "guard") && (fight ? hiresLeft > 0 : guards < fit.guardsMax)) {
-        const gc = Math.ceil(inp.guard.cost * inp.guard.growth ** (fight ? hires : guards));
+        const gc = dies && inp.guard.base ? priced(inp.guard) : Math.ceil(inp.guard.cost * inp.guard.growth ** (fight ? hires : guards));
         if (gc <= scrap) consider(-2, inp.guard.dps / gc, rank("guard"), true, false); else blocked = Math.min(blocked, rank("guard"));
       }
       if ((strategy || only) && inp.drone && droneAt < 0 && (!only || only === "drone")) {
-        if (inp.drone.cost <= scrap) consider(-3, (inp.drone.dps * inp.drone.max) / inp.drone.cost, rank("drone"), false, true); else blocked = Math.min(blocked, rank("drone"));
+        const dc = priced(inp.drone);
+        if (dc <= scrap) consider(-3, (inp.drone.dps * inp.drone.max) / dc, rank("drone"), false, true); else blocked = Math.min(blocked, rank("drone"));
       }
       if (best === -1 || (strategy && blocked < br)) return;
-      if (bd) { scrap -= inp.drone!.cost; droneAt = t; troopClock = 0; }
+      if (bd) { scrap -= priced(inp.drone!); droneAt = t; troopClock = 0; }
+      else if (bg && dies) { scrap -= priced(inp.guard!); hires++; hiresLeft--; back.push(t + lagPost); }
       else if (bg) { scrap -= Math.ceil(inp.guard!.cost * inp.guard!.growth ** (fight ? hires : guards)); guards++; hires++; hiresLeft--; guardDpsSum += inp.guard!.dps; }
-      else { const b = inp.buys[best]!; scrap -= b.cost; bought.add(best); towerDpsSum += b.dps; ownTower(b); if (b.tier === 1) towerOwned.add(b.tower!); }
+      else { const b = inp.buys[best]!; scrap -= priced(b); bought.add(best); towerDpsSum += b.dps; ownTower(b); if (b.tier === 1) towerOwned.add(b.tower!); }
+      if (dies) shared++;
     }
   };
   let stopAt = Infinity;
@@ -274,6 +308,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     hires = f.hires ?? f.guards; hiresLeft = fight ? (f.hiresLeft ?? Math.max(0, (inp.colonists ?? fit.guardsMax) - f.guards)) : hiresLeft; medic = !!f.medic;
     if (f.drone && inp.drone) { droneAt = t; troops = fight ? Math.min(inp.drone.max, f.troops ?? 0) : 0; }
     if (f.waves !== undefined) stopAt = f.waveIdx + f.waves;
+    if (dies) shared = f.defenceBought ?? hires + bought.size + (f.drone ? 1 : 0);
   }
   // the run ends 600 s after the last wave starts, longer when scaled-up waves are still spawning then (breaking-volume probes)
   const spawnSpan = Math.max(0, ...inp.waves.map((w, i) => w.bodies.length * (o.volumes?.[i] ?? o.volume ?? 1) * w.gap));
@@ -309,6 +344,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     if (fight) {
       if (droneAt >= 0 && inp.drone && troops < inp.drone.max) { troopClock += dt; while (troopClock >= inp.drone.every && troops < inp.drone.max) { troops++; troopClock -= inp.drone.every; } }
       while (back.length && back[0]! <= t) { back.shift(); guards++; guardDpsSum += gDpsOne; }
+      while (refill.length && refill[0]! <= t) { refill.shift(); hiresLeft++; }
     }
     // defender damage this step, spread over the lanes; first in, first killed
     // per class: raw dps (before armour) and the per-hit damage the sim takes armour off
@@ -358,7 +394,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
       const people = guards + troops;
       if (fire > 0 && people > 0) {
         gDmg += (fire * guards / people) * dt; tDmg += (fire * troops / people) * dt;
-        while (gDmg >= gDown && guards > 0) { guards--; guardDpsSum -= gDpsOne; gDmg -= gDown; if (medic) back.push(t + 15); }
+        while (gDmg >= gDown && guards > 0) { guards--; guardDpsSum -= gDpsOne; gDmg -= gDown; if (dies) refill.push(t + lagIn); else if (medic) back.push(t + 15); }
         while (tDmg >= tHp && troops > 0) { troops--; tDmg -= tHp; }
         if (guards === 0) gDmg = 0;
         if (troops === 0) tDmg = 0;
