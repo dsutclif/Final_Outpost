@@ -6,7 +6,7 @@ import { stepObjectives } from "../src/systems/objectives.js";
 import { LEVEL_4 } from "./helpers.js";
 
 // Defend Phase 2 (Doug's call 7): "Defeat the warlord" is the main goal on warlord levels (the existing boss kind). The warlord
-// (hostile.boss_armoured, armour 2) is not flagged boss, so it keeps no boss behaviour; its kill still counts toward the boss goal.
+// (hostile.boss_armoured, plating 9 since content 0.24.0) is not flagged boss, so it keeps no boss behaviour; its kill still counts toward the boss goal.
 
 const WARLORD = "hostile.boss_armoured";
 const level = (waveCounts: Record<string, number>) => ({
@@ -21,7 +21,10 @@ function kill(type: string) {
   const h = { id: 9001, type, hp: 3, pos: { x: 0, y: 0 }, side: "n" } as unknown as HostileState;
   sim.state.hostiles.push(h);
   const out: SimEvent[] = [];
-  hitHostile(sim.state, sim.compiled, h, 3 + (sim.compiled.hostiles[type]?.armour ?? 0), "resident", out); // a guard's hit through the armour
+  // A guard's hit big enough to kill after everything that trims it: plating (guards pierce it under combat.traits bit 2, the game-wide 15, so this is
+  // generous for the warlord) and the guard-armour trim (bit 4: raider 2). The old hit of 3 + plating left a raider alive once guardArmour existed.
+  const d = sim.compiled.hostiles[type];
+  hitHostile(sim.state, sim.compiled, h, 3 + (d?.armour ?? 0) + (d?.guardArmour ?? 0), "resident", out);
   stepStats(sim.state, sim.compiled, out);
   stepObjectives(sim.state, sim.compiled, out);
   return sim;
