@@ -51,14 +51,23 @@ function spawnAtGate(st: State, cp: Compiled): ResidentState {
 }
 
 /**
- * Combat traits bit 16 (Doug, 2026-12-07): a guard died, so one new settler is sent to the arrivals gate at once. It joins the same queue and is
- * admitted the same way as a scheduled arrival (the commander stands at the gate), and is then hired into a guard at the hire pad. It does not use up
- * `arrivals.total`, and `arrivals.after`, the gate's timer and `gate.queueMax` do not hold it back: one death, one settler. A level with no gate sends none
- * (none is added). The dead guard already freed its housing slot, so the settler has a slot unless another recruit took it first.
+ * Combat traits bit 16 (Doug, 2026-12-07): a guard died, so one new settler is sent at once; the commander then pays at the hire pad to turn it into a guard.
+ * With an arrivals gate it joins the same queue and is admitted the same way as a scheduled arrival (the commander stands at the gate). It does not use up
+ * `arrivals.total`, and `arrivals.after`, the gate's timer and `gate.queueMax` do not hold it back: one death, one settler.
+ * With no gate (Doug, 2026-12-08: "settlers just walk up and don't need to be welcomed") it enters on foot past the map edge, at the core's x, and needs no
+ * admission: it starts waiting for housing like any recruit with no slot yet, and the housing step moves it in (an idle settler, `moved_in`) on the next tick if the
+ * dead guard's slot is free, after any recruit already waiting; it walks in through the wall gates like any resident. Either way one `settler_sent` event.
  */
-export function guardDeathSettler(st: State, cp: Compiled): void {
-  if (!cp.gate) return;
-  spawnAtGate(st, cp);
+export function guardDeathSettler(st: State, cp: Compiled, guard: ResidentState, out: SimEvent[]): void {
+  if (cp.gate) {
+    const r = spawnAtGate(st, cp);
+    out.push({ t: "settler_sent", resident: r.id, guard: guard.id, at: { ...r.pos }, walkUp: false });
+    return;
+  }
+  const spread = cp.residents.walkUpSpread;
+  const pos = { x: st.core.pos.x + between(st.rng, -spread, spread + 1), y: cp.map.h + cp.residents.walkUpOffsetY };
+  const r = newResident(st, pos, "idle", "waiting", "walkup");
+  out.push({ t: "settler_sent", resident: r.id, guard: guard.id, at: { ...r.pos }, walkUp: true });
 }
 
 /** Recruits appear at the arrivals gate on a timer, queue, and are admitted when the player stands by the gate. */

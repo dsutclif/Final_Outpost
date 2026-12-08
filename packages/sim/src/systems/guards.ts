@@ -76,7 +76,7 @@ function killGuard(st: State, cp: Compiled, g: ResidentState, out: SimEvent[]): 
   if (guardsDie(cp) && !st.residents.includes(g)) return; // already dead: one death, one settler
   st.residents = st.residents.filter((x) => x !== g);
   out.push({ t: "guard_died", resident: g.id, at: { ...g.pos } });
-  if (guardsDie(cp)) guardDeathSettler(st, cp);
+  if (guardsDie(cp)) guardDeathSettler(st, cp, g, out);
 }
 
 const hasMedic = (st: State, cp: Compiled): boolean => st.residents.some((m) => m.status === "ok" && cp.roles[m.role]?.behavior === "medic");

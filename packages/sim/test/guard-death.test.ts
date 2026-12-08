@@ -45,6 +45,20 @@ const hit = (sim: ReturnType<typeof createSim>, g: ResidentState, dmg: number): 
   return out;
 };
 const settlers = (st: Loose): ResidentState[] => st.residents.filter((r: ResidentState) => r.origin === "gate");
+/** Pays the guard hire pad ("train") with the barracks built and the settler standing at it (the pad takes the nearest idle resident); returns the hired event. */
+function hireFromPad(sim: ReturnType<typeof createSim>, settler: ResidentState): Extract<SimEvent, { t: "hired" }> {
+  const st = sim.state as Loose;
+  st.pads.find((p: Loose) => p.id === "barracks").done = true;
+  const pad = st.pads.find((p: Loose) => p.id === "train");
+  settler.pos = { ...pad.pos };
+  st.player.pos = { ...pad.pos };
+  st.currency = 50;
+  for (let i = 0; i < 400; i++) {
+    const h = sim.step({ dx: 0, dy: 0 }).find((e) => e.t === "hired");
+    if (h) return h as Extract<SimEvent, { t: "hired" }>;
+  }
+  throw new Error("no hire");
+}
 const goToGate = (st: Loose, cp: Loose): void => { st.player.pos = { x: cp.gate.pos.x, y: cp.gate.pos.y + cp.gate.admitOffsetY }; };
 
 describe("which levels get the rule", () => {
@@ -272,16 +286,95 @@ describe("housing: the dead guard frees its slot", () => {
   });
 });
 
-describe("a level with no arrivals gate", () => {
-  it("sends no settler and adds no gate", () => {
-    const { sim, st, cp, gs } = make({ gate: false });
+describe("a level with no arrivals gate: the settler walks up, with no welcome", () => {
+  const walkUps = (st: Loose): ResidentState[] => st.residents.filter((r: ResidentState) => r.origin === "walkup");
+
+  it("one idle settler per death, no gate queue, no admission; a gated level's settler is not a walk-up", () => {
+    const { sim, st, cp, gs } = make({ gate: false, guards: 2 });
     expect(cp.gate).toBeNull();
     const before = st.residents.length;
     const ev = hit(sim, gs[0]!, 99);
-    expect(ev.some((e) => e.t === "guard_died")).toBe(true);
-    expect(st.residents).toHaveLength(before - 1);
+    expect(ev.filter((e) => e.t === "guard_died")).toHaveLength(1);
+    expect(st.residents).toHaveLength(before); // one died, one came
+    const [r] = walkUps(st);
+    expect(walkUps(st)).toHaveLength(1);
+    const next = sim.step({ dx: 0, dy: 0 }); // the housing step puts it in the dead guard's free slot
+    expect(r!.status).toBe("ok");
+    expect(r!.role).toBe("idle");
     expect(st.gateQueue).toHaveLength(0);
-    expect(cp.manifest.entities.some((e: Loose) => e.type === "struct.gate")).toBe(false);
+    expect(settlers(st)).toHaveLength(0);
+    expect([...ev, ...next].some((e) => e.t === "recruit_arrived")).toBe(false); // nobody admits it
+    expect(next.some((e) => e.t === "moved_in" && e.resident === r!.id)).toBe(true);
+    expect(cp.manifest.entities.some((e: Loose) => e.type === "struct.gate")).toBe(false); // and no gate is added
+    hit(sim, gs[1]!, 99);
+    expect(walkUps(st)).toHaveLength(2);
+  });
+
+  it("enters past the map edge at the core's x and walks to its place around the core", () => {
+    const { sim, st, cp, gs } = make({ gate: false });
+    hit(sim, gs[0]!, 99);
+    const r = walkUps(st)[0]!;
+    expect(r.pos.y).toBeGreaterThan(cp.map.h);
+    expect(Math.abs(r.pos.x - st.core.pos.x)).toBeLessThanOrEqual(cp.residents.walkUpSpread);
+    idle(sim, 90 * TPS);
+    expect(r.pos.y).toBeLessThan(cp.map.h);
+    expect(Math.abs(r.pos.x - st.core.pos.x)).toBeLessThanOrEqual(cp.residents.idleRadiusX + 2 * cp.residents.arrive);
+    expect(Math.abs(r.pos.y - st.core.pos.y)).toBeLessThanOrEqual(cp.residents.idleRadiusY + 2 * cp.residents.arrive);
+  });
+
+  it("the settler is housed in the freed slot or waits for one; the base is never over its slots", () => {
+    const { sim, st, cp, gs } = make({ gate: false, guards: 2 });
+    const extra = newResident(st, cp.waiting, "idle", "waiting", "start"); // a recruit already waiting for a slot
+    hit(sim, gs[0]!, 99);
+    for (let i = 0; i < 4 * TPS; i++) { sim.step({ dx: 0, dy: 0 }); expect(population(st)).toBeLessThanOrEqual(housingSlots(st, cp)); }
+    expect(extra.status).toBe("ok"); // it takes the freed slot first
+    const s = walkUps(st)[0]!;
+    expect(s.status).toBe("waiting");
+    hit(sim, gs[1]!, 99);
+    for (let i = 0; i < 2 * TPS; i++) sim.step({ dx: 0, dy: 0 });
+    expect(s.status).toBe("ok");
+  });
+
+  it("emits the whole chain, with one settler_sent per death: guard_died, settler_sent, moved_in (next tick), then hired at the pad", () => {
+    const { sim, st, gs } = make({ gate: false });
+    const ev = hit(sim, gs[0]!, 99);
+    const sent = ev.filter((e) => e.t === "settler_sent");
+    expect(sent).toHaveLength(1);
+    const r = walkUps(st)[0]!;
+    expect(sent[0]).toMatchObject({ t: "settler_sent", resident: r.id, guard: gs[0]!.id, walkUp: true });
+    expect(ev.map((e) => e.t).filter((t) => t !== "hit")).toEqual(["guard_died", "settler_sent"]);
+    expect(sim.step({ dx: 0, dy: 0 }).filter((e) => e.t === "moved_in")).toEqual([{ t: "moved_in", resident: r.id }]);
+    const hired = hireFromPad(sim, r);
+    expect(hired).toMatchObject({ resident: r.id, role: "role.defender" });
+  });
+
+  it("the settler is not a guard death's only way in: a death with the bit off sends none, gate or not", () => {
+    for (const gate of [true, false]) {
+      const { sim, st, gs } = make({ gate, bit: false, guards: 2 });
+      st.timers.gateLeft = 0;
+      const ev = hit(sim, gs[0]!, 99); // 99 puts it down, not dead; the old rules
+      expect(ev.some((e) => e.t === "settler_sent")).toBe(false);
+      expect(walkUps(st)).toHaveLength(0);
+    }
+  });
+});
+
+describe("a level with an arrivals gate: unchanged by the walk-up", () => {
+  it("the settler queues at the gate (not a walk-up), is admitted by the commander, then hired; each step emits its event", () => {
+    const { sim, st, cp, gs } = make({ guards: 2 });
+    const ev = hit(sim, gs[0]!, 99);
+    const sent = ev.filter((e) => e.t === "settler_sent");
+    expect(sent).toHaveLength(1);
+    const r = settlers(st)[0]!;
+    expect(sent[0]).toMatchObject({ resident: r.id, guard: gs[0]!.id, walkUp: false });
+    expect(st.residents.filter((x) => x.origin === "walkup")).toHaveLength(0);
+    expect(r.status).toBe("arriving");
+    expect(st.gateQueue).toContain(r.id);
+    goToGate(st, cp);
+    const seen = idle(sim, 3, (e) => e.some((x) => x.t === "moved_in"));
+    expect(seen.map((e) => e.t).filter((t) => t === "recruit_arrived" || t === "moved_in")).toEqual(["recruit_arrived", "moved_in"]);
+    const hired = hireFromPad(sim, r);
+    expect(hired).toMatchObject({ resident: r.id, role: "role.defender" });
   });
 });
 

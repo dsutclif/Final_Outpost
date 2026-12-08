@@ -150,8 +150,8 @@ export interface ResidentState {
   slot: number;
   /** Frost while the reactor is out, per mille (0..1000); 1000 means frozen to death. */
   frost: number;
-  /** How the resident joined: in the manifest's people, released from a pod, or admitted at the gate. */
-  origin: "start" | "rescue" | "gate";
+  /** How the resident joined: in the manifest's people, released from a pod, admitted at the gate, or (bit 16, no gate) walked up after a guard died. */
+  origin: "start" | "rescue" | "gate" | "walkup";
   /** Guards only, once first hit: health left (absent = full, the role's hp). */
   hp?: number;
   /** Downed guard: ticks since it fell (#92); at guards.downTicks it dies. */

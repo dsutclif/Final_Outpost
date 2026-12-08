@@ -365,6 +365,12 @@ Decisions made after `SPEC.md` was written. Where they conflict with the spec, t
   replay hashes). With the bit: a guard fights its whole health pool and dies at 0 hp (no 25% down line, no downed state, no
   medic or med bay heal, no commander revive); each death sends one settler to the level's arrivals gate at once, through the
   same queue and admission as scheduled arrivals (it does not use up `arrivals.total` and ignores `gate.queueMax` and
-  `arrivals.after`); the dead guard frees its housing slot. A level with no arrivals gate sends none (none is added). Medics
+  `arrivals.after`); the dead guard frees its housing slot. A level with no arrivals gate (pack defend Levels 10, 15, 21) gets a
+  walk-up instead (Doug, 2026-12-08: "with no gate settlers just walk up and don't need to be welcomed"): the settler enters on foot past
+  the map's bottom edge at the core's x (the gate's spawn params), is housed by the housing step like any recruit (after one already
+  waiting) with no admission, and walks in through the wall gates; no gate is added and no level file changes. Chosen over a
+  standalone gate for those levels because that needs level edits and a rebuild. Medics
   still heal the commander (knock-down and standing beside her); the med bay still heals the commander and injured settlers.
+  Events: `guard_died`, new `settler_sent` (resident, guard, at, walkUp; one per death), `recruit_arrived` + `moved_in` at gate
+  admission (`moved_in` alone for a walk-up), `hired` at the pad.
   Code: `systems/combat.ts guardsDie`, `systems/guards.ts`, `systems/housing.ts guardDeathSettler`. No engine bump.

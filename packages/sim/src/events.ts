@@ -69,6 +69,8 @@ export type SimEvent =
   // R5 #26: a guard at downPct health stops fighting (not an injury); a guard hit again while down, or with no way to heal, dies
   | { t: "guard_down"; resident: number; at: Vec }
   | { t: "guard_died"; resident: number; at: Vec }
+  // combat.traits bit 16: a guard death sent this settler (to the arrivals gate queue, or on foot past the map edge where the level has no gate)
+  | { t: "settler_sent"; resident: number; guard: number; at: Vec; walkUp: boolean }
   | { t: "medic_heal"; resident: number; by: number; at: Vec }
   // hazards
   | { t: "hazard_warning"; start: number }

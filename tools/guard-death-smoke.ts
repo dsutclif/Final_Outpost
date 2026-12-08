@@ -1,6 +1,6 @@
 // Smoke run for the guard-death rule (combat.traits bit 16), outpost-ops#515. Testing only, no tuning: plays defend Level 10 (as the tuner loads it:
 // repinned, the generator's defend rules applied, nothing written to disk) with each class bot, with the rule on (the content default, 31) and off (15),
-// and once more with an arrivals gate added in memory, because the on-disk Level 10 has none (so with no gate a death sends no settler).
+// and once more with an arrivals gate added in memory, because the on-disk Level 10 has none (so with no gate a death sends a settler who walks up on foot, no admission).
 //   pnpm exec vite-node tools/guard-death-smoke.ts -- [--level 10] [--seeds 1,2]
 import { readFileSync } from "node:fs";
 import { content } from "../packages/content/src/index.js";
@@ -32,17 +32,17 @@ const bots: [string, BotProfile][] = [
 const arms: [string, number, boolean][] = [["rule off", 15, false], ["rule on", 31, false], ["rule on + gate", 31, true]];
 
 console.log(`defend Level ${level}, whole level, seeds ${seeds.join(",")}; traits via content default combat.traits`);
-console.log("arm | bot | seed | won | ticks | hash | guardDied | recruit_arrived (gate arm: 1 of them is the scheduled one) | gate | guardDowns | medicHeals");
+console.log("arm | bot | seed | won | ticks | hash | guardDied | settler_sent (walk-ups / gate queue) | recruit_arrived (gate arm: 1 of them is the scheduled one) | hired | gate | guardDowns | medicHeals");
 for (const [arm, traits, withGate] of arms) {
   (content as any).defaults["combat.traits"] = traits;
   for (const [name, profile] of bots) for (const seed of seeds) {
-    let died = 0, arrived = 0, downs = 0, heals = 0;
+    let died = 0, arrived = 0, downs = 0, heals = 0, hired = 0, walk = 0, queued = 0;
     const m = load(withGate);
     const t0 = Date.now();
     const r = playBot(m, profile, seed, {
       content, maxTicks: 60 * 60 * 30,
-      onTick: (_st: any, _b: any, evs: any[]) => { for (const e of evs) { if (e.t === "guard_died") died++; else if (e.t === "recruit_arrived") arrived++; else if (e.t === "guard_down") downs++; else if (e.t === "medic_heal") heals++; } },
+      onTick: (_st: any, _b: any, evs: any[]) => { for (const e of evs) { if (e.t === "guard_died") died++; else if (e.t === "recruit_arrived") arrived++; else if (e.t === "settler_sent") { if (e.walkUp) walk++; else queued++; } else if (e.t === "hired") hired++; else if (e.t === "guard_down") downs++; else if (e.t === "medic_heal") heals++; } },
     } as any);
-    console.log(`${arm} | ${name} | ${seed} | ${r.won} | ${r.ticks} | ${r.hash} | ${died} | ${arrived} | ${withGate ? "added" : "none"} | ${downs} | ${heals} | ${Date.now() - t0} ms`);
+    console.log(`${arm} | ${name} | ${seed} | ${r.won} | ${r.ticks} | ${r.hash} | ${died} | ${walk}/${queued} | ${arrived} | ${hired} | ${withGate ? "added" : "none"} | ${downs} | ${heals} | ${Date.now() - t0} ms`);
   }
 }

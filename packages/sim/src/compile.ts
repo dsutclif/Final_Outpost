@@ -311,6 +311,8 @@ export interface Compiled {
   residents: {
     idleSpeed: number; idleRadiusX: number; idleRadiusY: number; waitingSpeed: number; gateSpeed: number; injuredSpeed: number; selfHealTicks: number;
     arrive: number; workRange: number; coreDeliverRange: number; seekDropRange: number;
+    /** Where a guard-death settler enters on a level with no arrivals gate (bit 16): spread either side of the core's x, and the offset past the map's bottom edge (the gate's spawn params). */
+    walkUpSpread: number; walkUpOffsetY: number;
   };
   /** R5 #26: guards stop fighting at downPct of their health; healable = the level has a med bay or a medic (else a downed guard dies). */
   /** #92: a downed guard has downTicks to be healed before it dies; for the first fallTicks (the fall) no one can start healing it; the commander heals within reviveRange in reviveTicks. */
@@ -652,6 +654,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
       selfHealTicks: manifest.entities.some((e) => (e.type === "pad.build" && e.build === "struct.medical") || e.type === "struct.medical") ? 0 : ticks(param("residents.selfHealSeconds")),
       arrive: fp(param("residents.arrive")), workRange: fp(param("residents.workRange")), coreDeliverRange: fp(param("residents.coreDeliverRange")),
       seekDropRange: fp(param("residents.seekDropRange")),
+      walkUpSpread: fp(param("gate.spawnSpread")), walkUpOffsetY: fp(param("gate.spawnOffsetY")),
     },
     guards: {
       downPct: int("guards.downPct"), radius: fp(param("guards.radius")),
