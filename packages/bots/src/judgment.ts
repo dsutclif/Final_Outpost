@@ -19,6 +19,13 @@ import { warlordCard } from "./plan.js";
 /** Coins -> salvage equivalent (generator.json defendCosts.currencyPerSalvage). */
 export const COIN_RATE = 1.5;
 
+/**
+ * Bit 16 pick hysteresis (S6 option a, outpost-ops#521), in the judge's normalised margin units (margin / max(|best|, 0.05)). Measured on the pack sample
+ * levels plus L10 and L15 (`tools/rates-s6-gaps.ts`, good bot, seeds 1-2): 9 of the 23 pick changes are exact ties (gap 0.000, the first strategy listed wins
+ * a tie), the smallest real gap is 0.088 (L15 j6, L10 j3). 0.05 sits between the two: ties stop flipping the pick, every real gap still moves it.
+ */
+export const PICK_HYSTERESIS = 0.05;
+
 const count = (stack: readonly string[], res: string): number => { let n = 0; for (const s of stack) if (s === res) n++; return n; };
 
 /** Deterministic uniform [0,1) from three integers. */
@@ -93,12 +100,16 @@ export class Judge {
     const bestM = Math.max(...STRATEGIES.map((s) => margins[s]));
     const den = Math.max(Math.abs(bestM), 0.05);
     let best = STRATEGIES[0]!, pick = STRATEGIES[0]!, bv = -Infinity, pv = -Infinity;
+    const noisyV: number[] = [];
     STRATEGIES.forEach((s, i) => {
       const v = margins[s] / den;
       if (v > bv + 1e-12) { bv = v; best = s; }
       const noisy = v + this.sigma * gauss(this.seed, this.n, i);
+      noisyV.push(noisy);
       if (noisy > pv) { pv = noisy; pick = s; }
     });
+    // bit 16 (S6 option a): the current pick stays unless another beats it by more than PICK_HYSTERESIS (normalised units), so a tie does not flip it
+    if (this.n > 1 && (this.cp.defense.traits & 16) !== 0 && pick !== this.chosen && pv - noisyV[STRATEGIES.indexOf(this.chosen)]! <= PICK_HYSTERESIS) pick = this.chosen;
     this.chosen = pick;
     this.log.push({ tick: st.tick, wave: st.waves.idx, margins, best, pick });
   }

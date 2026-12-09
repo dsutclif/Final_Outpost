@@ -45,6 +45,19 @@ const sideOf = (st: State, p: Vec): "n" | "e" | "s" | "w" => {
 };
 /** Guards bought before any tower (Batch 3: the guard post stands, hiring is the first purchase). */
 const FIRST_GUARDS = 2;
+/**
+ * Bit 16 (S6 option a, outpost-ops#521): a class bot that plays drones_first finishes its counter build before replacements. While the drone bay is unbought
+ * a replacement guard hire (a hire past the plan's quota) waits, because each purchase raises the bay's price on the shared defence count (+15%).
+ * Release: the bay is bought, no guard is standing, or the hold has run HOLD_MAX_S since the first replacement it held (the bay is out of reach: the bot
+ * must not leave the post empty for good). Medic and goal hires are not held.
+ */
+export const HOLD_MAX_S = 90;
+/**
+ * Bit 16 commitment (S6 option a): a judgment bot that has picked drones_first with the bay due and unbought keeps drones_first until the bay is bought, however
+ * the judge's later picks fall (the judge's model credits kill drops only, so at the next wave it rates the saving for the bay far below a tower buy: L21 judgment 5,
+ * gap 0.9). Released when the bay is bought or COMMIT_MAX_S after the commitment began (then the judge's pick rules again, and it is not renewed).
+ */
+export const COMMIT_MAX_S = 150;
 /** Bit 16: score of the trip to the gate for a dead guard's replacement (see score(), "Gate arrivals"). */
 export const ADMIT_REPLACEMENT = 76;
 /** Main goals that name a purchase (the plan marks its goal pad and chain as the goal path): a judgment bot buys toward them first. */
@@ -73,6 +86,12 @@ export class Brain {
    */
   readonly lostByPad: Record<string, number> = {};
   private readonly padOfHire = new Map<number, string>();
+  /** Tick of the first replacement hire held for the drone bay (see HOLD_MAX_S); null until one is. */
+  private holdSince: number | null = null;
+  /** Bit 16 commitment to the drone bay (COMMIT_MAX_S): the strategy kept over the judge's pick; commitDone once released, so it is not renewed. */
+  private commit: Strategy | undefined = undefined;
+  private commitSince = 0;
+  private commitDone = false;
   /** combat.traits bit 16: guards die at 0 hp and each death sends one settler (sim combat.ts guardsDie). */
   readonly guardsDie: boolean;
   private skip = new Set<string>();
@@ -152,7 +171,19 @@ export class Brain {
     return st.pads.some((p) => p.done && want((this.cp.entityById[p.id] as { build?: string } | undefined)?.build ?? ""));
   }
 
-  private strat(): Strategy | undefined { return this.prof.strategy ?? this.judge?.chosen; }
+  private strat(): Strategy | undefined { return this.prof.strategy ?? (this.guardsDie && !this.prof.counterAware ? this.commit : undefined) ?? this.judge?.chosen; }
+
+  /** The drone bay's pad state. */
+  private bayPad(st: State): PadState | undefined { return st.pads.find((p) => (this.cp.entityById[p.id] as { build?: string } | undefined)?.build === "struct.barracks.t2"); }
+
+  /** Bit 16 commitment (COMMIT_MAX_S): latch when the judge picks drones_first with the bay due, unbought and buyable; release when it is bought or the time is up. */
+  private updateCommit(st: State): void {
+    if (!this.guardsDie || !this.judge || this.prof.counterAware || this.prof.strategy !== undefined || this.commitDone) return;
+    const bay = this.bayPad(st);
+    if (this.commit) {
+      if (!bay || bay.done || st.tick - this.commitSince > COMMIT_MAX_S * TPS) { this.commit = undefined; this.commitDone = true; }
+    } else if (this.judge.chosen === "drones_first" && bay && !bay.done && bay.visible && !bay.locked && this.droneDue(st)) { this.commit = "drones_first"; this.commitSince = st.tick; }
+  }
 
   private readonly pol: Policies;
   private readonly card: boolean;
@@ -184,7 +215,22 @@ export class Brain {
   /** Bit 16: a guard hire on the plan that this profile may buy is open (a settler admitted now would be trained as a guard). */
   private replacementWanted(st: State): boolean {
     return this.plan.steps.some((s) => s.kind === "hire" && this.cp.roles[(this.cp.entityById[s.pad] as { role?: { role: string } } | undefined)?.role?.role ?? ""]?.behavior === "guard"
-      && !this.stepDone(st, s) && !this.excludedByOnly(s));
+      && !this.stepDone(st, s) && !this.excludedByOnly(s) && !this.heldForBay(st, s));
+  }
+
+  /** Bit 16 (HOLD_MAX_S): this guard hire is a replacement that waits for the drone bay (class bots on drones_first; the tuner's counter-aware bot buys the counter first anyway). */
+  private heldForBay(st: State, s: PlanStep): boolean {
+    if (!this.guardsDie || this.prof.counterAware || this.strat() !== "drones_first") return false;
+    const e = this.cp.entityById[s.pad] as { type?: string; role?: { role: string } } | undefined;
+    if (e?.type !== "pad.hire" || this.cp.roles[e.role?.role ?? ""]?.behavior !== "guard") return false;
+    if ((this.hiresByPad[s.pad] ?? 0) < s.repeat) return false; // the plan's own hires are not replacements
+    if (this.prof.only !== undefined && this.prof.only !== "drones") return false;
+    if (this.prof.without === "drones") return false;
+    const bay = this.bayPad(st);
+    if (!bay || bay.done || !bay.visible || bay.locked) return false;
+    if (!st.residents.some((r) => r.status === "ok" && this.cp.roles[r.role]?.behavior === "guard")) return false;
+    this.holdSince ??= st.tick;
+    return st.tick - this.holdSince <= HOLD_MAX_S * TPS;
   }
 
   private whenHolds(st: State, s: PlanStep): boolean {
@@ -216,6 +262,7 @@ export class Brain {
   /** The first plan step that can take a payment now. */
   nextStep(st: State): { step: PlanStep; pad: PadState } | null {
     this.judge?.refresh(st);
+    this.updateCommit(st);
     let first: { step: PlanStep; pad: PadState } | null = null, best: { step: PlanStep; pad: PadState } | null = null, bk = Infinity;
     for (const s of this.plan.steps) {
       if (this.stepDone(st, s) || !this.whenHolds(st, s) || this.skip.has(s.pad)) continue;
@@ -224,6 +271,7 @@ export class Brain {
       if (!pad.visible || pad.locked) continue;
       // Help for the hurt jumps the defence ladder (R5 #26): a medic or med bay after every tower would never come.
       if (s.reason === "medical") return { step: s, pad };
+      if (this.heldForBay(st, s)) continue;
       first ??= { step: s, pad };
       if (this.ladderRank(s, st) < 0) { if (first.step === s) return first; continue; }
       const k = this.ladderKey(st, s, pad);

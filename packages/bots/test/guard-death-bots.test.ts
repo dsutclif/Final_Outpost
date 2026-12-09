@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSim, seedRng, type State } from "@fo/sim";
 import { content } from "@fo/content";
-import { Brain, DEFEND_FIT, defendInput, onlyProfile, planBot, predictRho } from "../src/index.js";
+import { Brain, DEFEND_FIT, PROFILES, defendInput, onlyProfile, planBot, playBot, predictRho } from "../src/index.js";
 import { ADMIT_REPLACEMENT } from "../src/brain.js";
 
 // S6 (outpost-ops#521), traits bit 16 (guards die, one settler per death). Before the fix, on Level 10 with an arrivals gate, the guards-only bot lost
@@ -70,5 +70,16 @@ describe("S6 bots under guard death (traits bit 16)", () => {
     expect(flat.hpDealt).toBeGreaterThanOrEqual(rise.hpDealt);
     // and it is not the old model: the bit changes the result
     expect(predictRho(on, DEFEND_FIT, 1, opts)).not.toEqual(predictRho(off, DEFEND_FIT, 1, opts));
+  });
+
+  // S6 option a (outpost-ops#521): the judge picks drones_first at 20 s on pack level s1-L021 and rates it far below a tower buy at 76 s (it credits kill drops only);
+  // the bot keeps the bay as its buy until it is bought (COMMIT_MAX_S) and holds replacement hires behind it. The 270-mite wave starts at 132 s and only the bay beats it.
+  it("s1-L021: the judgment bot buys the drone bay before the 270-mite wave and wins (seeds 1-3; the branch won 2 of 6 seeds before the commitment)", () => {
+    const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L021.json", import.meta.url), "utf8"));
+    for (const seed of [1, 2, 3]) {
+      let bayAt = Infinity;
+      const r = playBot(m, PROFILES["good"]!, seed, { content, onTick: (st: State, _b: unknown, evs: { t: string; build?: string }[]) => { for (const e of evs) if (e.t === "built" && e.build === "struct.barracks.t2" && bayAt === Infinity) bayAt = st.tick / 30; } } as never);
+      expect({ seed, won: r.won, bayBeforeMites: bayAt < 132 }).toEqual({ seed, won: true, bayBeforeMites: true });
+    }
   });
 });
