@@ -32,8 +32,8 @@ export function skillBand(mode: Mode): [number, number] {
 }
 
 /** One utilisation value per class (section 0), the commander's presence, and the margin. Game-wide, never per level. */
-export interface Fit { eta: Record<DefenceClass, number>; presence: number; margin: number }
-export const defaultFit = (): Fit => ({ eta: { tower: DEFEND_FIT.eta, guard: DEFEND_FIT.eta, drone: DEFEND_FIT.eta }, presence: DEFEND_FIT.presence, margin: DEFAULT_MARGIN });
+export interface Fit { eta: Record<DefenceClass, number>; presence: number; margin: number; /** share of the live attackers' fire that lands on guards (the rest goes to the commander, drones, the gate); 1 = all of it */ exposure: number }
+export const defaultFit = (): Fit => ({ eta: { tower: DEFEND_FIT.eta, guard: DEFEND_FIT.eta, drone: DEFEND_FIT.eta }, presence: DEFEND_FIT.presence, margin: DEFAULT_MARGIN, exposure: 1 });
 
 // ---------- B1/B2 closed forms (sections 1-2) ----------
 /** Spawn window of one wave in seconds: (N-1) * gapTicks / 30. */
@@ -60,6 +60,9 @@ export interface LevelModel {
   /** unit caps U_d: towers = pad steps (pads x 3), guards = idle residents, drones = barracks max */
   caps: Record<DefenceClass, number>;
   droneEveryS: number; droneMax: number;
+  /** guard exposure (B3): damage that fells one guard (bit 16 on: its hp, death; off: hp down to downPct, "down"), and the damage per second each
+   * attacker type lands on a guard in reach (shots: landed x shots/s; pairing absorbed, inferred that every live attacker in the zone shoots the guards) */
+  guardFallHp: number; guardDps: Record<string, number>;
 }
 const short = (id: string): string => id.replace(/^hostile\./, "");
 export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, level = ""): LevelModel {
@@ -75,10 +78,14 @@ export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, lev
   });
   const gu = pt.units.find((u) => u.kind === "guard"), dr = pt.units.find((u) => u.kind === "drone");
   const guardReach = gu?.hits[0]?.range ?? 75;
+  const guardHp = gu?.hp ?? 15, bit16 = (pt.traits & 16) !== 0;
+  const guardDps: Record<string, number> = {};
+  for (const r of pt.rows) if (r.unit === "guard") guardDps[short(r.attacker)] = r.absorbed.targeted ? r.absorbed.shotLanded * r.absorbed.shotsPerSec : 0;
   const tw = towers.filter(Boolean);
   return { level, traits: pt.traits, cp, pt, inp, attackers, towers: tw, guardReach, guardPadId: gu?.pads[0]?.padId ?? null, dronePadId: dr?.pads[dr.pads.length - 1]?.padId ?? null,
     baseHp: inp.baseHp, gateHp: inp.gateHp, gateHitters: inp.gateHitters ?? 2,
-    caps: { tower: tw.length * 3, guard: inp.colonists ?? DEFEND_FIT.guardsMax, drone: inp.drone?.max ?? 0 }, droneEveryS: inp.drone?.every ?? 0.6, droneMax: inp.drone?.max ?? 0 };
+    caps: { tower: tw.length * 3, guard: inp.colonists ?? DEFEND_FIT.guardsMax, drone: inp.drone?.max ?? 0 }, droneEveryS: inp.drone?.every ?? 0.6, droneMax: inp.drone?.max ?? 0,
+    guardFallHp: bit16 ? guardHp : Math.max(1, guardHp * (1 - cp.guards.downPct / 100)), guardDps };
 }
 /** Pad scrap at shared defence count q, through the sim's own padCost (as pairing.ts priceAt). */
 export function priceAt(m: LevelModel, padId: string, q: number): number {
@@ -88,10 +95,11 @@ const kps = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find
 
 // ---------- a wave and a defence plan ----------
 export interface Wave { /** counts in manifest (spawn block) order */ counts: [string, number][]; gapTicks: number; lane: string; shape?: string; index: number }
-export function waveOf(m: LevelModel, index: number, scale = 1, gapTicks?: number): Wave {
+/** `pin`: types whose count stays at the manifest value when the rest scale (the exp-guards warlord arm pinned the 3 warlords and scaled the creatures). */
+export function waveOf(m: LevelModel, index: number, scale = 1, gapTicks?: number, pin: string[] = []): Wave {
   const w = (m.cp.manifest.waves as { counts: Record<string, number>; gap?: number; side?: string | string[]; shape?: string }[])[index]!;
   const side = Array.isArray(w.side) ? w.side[0]! : w.side ?? "n";
-  return { counts: Object.entries(w.counts).map(([k, n]) => [short(k), Math.max(0, Math.round(n * scale))] as [string, number]), gapTicks: gapTicks ?? Math.max(1, Math.round((w.gap ?? 1.1) * TPS)), lane: side, ...(w.shape !== undefined ? { shape: w.shape } : {}), index };
+  return { counts: Object.entries(w.counts).map(([k, n]) => [short(k), pin.includes(short(k)) ? n : Math.max(0, Math.round(n * scale))] as [string, number]), gapTicks: gapTicks ?? Math.max(1, Math.round((w.gap ?? 1.1) * TPS)), lane: side, ...(w.shape !== undefined ? { shape: w.shape } : {}), index };
 }
 /** What stands: tower pads at a tier (0 = not built), guards, drones docked at the wave start. */
 export interface Plan { towers: number[]; guards: number; drones0: number; commander: boolean }
@@ -131,26 +139,32 @@ export interface Outcome {
   /** attacker-seconds past the dwell x its dps at the base: compared with the base health (the part that can be lost) */ damage: number;
   /** attackers that nothing the plan owns can hurt (rate 0): they never die */ unserved: number;
   peakLive: number; lastKillS: number; spawnS: number;
+  /** guards felled during the wave (no replacement inside the wave: S5 owns that), and the guards left standing at the end */
+  guardsLost: number; guardsLeft: number;
 }
 /** Run one wave through the plan: arrivals in block order at one per gapTicks, a single FIFO queue served at the plan's rate on the head type. */
-export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only?: DefenceClass, dt = 0.05): Outcome {
+export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only?: DefenceClass, dt = 0.05, attrition = true): Outcome {
   const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
   const gap = wave.gapTicks / TPS, N = seq.length, D: Record<string, number> = {};
   for (const [t] of wave.counts) D[t] = dwell(m, p, wave, t, only);
   let breached = 0, damage = 0, unserved = 0, peakLive = 0, t = 0, head = 0, prog = 0, lastKill = 0;
+  const liveBy: Record<string, number> = {}; let gDmg = 0, pc = p;
+  const guardsStand = (): number => Math.max(0, p.guards - Math.floor(gDmg / m.guardFallHp + 1e-9));
   const arrive = (j: number) => j * gap, fin: number[] = new Array(N).fill(0);
   let next = 0, live = 0;
   const horizon = N * gap + 4000;
   while (head < N && t < horizon) {
-    while (next < N && arrive(next) <= t + 1e-9) { next++; live++; }
+    while (next < N && arrive(next) <= t + 1e-9) { liveBy[seq[next]!] = (liveBy[seq[next]!] ?? 0) + 1; next++; live++; }
     peakLive = Math.max(peakLive, live);
+    // guard attrition: every attacker alive in the zone shoots the guards; a guard falls each time the damage reaches its fall hp (focus fire, no overkill split)
+    if (attrition && p.guards > 0 && (!only || only === "guard")) { for (const [ty, c] of Object.entries(liveBy)) gDmg += c * (m.guardDps[ty] ?? 0) * fit.exposure * dt; const g = guardsStand(); if (g !== pc.guards) pc = { ...p, guards: g }; }
     // serve: the head attacker (arrived), skipping types with rate 0 (they stay alive, never served)
     let left = dt;
     while (left > 1e-12 && head < N && arrive(head) <= t + dt) {
-      const r = rate(m, fit, skill, p, seq[head]!, t, only);
+      const r = rate(m, fit, skill, pc, seq[head]!, t, only);
       if (r <= 0) { fin[head] = Infinity; unserved++; head++; live = Math.max(0, live); continue; }
       const need = (1 - prog) / r;
-      if (need <= left) { left -= need; fin[head] = t + (dt - left); prog = 0; lastKill = fin[head]!; head++; live--; } else { prog += r * left; left = 0; }
+      if (need <= left) { left -= need; fin[head] = t + (dt - left); prog = 0; lastKill = fin[head]!; liveBy[seq[head]!]!--; head++; live--; } else { prog += r * left; left = 0; }
     }
     t += dt;
   }
@@ -158,14 +172,14 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
     const a = m.attackers[seq[j]!]!, over = (fin[j] === 0 ? Infinity : fin[j]!) - arrive(j) - D[seq[j]!]!;
     if (over > 0) { breached++; damage += Math.min(over, 1e6) * a.dps; }
   }
-  return { breached, damage: unserved > 0 ? Infinity : damage, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap };
+  return { breached, damage: unserved > 0 ? Infinity : damage, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap, guardsLost: p.guards - pc.guards, guardsLeft: pc.guards };
 }
 /** A plan holds a wave when what leaks does less than the base health (the part that can be lost; the gate hp is the time in D). */
 export const holds = (m: LevelModel, o: Outcome): boolean => o.damage < m.baseHp && o.unserved === 0;
 
 /** Largest scale (x the wave's counts, 0.05 steps of log-size bisection) the plan holds; 0 = holds nothing, Infinity = holds the top of the search. */
-export function nMax(m: LevelModel, fit: Fit, skill: number, p: Plan, index: number, gapTicks: number, only?: DefenceClass, hi = 256): number {
-  const ok = (s: number) => holds(m, runWave(m, fit, skill, p, waveOf(m, index, s, gapTicks), only));
+export function nMax(m: LevelModel, fit: Fit, skill: number, p: Plan, index: number, gapTicks: number, only?: DefenceClass, hi = 256, pin: string[] = []): number {
+  const ok = (s: number) => holds(m, runWave(m, fit, skill, p, waveOf(m, index, s, gapTicks, pin), only));
   if (!ok(0.25)) return 0;
   if (ok(hi)) return Infinity;
   let lo = 0.25, up = hi;
