@@ -55,7 +55,7 @@ export interface LevelModel {
   level: string; traits: number; cp: Compiled; pt: PairingTable; inp: DefendInput;
   attackers: Record<string, Att>;
   towers: TowerPad[];
-  guardReach: number; guardPadId: string | null; dronePadId: string | null;
+  guardReach: number; /** commander ranged reach in world units (cp.player.rangedRange is fixed-point thousandths) */ commanderReach: number; guardPadId: string | null; dronePadId: string | null;
   baseHp: number; gateHp: number; gateHitters: number;
   /** unit caps U_d: towers = pad steps (pads x 3), guards = idle residents, drones = barracks max */
   caps: Record<DefenceClass, number>;
@@ -86,7 +86,7 @@ export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, lev
   const guardDps: Record<string, number> = {};
   for (const r of pt.rows) if (r.unit === "guard") guardDps[short(r.attacker)] = r.absorbed.targeted ? r.absorbed.shotLanded * r.absorbed.shotsPerSec : 0;
   const tw = towers.filter(Boolean);
-  return { level, traits: pt.traits, cp, pt, inp, attackers, towers: tw, guardReach, guardPadId: gu?.pads[0]?.padId ?? null, dronePadId: dr?.pads[dr.pads.length - 1]?.padId ?? null,
+  return { level, traits: pt.traits, cp, pt, inp, attackers, towers: tw, guardReach, commanderReach: cp.player.rangedRange / 1000, guardPadId: gu?.pads[0]?.padId ?? null, dronePadId: dr?.pads[dr.pads.length - 1]?.padId ?? null,
     baseHp: inp.baseHp, gateHp: inp.gateHp, gateHitters: inp.gateHitters ?? 2,
     caps: { tower: tw.length * 3, guard: inp.colonists ?? DEFEND_FIT.guardsMax, drone: inp.drone?.max ?? 0 }, droneEveryS: inp.drone?.every ?? 0.6, droneMax: inp.drone?.max ?? 0,
     guardHealS: !bit16 && healable(cp) ? (cp.guards.fallTicks + (cp.roles["role.medic"]?.healTicks ?? 0)) / TPS : 0,
@@ -134,7 +134,10 @@ export function dwell(m: LevelModel, p: Plan, wave: Wave, att: string, only?: De
   }
   if ((!only || only === "guard") && p.guards > 0) cands.push({ len: m.guardReach, gate: true });
   if ((!only || only === "drone") && (p.drones0 > 0 || m.droneMax > 0)) cands.push({ len: lane, gate: true });
-  if (cands.length === 0) return 0.5; // only the commander
+  // the commander is in every plan (p.commander) and stands at the gate like a guard, so his reach plus the barrier break time is a dwell candidate too (inferred; before S4's
+  // step-1 lead a plan with no tower, guard or drone had a stub dwell of 0.5 s, so a tower-only scan said even a lone raider needs a tower)
+  if (p.commander) cands.push({ len: m.commanderReach, gate: true });
+  if (cands.length === 0) return 0.5; // nothing stands
   return Math.max(...cands.map((c) => c.len / a.speed + (c.gate ? tBreak : 0)));
 }
 
@@ -230,8 +233,12 @@ export function needOf(m: LevelModel, fit: Fit, skill: number, wave: Wave, cls: 
   if (cls === "tower") {
     const order = towerOrder(m, fit, wave, q0), p = { ...base, towers: [...base.towers] };
     if (test(p)) return { cls, units: 0, feasible: true, plan: p };
-    for (let i = 0; i < order.length; i++) { p.towers[order[i]!.pad] = order[i]!.tier; if (test(p)) return { cls, units: i + 1, feasible: true, plan: { ...p, towers: [...p.towers] } }; }
-    return { cls, units: order.length, feasible: false, plan: p, reason: "all tower pads on the lane at tier 3 do not hold it" };
+    // towers only: each added purchase adds kill rate and never shortens the dwell (the chord union only grows), so the prefix test is monotone and bisects (no guard attrition here)
+    const prefix = (n: number): Plan => { const q = { ...base, towers: [...base.towers] }; for (let i = 0; i < n; i++) q.towers[order[i]!.pad] = order[i]!.tier; return q; };
+    if (!test(prefix(order.length))) return { cls, units: order.length, feasible: false, plan: prefix(order.length), reason: "all tower pads on the lane at tier 3 do not hold it" };
+    let lo = 0, hi = order.length; // test(prefix(lo)) false, test(prefix(hi)) true
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (test(prefix(mid))) hi = mid; else lo = mid; }
+    return { cls, units: hi, feasible: true, plan: prefix(hi) };
   }
   if (cls === "guard") {
     for (let g = 0; g <= m.caps.guard; g++) { const p = { ...base, guards: g }; if (test(p)) return { cls, units: g, feasible: true, plan: p }; }
@@ -247,4 +254,94 @@ export function costOf(m: LevelModel, wave: Wave, cls: DefenceClass, n: number, 
   if (cls === "tower") { let q = q0, c = 0; for (const pu of towerOrder(m, fit, wave, q0).slice(0, n)) { c += priceAt(m, pu.padId, q); q++; } return c; }
   if (cls === "guard") { if (!m.guardPadId) return Infinity; let q = q0, c = 0; for (let i = 0; i < n; i++, q++) c += priceAt(m, m.guardPadId, q); return c; }
   return m.dronePadId ? priceAt(m, m.dronePadId, q0) : Infinity;
+}
+
+// ---------- B5: the window scan (S4, outpost-ops#519) ----------
+/** Classes whose cells are `sim-only (S7)`: the code can still run them (`force`), the tables do not. Guards: the down-and-heal fight and the guard cap are not modelled
+ * game-wide (S4 report s2-s3). Drones: their one known-answer row (Level 10 raider wave) is the commander alone (drone damage 1 - raider troop armour 1 = 0 landed, so
+ * `eta.drone` has no leverage on it) and it misses its bar; no swarm row exists to test them where they are the counter. */
+export const SIM_ONLY: readonly DefenceClass[] = ["guard", "drone"];
+export const SIM_ONLY_FLAG = "sim-only (S7)";
+export type Flag = typeof SIM_ONLY_FLAG | "tower-saturated" | "no-window" | "free" | "live-cap" | "afford-unchecked" | "deaths";
+/** Gap ticks scanned: 1 (30 spawns/s, the cap) to 60 (0.5/s). */
+export const GAP_SCAN: readonly number[] = Array.from({ length: 60 }, (_, i) => i + 1);
+/** The class that is the wave's intended counter (wave `shape`; the three Levels 10, 15 and 21 all carry one). */
+export const rightOf = (w: Wave): DefenceClass | null => (w.shape !== undefined ? COUNTER[w.shape] ?? null : null);
+
+/** Margin M = dC_bestwrong / dC_right (sheet B4). null when the right counter costs nothing (`free`) or no wrong class has a finite cost. `wrong` holds the in-scan classes only. */
+export function marginOf(costRight: number, wrong: number[]): number | null {
+  const best = Math.min(...wrong.filter((c) => Number.isFinite(c)));
+  return costRight > 0 && Number.isFinite(best) ? best / costRight : null;
+}
+
+export interface ScanRow {
+  gapTicks: number; /** spawns per second 30 / gapTicks */ lambda: number; counts: number;
+  /** purchase units the class needs to hold the wave (towers: steps of towerOrder), whether it can, and the units beyond what the other waves on the lane force */
+  units: number; feasible: boolean; extra: number; /** scrap of the extra units (shared count q0 = 0 plus the forced units; no income model) */ cost: number;
+  peakLive: number; /** attackers on the road before coverage, lambda x approach time (capped by the block) */ lWalk: number; /** lWalk + queue backlog (inferred: no carry from the previous wave) */ lPeak: number;
+  /** seconds until 200 live (sheet B2): (200 - lWalk) / (lambda - K); Infinity when kills keep up */ tCap: number; guardsLost: number;
+}
+/** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers: nearest chord start; no tower: the whole lane). */
+function approachS(m: LevelModel, p: Plan, wave: Wave, att: string): number {
+  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
+  let start = lane;
+  m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
+  return start / a.speed;
+}
+/** The class at its cap, for the live-count estimate when it cannot hold the wave. */
+function fullPlan(m: LevelModel, fit: Fit, wave: Wave, cls: DefenceClass): Plan {
+  const p = emptyPlan(m);
+  if (cls === "tower") for (const pu of towerOrder(m, fit, wave, 0)) p.towers[pu.pad] = pu.tier;
+  if (cls === "guard") p.guards = m.caps.guard;
+  if (cls === "drone") p.drones0 = m.droneMax;
+  return p;
+}
+/** One scan row: wave `wi` at `gapTicks` (counts x `scale`, warlords (boss types) pinned as in the exp-guards warlord arm), the class alone plus the commander. `forced` = units the other waves already force. */
+export function scanRow(m: LevelModel, fit: Fit, skill: number, wi: number, cls: DefenceClass, gapTicks: number, forced = 0, scale = 1): ScanRow {
+  const wave = waveOf(m, wi, scale, gapTicks, Object.keys(m.attackers).filter((t) => t.startsWith("boss"))), need = needOf(m, fit, skill, wave, cls, 0);
+  const plan = need.feasible ? need.plan : fullPlan(m, fit, wave, cls), lambda = TPS / gapTicks;
+  const o = runWave(m, fit, skill, plan, wave, cls), head = wave.counts[0]?.[0] ?? "raider_humanoid";
+  let lWalk = 0; for (const [t, n] of wave.counts) lWalk = Math.max(lWalk, Math.min(n, lambda * approachS(m, plan, wave, t)));
+  const K = rate(m, fit, skill, plan, head, 0, cls), extra = Math.max(0, need.units - forced);
+  const cost = need.feasible && extra > 0 ? costOf(m, wave, cls, need.units, 0, fit) - costOf(m, wave, cls, Math.min(forced, need.units), 0, fit) : need.feasible ? 0 : Infinity;
+  return { gapTicks, lambda, counts: wave.counts.reduce((s, [, n]) => s + n, 0), units: need.units, feasible: need.feasible, extra, cost, peakLive: o.peakLive, lWalk, lPeak: lWalk + o.peakLive,
+    tCap: lambda > K ? Math.max(0, LIVE_CAP - lWalk) / (lambda - K) : Infinity, guardsLost: o.guardsLost };
+}
+/** Units of `cls` that the other waves on the same lane force under the right-counter plan (sheet B4 F_-w): the largest Need_R among them. Guards: 0 (replacements are S5's). */
+export function forcedUnits(m: LevelModel, fit: Fit, skill: number, wi: number, cls: DefenceClass): number {
+  if (cls === "guard") return 0;
+  const lane = waveOf(m, wi).lane, ws = m.cp.manifest.waves as unknown[];
+  let f = 0;
+  for (let j = 0; j < ws.length; j++) { if (j === wi) continue; const w = waveOf(m, j); if (rightOf(w) !== cls || (cls === "tower" && w.lane !== lane)) continue; f = Math.max(f, needOf(m, fit, skill, w, cls, 0).units); }
+  return f;
+}
+
+export interface WindowCell {
+  level: string; wave: number; shape: string; lane: string; cls: DefenceClass; /** this class is the wave's intended counter */ right: boolean; skill: number; /** counts fixed (the window) or duration fixed (counts follow the rate) */ basis: "counts" | "duration";
+  rows: ScanRow[]; forced: number;
+  /** smallest rate (spawns/s) where the right counter has to buy more than the other waves force; null = never in the scan (`free`) or not the right counter */ lambdaLow: number | null;
+  /** largest rate the class holds inside the caps (<= 30/s, lPeak < 200); null = holds nowhere */ lambdaHigh: number | null; highBy: "spawn-cap" | "unit-limit" | "live-cap" | "none";
+  /** M needs the right counter and every wrong class priced; null while guards or drones (sim-only) are on either side */ margin: number | null; flags: Flag[];
+}
+const simOnlyCell = (m: LevelModel, wi: number, cls: DefenceClass, skill: number, basis: "counts" | "duration"): WindowCell => {
+  const w = waveOf(m, wi);
+  return { level: m.level, wave: wi, shape: w.shape ?? "-", lane: w.lane, cls, right: rightOf(w) === cls, skill, basis, rows: [], forced: 0, lambdaLow: null, lambdaHigh: null, highBy: "none", margin: null, flags: [SIM_ONLY_FLAG] };
+};
+/** The window of one class on one wave: scan gap ticks 1..60 with the counts fixed (or the duration fixed: counts x manifest gap / gap), then read lambda_low / lambda_high and the flags. `force` runs a sim-only class. */
+export function windowOf(m: LevelModel, fit: Fit, skill: number, wi: number, cls: DefenceClass, basis: "counts" | "duration" = "counts", force = false): WindowCell {
+  if (SIM_ONLY.includes(cls) && !force) return simOnlyCell(m, wi, cls, skill, basis);
+  const w0 = waveOf(m, wi), g0 = Math.max(1, Math.round(((m.cp.manifest.waves as { gap?: number }[])[wi]!.gap ?? 1.1) * TPS)), forced = forcedUnits(m, fit, skill, wi, cls);
+  const rows = GAP_SCAN.map((g) => scanRow(m, fit, skill, wi, cls, g, forced, basis === "duration" ? g0 / g : 1));
+  const ok = rows.filter((r) => r.feasible && r.lPeak < LIVE_CAP), right = rightOf(w0) === cls, flags: Flag[] = [];
+  const hi = ok.length ? ok.reduce((a, r) => (r.lambda > a.lambda ? r : a)) : null, top = rows[0]!;
+  const lambdaHigh = hi ? hi.lambda : null;
+  const highBy = !hi ? "none" : hi.gapTicks === 1 ? "spawn-cap" : (rows.find((r) => r.gapTicks === hi.gapTicks - 1)!.feasible ? "live-cap" : "unit-limit");
+  const first = rows.filter((r) => r.feasible && r.extra > 0).reduce<ScanRow | null>((a, r) => (!a || r.lambda < a.lambda ? r : a), null);
+  if (cls === "tower" && top.feasible) flags.push("tower-saturated");
+  if (!hi) flags.push("no-window");
+  if (right && hi && !first) flags.push("free");
+  if (rows.some((r) => r.lPeak >= LIVE_CAP)) flags.push("live-cap");
+  if (rows.some((r) => r.extra > 0 && r.feasible)) flags.push("afford-unchecked");
+  if (cls === "guard" && rows.some((r) => r.guardsLost >= 1)) flags.push("deaths");
+  return { level: m.level, wave: wi, shape: w0.shape ?? "-", lane: w0.lane, cls, right, skill, basis, rows, forced, lambdaLow: right && first ? first.lambda : null, lambdaHigh, highBy, margin: null, flags };
 }

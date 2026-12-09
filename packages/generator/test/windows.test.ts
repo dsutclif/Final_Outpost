@@ -5,7 +5,7 @@ import { repin } from "@fo/rater";
 import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
-import { defaultFit, emptyPlan, holds, kReq, levelModel, nMax, runWave, skillBand, spawnWindow, unionLength, waveOf } from "../src/windows.js";
+import { defaultFit, emptyPlan, forcedUnits, holds, kReq, levelModel, marginOf, nMax, needOf, rightOf, runWave, scanRow, skillBand, spawnWindow, towerOrder, unionLength, waveOf, windowOf, type LevelModel } from "../src/windows.js";
 
 // Calculator B (defend rates plan S4, outpost-ops#519): hand-computed closed forms first, then Level 10 of the pack (the level the known-answer check uses).
 describe("closed forms (sheet section 2)", () => {
@@ -65,5 +65,133 @@ describe("Level 10 model", () => {
     expect(hot.guardsLost + hot.guardsLeft).toBe(5);
     expect(holds(m, calm)).toBe(true);
     expect(hot.damage).toBeGreaterThanOrEqual(calm.damage);
+  });
+});
+
+// ---------- S4 step 3-4: the window scan, flags, margin, the guard cycle, the known-answer rows (exp-guards REPORT section 5) ----------
+/** A model of an s1 level. `traits` sets the content default for this build only (the exp-guards Level 10 file carried "combat.traits": 15, bit 16 off; the trunk has 31). */
+function build(lv: string, traits?: number): LevelModel {
+  const m0 = repin(JSON.parse(readFileSync(new URL(`../../../levels/packs/s1/s1-L${lv}.json`, import.meta.url), "utf8"))) as any;
+  const defaults = (content as any).defaults as Record<string, unknown>, prev = defaults["combat.traits"];
+  if (traits !== undefined) defaults["combat.traits"] = traits;
+  try { const cp = compile(m0); return levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: `s1-L${lv}` }), `s1-L${lv}`); } finally { if (traits !== undefined) { if (prev === undefined) delete defaults["combat.traits"]; else defaults["combat.traits"] = prev; } }
+}
+
+describe("margin and the wave's counter", () => {
+  it("M = best finite wrong cost / right cost; null when the right counter is free or no wrong class has a finite cost", () => {
+    expect(marginOf(10, [25, 40])).toBeCloseTo(2.5, 10);
+    expect(marginOf(8, [Infinity, 10])).toBeCloseTo(1.25, 10);
+    expect(marginOf(0, [5])).toBeNull();
+    expect(marginOf(10, [Infinity])).toBeNull();
+    expect(marginOf(10, [])).toBeNull();
+  });
+  it("rightOf: swarm -> drone, raider -> tower, warlord -> guard (defendTune COUNTER_OF)", () => {
+    expect(["swarm", "raider", "warlord"].map((shape) => rightOf({ counts: [], gapTicks: 1, lane: "n", shape, index: 0 }))).toEqual(["drone", "tower", "guard"]);
+  });
+});
+
+describe("Level 10 at traits 15 (the exp-guards file): known-answer rows and the guard cycle", () => {
+  const m = build("010", 15), fit = defaultFit(), PIN = ["boss_armoured"];
+  const full = (cls: "tower" | "guard" | "drone", wi: number, gap: number) => {
+    const p = emptyPlan(m); if (cls === "tower") for (const pu of towerOrder(m, fit, waveOf(m, wi, 1, gap), 0)) p.towers[pu.pad] = pu.tier; if (cls === "guard") p.guards = 3; return p;
+  };
+  const nm = (cls: "tower" | "guard" | "drone", wi: number, gap: number, pin: string[] = []) => nMax(m, fit, 1, full(cls, wi, gap), wi, gap, cls, 256, pin);
+  it("the build really ran at traits 15 and found the medic: bit 16 off, a heal time of 5.5 s", () => {
+    expect(m.traits).toBe(15);
+    expect(m.guardHealS).toBeCloseTo(5.5, 6);
+  });
+  it("raider wave (exp rows): towers >= 32x (pass; no upper bound), guards 1.35 (bar 2-5: FAIL, so sim-only), drones 1.35 (bar 1.5-5: FAIL, sim-only)", () => {
+    expect(nm("tower", 1, 3)).toBeGreaterThanOrEqual(32);
+    expect(nm("guard", 1, 3)).toBeCloseTo(1.35, 2);
+    expect(nm("drone", 1, 3)).toBeCloseTo(1.35, 2);
+    expect(nm("guard", 1, 3)).toBeLessThan(2);
+    expect(nm("drone", 1, 3)).toBeLessThan(1.5);
+  });
+  it("the drone raider row IS the commander: drone damage 1 - raider troop armour 1 lands 0, so no eta moves it and it equals the commander-only plan", () => {
+    const alone = nMax(m, fit, 1, emptyPlan(m), 1, 3, "drone", 256, []);
+    expect(alone).toBeCloseTo(nm("drone", 1, 3), 10);
+    for (const eta of [0.3, 0.608, 1, 2]) expect(nMax(m, { ...fit, eta: { ...fit.eta, drone: eta } }, 1, full("drone", 1, 3), 1, 3, "drone", 256, [])).toBeCloseTo(alone, 10);
+    expect(m.pt.rows.find((r) => r.unit === "drone.l2" && r.attacker === "hostile.raider_humanoid")?.killsPerSec).toBe(0);
+  });
+  it("warlord wave (exp rows, warlords pinned): towers 0, drones 0 (pass); guards 0.52 (bar 0.6-1.2: FAIL, sim-only)", () => {
+    expect(nm("tower", 3, 7, PIN)).toBe(0);
+    expect(nm("drone", 3, 7, PIN)).toBe(0);
+    expect(nm("guard", 3, 7, PIN)).toBeCloseTo(0.52, 2);
+  });
+  it("the cycle: with a medic and bit 16 off a guard that falls goes DOWN and comes back (downs counted, none lost); the same fire under bit 16 kills them", () => {
+    const wave = waveOf(m, 1, 3, 3), g3 = { ...emptyPlan(m), guards: 3 };
+    const cyc = runWave(m, fit, 1, g3, wave, "guard");
+    expect(cyc.guardDowns).toBeGreaterThanOrEqual(1);
+    expect(cyc.guardsLost).toBe(0);
+    const m31 = build("010"), dead = runWave(m31, fit, 1, g3, waveOf(m31, 1, 3, 3), "guard");
+    expect(m31.guardHealS).toBe(0);
+    expect(dead.guardDowns).toBe(0);
+    expect(dead.guardsLost).toBeGreaterThanOrEqual(1); // bit 16 keeps attrition
+  });
+  it("guardHealS > 0 changes the guard downs: the same wave with the heal time forced to 0 (no medic) kills the guards the cycle only downs", () => {
+    const wave = waveOf(m, 1, 3, 3), g3 = { ...emptyPlan(m), guards: 3 }, noHeal = { ...m, guardHealS: 0 };
+    expect(runWave(noHeal, fit, 1, g3, wave, "guard").guardsLost).toBeGreaterThanOrEqual(1);
+    expect(runWave(m, fit, 1, g3, wave, "guard").guardsLost).toBe(0);
+  });
+  it("needOf towers: the bisection returns the same step count as a linear prefix scan", () => {
+    for (const [wi, gap] of [[0, 21], [1, 3], [2, 8], [1, 1]] as [number, number][]) {
+      const wave = waveOf(m, wi, 1, gap), n = needOf(m, fit, 0.982, wave, "tower", 0), order = towerOrder(m, fit, wave, 0);
+      const base = emptyPlan(m); let lin = -1;
+      for (let i = 0; i <= order.length; i++) { const p = { ...base, towers: [...base.towers] }; for (let j = 0; j < i; j++) p.towers[order[j]!.pad] = order[j]!.tier; if (holds(m, runWave(m, fit, 0.982, p, wave, "tower"))) { lin = i; break; } }
+      expect(n.feasible ? n.units : -1).toBe(lin);
+    }
+  });
+});
+
+describe("window scan flags (Levels 10 and 15, traits 15)", () => {
+  const m = build("010", 15), fit = defaultFit(), m15 = build("015", 15);
+  it("guard and drone cells are `sim-only (S7)`: no rows, no window", () => {
+    for (const cls of ["guard", "drone"] as const) for (let wi = 0; wi < 4; wi++) { const c = windowOf(m, fit, 1, wi, cls); expect(c.flags).toEqual(["sim-only (S7)"]); expect(c.rows).toEqual([]); expect(c.lambdaHigh).toBeNull(); expect(c.margin).toBeNull(); }
+  }, 60000);
+  it("raider wave 1 (towers are the counter): lambda_low about 1.15/s at Pilot, lambda_high the 30/s spawn cap, tower-saturated, afford-unchecked, not free; Cadet needs towers earlier", () => {
+    const pilot = windowOf(m, fit, 0.982, 1, "tower"), cadet = windowOf(m, fit, 0.914, 1, "tower");
+    expect(pilot.right).toBe(true);
+    expect(pilot.lambdaLow).toBeGreaterThan(1);
+    expect(pilot.lambdaLow).toBeLessThan(1.3);
+    expect(pilot.lambdaHigh).toBe(30);
+    expect(pilot.highBy).toBe("spawn-cap");
+    expect(pilot.flags).toEqual(expect.arrayContaining(["tower-saturated", "afford-unchecked"]));
+    expect(pilot.flags).not.toContain("free");
+    expect(cadet.lambdaLow!).toBeLessThanOrEqual(pilot.lambdaLow!);
+    expect(pilot.margin).toBeNull(); // guards and drones are sim-only: no wrong counter priced
+  }, 60000);
+  it("tower steps never fall as the rate rises (raider wave 1)", () => {
+    const rows = windowOf(m, fit, 0.982, 1, "tower").rows.slice().sort((a, b) => b.gapTicks - a.gapTicks);
+    for (let i = 1; i < rows.length; i++) expect(rows[i]!.units).toBeGreaterThanOrEqual(rows[i - 1]!.units);
+  }, 60000);
+  it("warlord wave: towers land 0 on the boss, so `no-window` (the right counter, guards, is sim-only)", () => {
+    const c = windowOf(m, fit, 1, 3, "tower");
+    expect(c.flags).toContain("no-window");
+    expect(c.lambdaHigh).toBeNull();
+    expect(c.lambdaLow).toBeNull();
+  }, 60000);
+  it("`live-cap` and T_cap: the 263-swarmling wave puts 200 on the field inside the scan; T_cap is finite there and Infinity when kills keep up", () => {
+    const c = windowOf(m, fit, 1, 2, "tower"), hot = c.rows.find((r) => r.lPeak >= 200)!;
+    expect(c.flags).toContain("live-cap");
+    expect(Number.isFinite(hot.tCap)).toBe(true);
+    expect(c.rows.some((r) => r.tCap === Infinity)).toBe(true);
+  }, 60000);
+  it("`free`: Level 15's 21-raider wave is held by the 2 tower steps its 250-raider wave already forces on the lane", () => {
+    expect(forcedUnits(m15, fit, 0.982, 1, "tower")).toBeGreaterThanOrEqual(2);
+    const c = windowOf(m15, fit, 0.982, 1, "tower");
+    expect(c.flags).toContain("free");
+    expect(c.lambdaLow).toBeNull();
+    expect(c.rows.every((r) => r.extra === 0)).toBe(true);
+  }, 60000);
+  it("`deaths`: a forced guard cell on a bit-16 level (traits 31) loses a guard on the warlord wave", () => {
+    const m31 = build("010"), c = windowOf(m31, fit, 1, 3, "guard", "counts", true);
+    expect(c.flags).toContain("deaths");
+    expect(c.flags).not.toContain("sim-only (S7)");
+  }, 60000);
+  it("one scan row: attackers, units, the live count (road + queue) and T_cap add up", () => {
+    const r = scanRow(m, fit, 0.982, 1, "tower", 1, 0);
+    expect(r.counts).toBe(15);
+    expect(r.lPeak).toBeCloseTo(r.lWalk + r.peakLive, 10);
+    expect(r.lambda).toBe(30);
   });
 });
