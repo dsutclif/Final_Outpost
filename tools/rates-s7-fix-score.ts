@@ -53,7 +53,7 @@ function rateH(m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "command
 }
 
 const out: Record<string, unknown> = {};
-const fit = defaultFit();
+const fit: Fit = { ...defaultFit(), decoys: process.env.S7FIX_DECOYS === "1" };
 out["fit"] = fit;
 
 if (only.has("P1")) {
