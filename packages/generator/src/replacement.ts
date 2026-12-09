@@ -1,0 +1,273 @@
+// Calculator C (defend rates plan S5, outpost-ops#520): guard replacement chain, guard count over time, replacement pricing (Q1 options a/b/c) and
+// the hire-kill-collect scrap lag. Pure: no sim run inside (the tools in tools/rates-s5-*.ts run the sim for geometry, the lag and the soft check).
+// Formula sheet: side-session-notes S5-brief.md. Where the code differs from the sheet the code wins; each case is cited here and in S5-REPORT.md.
+//
+// Engine facts used (checked in the sim at trunk b00052fb, see S5-REPORT.md section 0 for file:line):
+//  - fire: every hostile shoots the NEAREST guard or drone in reach, the commander only when none is (defense.ts pickPerson, :484-497) => one front guard takes it all.
+//  - hp carry: under trait bit 16 nothing heals a guard (guards.ts:52-56, :128, :221); a new resident has no hp so it starts full (guards.ts:53 `g.hp ?? hpMax`).
+//  - a death sends one settler at once (settler_sent, housing.ts:64/:70); the pad hires the idle resident nearest the pad (pads.ts:101); only the commander admits,
+//    hires and collects (housing.ts:94, pads.ts:60, player.ts:202).
+//  - every guard hire advances the defence count (pads.ts:123) and the automation count (pads.ts:109); price = base x growth^n floor-stepped (economy.ts:48-63) via the sim's padCost.
+//  - a replacement takes the lowest free post of its role (common.ts freePost), not necessarily the dead guard's.
+//  - drops per kill: creature 3, raider 4, swarmling 1, warlord 12, boss 36 (enemies.json:2-6); only the commander collects, by walking within 90 u (player.ts:202-209).
+import { padCost, TPS, type State } from "@fo/sim";
+import { needOf, priceAt, rightOf, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
+
+type PadEnt = Parameters<typeof padCost>[2];
+
+// ---------- 1. the chain (S2 section 8, refit on the merged trunk in S5 section 1) ----------
+/** All per tick (30/s); parameters from S2 chain.txt header (checked there): commander 155 u/s, pad range 22 u, dwell 15 ticks, 3 ticks per scrap, idle 50 u/s, guard 80 u/s, body gap 12 u. */
+export const CHAIN = { cmdUPerTick: 155 / TPS, padRangeU: 22, dwellTicks: 15, ticksPerScrap: 3, idleUPerTick: 50 / TPS, guardUPerTick: 80 / TPS, bodyGapU: 12 } as const;
+export type Path = "spare" | "walkupAsap" | "walkupInside" | "gatedAsap" | "gatedInside";
+export const PATHS: readonly Path[] = ["spare", "walkupAsap", "walkupInside", "gatedAsap", "gatedInside"];
+/** T_pad: ticks until the commander is in pad range, D = straight line from where he stands to the pad centre. */
+export const tPad = (distU: number): number => Math.max(0, Math.ceil((distU - CHAIN.padRangeU) / CHAIN.cmdUPerTick));
+/** Ticks the pad takes from range to hired: dwell + 3 ticks per scrap after the first. */
+export const payTicks = (price: number): number => CHAIN.dwellTicks + CHAIN.ticksPerScrap * Math.max(0, price - 1);
+/** T_hire = T_pad + 15 + 3 (price - 1). */
+export const tHire = (pad: number, price: number): number => pad + payTicks(price);
+/** Ticks to walk `distU` to within one body gap of the post at guard speed. */
+export const legTicks = (distU: number): number => Math.max(0, Math.ceil((distU - CHAIN.bodyGapU) / CHAIN.guardUPerTick));
+export interface ChainIn {
+  padDistU: number; price: number;
+  /** death -> the settler is inside the wall, walking at idle speed along the gated route (route length / 50 u/s; the tool measures it with the sim's gatedMove) */
+  settlerInsideTicks: number;
+  /** death -> admitted: `moved_in` for a walk-up level (1 tick), `recruit_arrived` for a gated level (the commander's next gate visit) */
+  admitTicks: number;
+  /** asap path: tick of the hire -> at the post (the new guard walks from where the settler stands, at guard speed, through the gate; the tool steps the route) */
+  asapLegTicks: (hireTick: number) => number;
+  /** inside path: hired just inside the wall -> at the post */
+  insideLegTicks: number;
+  /** spare idle resident: hired where it stands (inside, nearest the pad) -> at the post */
+  spareLegTicks: number;
+}
+export interface ChainOut { hired: number; operational: number }
+/** Death -> hired and death -> operational in ticks, per path. asap = the commander pays the moment the pad takes it (post-fix: the guard then walks in); inside = he waits until the settler is inside the wall (+1 tick to step up). */
+export function chainTimes(c: ChainIn): Record<Path, ChainOut> {
+  const tp = tPad(c.padDistU), pay = payTicks(c.price);
+  const hired = (from: number): number => Math.max(tp, from) + pay;
+  const mk = (h: number, leg: number): ChainOut => ({ hired: h, operational: h + leg });
+  const asapW = hired(1), asapG = hired(c.admitTicks), inW = hired(c.settlerInsideTicks + 1), inG = hired(Math.max(c.admitTicks, c.settlerInsideTicks + 1));
+  return { spare: mk(hired(0), c.spareLegTicks), walkupAsap: mk(asapW, c.asapLegTicks(asapW)), walkupInside: mk(inW, c.insideLegTicks), gatedAsap: mk(asapG, c.asapLegTicks(asapG)), gatedInside: mk(inG, c.insideLegTicks) };
+}
+
+// ---------- 2. guard lifetime and the hp pool ----------
+/** Seconds from the first hit to the hit that fells a guard of `hp` against ONE attacker landing `landed` every `periodS` seconds (first hit at t = 0). Raider on a Level 10 guard: hp 15, landed 2, 1.5 s -> 8 hits, 7 x 1.5 = 10.5 s (S3 handoff:45). */
+export const guardLifetimeSec = (hp: number, landed: number, periodS: number): number => (Math.ceil(hp / landed) - 1) * periodS;
+/** The same life as continuous damage: the damage dealt before the felling hit. dps x lifetime = this (raider: 14, which is the "about 14" the pre-mortem inferred). */
+export const poolHp = (hp: number, landed: number): number => (Math.ceil(hp / landed) - 1) * landed;
+/** A guard on a post. `price` is what was paid for it (Q1 option c). */
+export interface Guard { hp: number; price: number }
+/** Front-to-back drain (pickPerson nearest wins): `dmg` goes to the lowest-index guard first, the overflow to the next. Mutates `posts` (null = empty); returns the post indices that fell, in order. */
+export function drain(posts: (Guard | null)[], dmg: number): number[] {
+  const fell: number[] = [];
+  for (let i = 0; i < posts.length && dmg > 1e-12; i++) {
+    const g = posts[i]; if (!g) continue;
+    if (dmg >= g.hp - 1e-9) { dmg -= g.hp; posts[i] = null; fell.push(i); } else { g.hp -= dmg; dmg = 0; }
+  }
+  return fell;
+}
+/** The lowest free post (common.ts freePost: lowest free index of the role, not the dead guard's own). */
+export function freePostIdx(posts: (Guard | null)[]): number { const i = posts.findIndex((p) => p === null); return i < 0 ? posts.length : i; }
+
+// ---------- 3. settlers ----------
+export interface Settler { /** gated level: waits for the commander at the gate; walk-up: no admission step */ gated?: boolean; created: number; admitted: number; housed: number; inside: number; hired: number; operational: number }
+export type SettlerState = "created" | "waitAdmission" | "waitHousing" | "available" | "hired" | "operational";
+/** The state of a settler at time t (seconds): created, waiting for admission (gated), waiting for housing, available to hire (housed and idle), hired (walking to the post), operational. */
+export function settlerState(s: Settler, t: number): SettlerState | null {
+  if (t < s.created) return null;
+  if (t >= s.operational) return "operational";
+  if (t >= s.hired) return "hired";
+  if (t >= s.housed) return "available";
+  if (t >= s.admitted) return "waitHousing";
+  return s.gated ? "waitAdmission" : "created";
+}
+export function settlerCounts(ss: Settler[], t: number): Record<SettlerState, number> {
+  const c: Record<SettlerState, number> = { created: 0, waitAdmission: 0, waitHousing: 0, available: 0, hired: 0, operational: 0 };
+  for (const s of ss) { const k = settlerState(s, t); if (k) c[k]++; }
+  return c;
+}
+
+// ---------- 4. pricing and the Q1 options ----------
+export type Option = { opt: "a" } | { opt: "b"; autoAdv: boolean } | { opt: "c"; qAdv: boolean; autoAdv: boolean };
+export const OPTIONS: { key: string; label: string; o: Option; inferred: boolean }[] = [
+  { key: "a", label: "(a) keep: every refill advances both counts (the sim's rule today)", o: { opt: "a" }, inferred: false },
+  { key: "b-auto", label: "(b) refill does not advance the defence count; automation count advances", o: { opt: "b", autoAdv: true }, inferred: true },
+  { key: "b-none", label: "(b) refill advances neither count", o: { opt: "b", autoAdv: false }, inferred: true },
+  { key: "c-q-auto", label: "(c) refill costs what the dead guard cost; advances both counts", o: { opt: "c", qAdv: true, autoAdv: true }, inferred: true },
+  { key: "c-q", label: "(c) refill costs what the dead guard cost; advances the defence count only", o: { opt: "c", qAdv: true, autoAdv: false }, inferred: true },
+  { key: "c-auto", label: "(c) refill costs what the dead guard cost; advances the automation count only", o: { opt: "c", qAdv: false, autoAdv: true }, inferred: true },
+  { key: "c-none", label: "(c) refill costs what the dead guard cost; advances neither count", o: { opt: "c", qAdv: false, autoAdv: false }, inferred: true },
+];
+/** Scrap of a pad at defence count q and automation count a, through the sim's own padCost (medic and hauler prices move with `a`, defence pads with `q`). */
+export function padPrice(m: LevelModel, padId: string, q: number, a: number): number {
+  return padCost({ defenceBought: q, automation: a } as unknown as State, m.cp, m.cp.entityById[padId] as PadEnt)["res.salvage"] ?? 0;
+}
+/** Q1 table row (S2 section 5/10): after B defence buys, k refills. `deadFirst`: option (c) with the dead guards bought first (counts 0..k-1; the realistic row: guards are hired first) or last (B-k..B-1). */
+export function refillCost(m: LevelModel, B: number, k: number, o: Option, deadFirst = true): { scrap: number; nextTower: number; q: number; a: number } {
+  const g = m.guardPadId!, tw = m.towers.find((t) => t.ids[0])?.ids[0] ?? "", dead = (i: number): number => priceAt(m, g, deadFirst ? i : B - k + i);
+  let q = B, scrap = 0, a = B;
+  for (let i = 0; i < k; i++) {
+    if (o.opt === "a") { scrap += priceAt(m, g, q); q++; a++; }
+    else if (o.opt === "b") { scrap += priceAt(m, g, q); if (o.autoAdv) a++; }
+    else { scrap += dead(i); if (o.qAdv) q++; if (o.autoAdv) a++; }
+  }
+  return { scrap, nextTower: tw ? priceAt(m, tw, q) : 0, q, a };
+}
+
+// ---------- 5. affordability and flags ----------
+export type AffordFlag = "afford-ok" | "afford-late";
+/** Time to afford vs the time the wave needs the unit: late when bought after `needBy`; shortfall in seconds (0 when ok). Replaces S4's `afford-unchecked`. */
+export function affordRow(needBy: number, boughtAt: number): { flag: AffordFlag; shortfall: number } {
+  const s = boughtAt - needBy;
+  return s > 1e-9 ? { flag: "afford-late", shortfall: s } : { flag: "afford-ok", shortfall: 0 };
+}
+/** `spiral` (sheet section 4): under (a) the replacements a wave needs plus the build exceed the scrap on hand at its start, where another option would not. */
+export const spiralFlag = (needA: number, needOther: number, scrapAtStart: number): boolean => needA > scrapAtStart + 1e-9 && needOther <= scrapAtStart + 1e-9;
+/** `commander-busy`: the one actor's trips in a wave (gate visits, pad trips plus dwell and pay, pickups) exceed the time between the first arrival and the breach/last kill. */
+export const busyFlag = (tripSeconds: number, windowSeconds: number): boolean => tripSeconds > windowSeconds + 1e-9;
+
+// ---------- 6. the level run (sections 2-5 together) ----------
+/** Scrap dropped per kill (enemies.json:2-6, checked there). Keys are the short hostile ids of windows.ts. */
+export const DROPS: Record<string, number> = { creature: 3, raider_humanoid: 4, swarmling: 1, boss_armoured: 12, boss: 36 };
+export interface RunCfg {
+  m: LevelModel; fit: Fit; skill: number; option: Option;
+  /** guards bought at level start (stand-in: guards first) */ g0: number;
+  bank0: number; path: Path; chain: Record<Path, ChainOut>; padDistU: number; settlerInsideTicks: number; admitTicks: number;
+  /** measured kill -> pickup lag in seconds (median per level, tools/rates-s5-lag.ts) */ lagS: number;
+  /** commander pickup trips: seconds per trip and kills collected per trip (assumed until the lag tool measures them) */ pickupTripS?: number; killsPerTrip?: number;
+  /** also buy the right counter's build (towers, drone bay, guards) from S4's need; false = guards and refills only (the guards_first arm) */ build?: boolean; tailS?: number;
+}
+export interface Purchase2 { n: number; kind: "guard" | "refill" | "tower" | "drone"; item: string; wave: number; qBefore: number; aBefore: number; price: number; asked: number; bought: number; needBy: number; afford: AffordFlag; shortfall: number }
+export interface WaveRun { wave: number; start: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[] }
+export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
+const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
+
+/** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands (towers: nearest chord start; none: the whole lane at the attacker's speed). */
+function approachS(m: LevelModel, tiers: number[], wave: Wave, att: string): number {
+  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
+  let start = lane;
+  m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
+  return start / a.speed;
+}
+const gateArrivalS = (m: LevelModel, wave: Wave, att: string): number => (m.inp.laneLen[wave.lane] ?? 600) / m.attackers[att]!.speed;
+
+export interface Want { kind: "guard" | "tower" | "drone"; item: string; padId: string; wave: number; needBy: number }
+/** The build under the right-counter plan, wave by wave (S4's need): towers by prefix of towerOrder for raider waves, the drone bay for swarm waves, guards (beyond the `g0` bought at the start) for warlord waves. */
+export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0): { wants: Want[]; guardNeed: number[] } {
+  const wants: Want[] = [], guardNeed: number[] = [], tiers = m.towers.map(() => 0); let bay = false, planned = g0, guards = g0;
+  const ws = m.cp.manifest.waves as { t: number }[];
+  ws.forEach((w0, wi) => {
+    const wave = waveOf(m, wi), right = rightOf(wave), t0 = w0.t, head = wave.counts[0]?.[0] ?? "raider_humanoid";
+    guardNeed[wi] = 0;
+    if (right === "tower") {
+      const need = needOf(m, fit, skill, wave, "tower", planned);
+      for (const pu of towerOrder(m, fit, wave, planned).slice(0, need.units)) {
+        if ((tiers[pu.pad] ?? 0) >= pu.tier) continue;
+        tiers[pu.pad] = pu.tier; planned++;
+        wants.push({ kind: "tower", item: pu.padId, padId: pu.padId, wave: wi, needBy: t0 + approachS(m, tiers, wave, head) });
+      }
+    } else if (right === "drone" && m.dronePadId && !bay) {
+      if (needOf(m, fit, skill, wave, "drone", planned).feasible) { bay = true; planned++; wants.push({ kind: "drone", item: m.dronePadId, padId: m.dronePadId, wave: wi, needBy: t0 + gateArrivalS(m, wave, head) }); }
+    } else if (right === "guard" && m.guardPadId) {
+      const need = Math.min(needOf(m, fit, skill, wave, "guard", planned).units, m.caps.guard); guardNeed[wi] = need;
+      for (; guards < need; guards++) { planned++; wants.push({ kind: "guard", item: m.guardPadId, padId: m.guardPadId, wave: wi, needBy: t0 + gateArrivalS(m, wave, head) }); }
+    }
+  });
+  return { wants, guardNeed };
+}
+
+/** One continuous run of the whole level at dt = 0.05 s: every wave's arrivals in one FIFO queue, the plan changing as purchases complete, the guard pool drained front to back
+ * with hp kept between waves, each death starting a settler through the chosen path, scrap arriving at kill + lag, and one commander buying one thing at a time
+ * (settler hires first, then the build in wave order). Deterministic, no randomness. Assumptions in the open (each repeated in S5-REPORT.md): post order = distance order
+ * (lowest index nearest the attackers); every live attacker fires on the guards (S4's `exposure` 1); the hire price is paid in full from scrap on hand before the trip. */
+export function runLevel(cfg: RunCfg): LevelRun {
+  const { m, fit, skill } = cfg, dt = 0.05, ws = m.cp.manifest.waves as { t: number }[], waves = ws.map((_, i) => waveOf(m, i));
+  const { wants, guardNeed } = cfg.build === false ? { wants: [] as Want[], guardNeed: ws.map(() => 0) } : buildWants(m, fit, skill, cfg.g0);
+  const gpad = m.guardPadId!, hpFull = m.pt.units.find((u) => u.kind === "guard")?.hp ?? 15;
+  const hp0 = poolHp(hpFull, Math.max(1, ...m.pt.rows.filter((r) => r.unit === "guard" && r.absorbed.targeted).map((r) => r.absorbed.shotLanded)));
+  const arr: { t: number; type: string; wave: number }[] = [];
+  waves.forEach((w, wi) => { let j = 0; for (const [ty, n] of w.counts) for (let i = 0; i < n; i++, j++) arr.push({ t: ws[wi]!.t + (j * w.gapTicks) / TPS, type: ty, wave: wi }); });
+  arr.sort((x, y) => x.t - y.t);
+  const horizon = (ws[ws.length - 1]?.t ?? 0) + (cfg.tailS ?? 240), types = Object.keys(m.attackers);
+  const posts: (Guard | null)[] = [], tiers = m.towers.map(() => 0), liveBy: Record<string, number> = {};
+  const ledger: Purchase2[] = [], settlers: Settler[] = [], gTimeline: { t: number; g: number }[] = [], kills: { t: number; type: string; wave: number }[] = [];
+  const income: { t: number; v: number }[] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
+  let bay = false, q = 0, a = 0, scrap = cfg.bank0, next = 0, head = 0, prog = 0, incIdx = 0, wcur = -1, busyUntil = 0, nWant = 0, initLeft = cfg.g0, peak = 0;
+  let pending = null as { t: number; done: () => void } | null;
+  const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [] }));
+  const live = (): number => posts.filter(Boolean).length, op = cfg.option, leg = cfg.chain[cfg.path].operational - cfg.chain[cfg.path].hired;
+  const asap = cfg.path === "walkupAsap" || cfg.path === "gatedAsap";
+  const sample = (t: number): void => { const g = live(); if (!gTimeline.length || gTimeline[gTimeline.length - 1]!.g !== g) gTimeline.push({ t, g }); peak = Math.max(peak, g); if (wcur >= 0) wr[wcur]!.gMin = Math.min(wr[wcur]!.gMin, g); };
+  const rateNow = (type: string, tw: number): number => {
+    let r = 0; m.towers.forEach((_, i) => { const tier = tiers[i] ?? 0; if (tier > 0) r += fit.eta.tower * kpsOf(m, `tower.t${tier}`, type); });
+    r += fit.eta.guard * live() * kpsOf(m, "guard", type);
+    if (bay) r += fit.eta.drone * Math.min(m.droneMax, m.droneEveryS > 0 ? Math.floor(tw / m.droneEveryS) : 0) * kpsOf(m, "drone.l2", type);
+    return (r + fit.presence * kpsOf(m, "commander", type)) * skill;
+  };
+  const buy = (t: number, kind: Purchase2["kind"], item: string, price: number, wave: number, needBy: number, done: () => void): void => {
+    const bought = t + (tPad(cfg.padDistU) + payTicks(price)) / TPS, af = affordRow(needBy, bought);
+    ledger.push({ n: ledger.length + 1, kind, item, wave, qBefore: q, aBefore: a, price, asked: t, bought, needBy, afford: af.flag, shortfall: af.shortfall });
+    scrap -= price; busyUntil = bought; pending = { t: bought, done };
+  };
+  for (let t = 0; t <= horizon; t += dt) {
+    while (wcur + 1 < ws.length && ws[wcur + 1]!.t <= t + 1e-9) { if (wcur >= 0) wr[wcur]!.gEnd = live(); wcur++; const w = wr[wcur]!; w.gStart = live(); w.gMin = live(); w.scrapAtStart = scrap; }
+    while (incIdx < income.length && income[incIdx]!.t <= t) { scrap += income[incIdx]!.v; if (wcur >= 0) wr[wcur]!.income += income[incIdx]!.v; incIdx++; }
+    for (let i = walking.length - 1; i >= 0; i--) if (walking[i]!.t <= t) { const j = freePostIdx(posts); posts[j] = walking[i]!.g; walking.splice(i, 1); sample(t); }
+    if (pending && pending.t <= t) { const p = pending; pending = null; p.done(); }
+    while (next < arr.length && arr[next]!.t <= t + 1e-9) { liveBy[arr[next]!.type] = (liveBy[arr[next]!.type] ?? 0) + 1; next++; }
+    if (live() > 0) {
+      let dps = 0; for (const ty of types) dps += (liveBy[ty] ?? 0) * (m.guardDps[ty] ?? 0) * fit.exposure;
+      const price = posts.map((p) => p?.price ?? 0);
+      for (const i of drain(posts, dps * dt)) {
+        const w = wr[Math.max(0, wcur)]!; w.deaths.push(t); sample(t);
+        const s: Settler = { gated: cfg.path.startsWith("gated"), created: t, admitted: t + cfg.admitTicks / TPS, housed: t + cfg.admitTicks / TPS, inside: t + cfg.settlerInsideTicks / TPS, hired: Infinity, operational: Infinity };
+        settlers.push(s); hireQ.push({ s, dead: price[i]! });
+      }
+    }
+    let left = dt;
+    while (left > 1e-12 && head < next) {
+      const x = arr[head]!, r = rateNow(x.type, t - ws[x.wave]!.t);
+      if (r <= 0) { head++; continue; }                                  // nothing the plan owns can hurt it: it stays alive (as windows.ts runWave)
+      const need = (1 - prog) / r;
+      if (need > left) { prog += r * left; left = 0; break; }
+      left -= need; prog = 0; head++; liveBy[x.type]!--; kills.push({ t: t + dt - left, type: x.type, wave: x.wave }); wr[x.wave]!.kills++;
+      income.push({ t: t + dt - left + cfg.lagS, v: DROPS[x.type] ?? 0 });
+    }
+    if (t >= busyUntil && !pending) {
+      const wi = Math.max(0, wcur), h = hireQ.find((x) => (asap ? x.s.admitted + 1 / TPS : x.s.inside + 1 / TPS) <= t);
+      if (h) {
+        const pr = op.opt === "c" ? h.dead : priceAt(m, gpad, q);
+        if (scrap >= pr) {
+          hireQ.splice(hireQ.indexOf(h), 1);
+          buy(t, "refill", gpad, pr, wi, h.s.created + 0, () => {
+            h.s.hired = t + (tPad(cfg.padDistU) + payTicks(pr)) / TPS; h.s.operational = h.s.hired + leg / TPS; wr[wi]!.refillsHired++; wr[wi]!.spentRefills += pr;
+            if (op.opt === "a" || (op.opt === "c" && op.qAdv)) q++; if (op.opt === "a" || op.autoAdv) a++;
+            walking.push({ t: h.s.operational, g: { hp: hp0, price: pr } });
+          });
+        }
+      } else if (initLeft > 0) {
+        const pr = priceAt(m, gpad, q);
+        if (scrap >= pr) buy(t, "guard", gpad, pr, 0, 0, () => { initLeft--; q++; a++; walking.push({ t, g: { hp: hp0, price: pr } }); });
+      } else if (nWant < wants.length) {
+        const w = wants[nWant]!, pr = priceAt(m, w.padId, q);
+        if (scrap >= pr) { nWant++; buy(t, w.kind, w.item, pr, w.wave, w.needBy, () => { q++; if (w.kind !== "drone") a++; if (w.kind === "guard") walking.push({ t, g: { hp: hp0, price: pr } }); else if (w.kind === "drone") bay = true; else { const k = m.towers.findIndex((tp) => tp.ids.includes(w.padId)); tiers[k] = (tiers[k] ?? 0) + 1; } }); }
+      }
+    }
+  }
+  wr[Math.max(0, wcur)]!.gEnd = live();
+  // wave summaries: refills spent by asked-in-wave, busy seconds, flags
+  const tripS = cfg.pickupTripS ?? (2 * 90) / 155, perTrip = cfg.killsPerTrip ?? 20;
+  wr.forEach((w, i) => {
+    const end = ws[i + 1]?.t ?? horizon, mine = ledger.filter((p) => p.asked >= w.start && p.asked < end), ks = kills.filter((k) => k.wave === i);
+    w.windowS = Math.max(0, (ks.length ? Math.max(...ks.map((k) => k.t)) : w.start) - w.start);
+    w.busyS = mine.reduce((s, p) => s + (p.bought - p.asked), 0) + Math.ceil(ks.length / perTrip) * tripS + (cfg.path.startsWith("gated") ? w.deaths.length * 2 * (cfg.padDistU / (155)) : 0);
+    if (w.deaths.length) w.flags.push("deaths");
+    if (busyFlag(w.busyS, w.windowS)) w.flags.push("commander-busy");
+    if (ledger.some((p) => p.wave === i && p.kind !== "refill" && p.afford === "afford-late")) w.flags.push("afford-late");
+    if (i > 0 && wr[i - 1]!.gStart > w.gStart && guardNeed[i]! >= (guardNeed[i - 1] ?? 0)) w.flags.push("shrinks");
+  });
+  const medic = m.cp.entityById["medic_hire"] ? padPrice(m, "medic_hire", q, a) : 0, tw = m.towers.find((t) => t.ids[0])?.ids[0];
+  return { option: JSON.stringify(op), waves: wr, ledger, settlers, gTimeline, kills, peak, spentRefillsTotal: ledger.filter((p) => p.kind === "refill").reduce((s, p) => s + p.price, 0),
+    buildCostTotal: ledger.filter((p) => p.kind !== "refill").reduce((s, p) => s + p.price, 0), qEnd: q, aEnd: a, nextTower: tw ? priceAt(m, tw, q) : 0, nextMedic: medic };
+}

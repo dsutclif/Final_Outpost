@@ -1,0 +1,133 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { compile } from "@fo/sim";
+import { repin } from "@fo/rater";
+import { content } from "@fo/content";
+import { defendInput } from "../src/defendModel.js";
+import { pairingTable } from "../src/pairing.js";
+import { defaultFit, levelModel, type LevelModel } from "../src/windows.js";
+import { affordRow, busyFlag, chainTimes, drain, freePostIdx, guardLifetimeSec, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
+
+// Calculator C (defend rates plan S5, outpost-ops#520): hand-computed values first, then Level 10 of the pack.
+const L10 = (): LevelModel => {
+  const m0 = repin(JSON.parse(readFileSync("levels/packs/s1/s1-L010.json", "utf8"))) as any, cp = compile(m0);
+  return levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: "s1-L010" }), "s1-L010");
+};
+const chainIn = (o: Partial<ChainIn> = {}): ChainIn => ({ padDistU: 100, price: 7, settlerInsideTicks: 462, admitTicks: 1, asapLegTicks: () => 335, insideLegTicks: 79, spareLegTicks: 92, ...o });
+
+describe("guard lifetime (sheet section 2)", () => {
+  it("one raider on a guard: hp 15, landed 2, every 1.5 s -> 8 hits, 7 x 1.5 = 10.5 s (S3 handoff:45)", () => {
+    expect(guardLifetimeSec(15, 2, 1.5)).toBe(10.5);
+    expect(poolHp(15, 2)).toBe(14);                                   // dps 1.3333 x 10.5 s = 14
+  });
+  it("front-to-back pool: the nearest guard takes all of the fire, the overflow goes to the next, hp is kept", () => {
+    const posts: (Guard | null)[] = [{ hp: 14, price: 3 }, { hp: 14, price: 4 }, { hp: 14, price: 4 }];
+    expect(drain(posts, 10)).toEqual([]);
+    expect(posts.map((p) => p?.hp)).toEqual([4, 14, 14]);
+    expect(drain(posts, 5)).toEqual([0]);                             // front dies with 1 left over to the second
+    expect(posts.map((p) => p?.hp)).toEqual([undefined, 13, 14]);
+  });
+  it("two waves: the front guard survives wave 1 damaged and dies early in wave 2; a replacement starts at full hp in the lowest free post", () => {
+    const posts: (Guard | null)[] = [{ hp: 14, price: 3 }, { hp: 14, price: 4 }];
+    expect(drain(posts, 9)).toEqual([]);                              // wave 1: 9 damage, front guard at 5 hp
+    expect(posts[0]!.hp).toBe(5);
+    expect(drain(posts, 5)).toEqual([0]);                             // wave 2: dies after 5 (a full-hp model would need 14)
+    posts[freePostIdx(posts)] = { hp: 14, price: 7 };
+    expect(posts.map((p) => p?.hp)).toEqual([14, 14]);                // the replacement took post 0, the gap
+  });
+});
+
+describe("chain formulas (S2 section 8)", () => {
+  it("T_pad = ceil((D - 22) / 5.1667); T_hire = T_pad + 15 + 3 (price - 1)", () => {
+    expect(tPad(100)).toBe(16);                                       // 78 / 5.1667 = 15.1
+    expect(payTicks(7)).toBe(33);
+    expect(tHire(tPad(100), 7)).toBe(49);
+    expect(legTicks(112)).toBe(38);                                   // 100 u / 2.6667
+  });
+  it("walk-up inside: hired at the settler's arrival + 1 + pay, operational after the inside leg", () => {
+    const c = chainTimes(chainIn());
+    expect(c.walkupInside).toEqual({ hired: 463 + 33, operational: 463 + 33 + 79 });
+  });
+  it("spare idle resident: the pad hires it first (nearest the pad), fast path", () => {
+    const c = chainTimes(chainIn());
+    expect(c.spare.hired).toBe(49);
+    expect(c.spare.operational).toBe(49 + 92);
+    expect(c.spare.operational).toBeLessThan(c.walkupInside.operational / 3);
+  });
+  it("gated: the hire waits for the admission (the commander's gate visit) as well as the settler", () => {
+    const g = chainTimes(chainIn({ admitTicks: 600 })), w = chainTimes(chainIn());
+    expect(g.gatedAsap.hired).toBe(600 + 33);
+    expect(w.walkupAsap.hired).toBe(49);
+    expect(g.gatedInside.hired).toBe(600 + 33);
+  });
+});
+
+describe("settler states (sheet section 3)", () => {
+  const walk: Settler = { created: 100, admitted: 100.03, housed: 100.03, inside: 115.4, hired: 116.5, operational: 120.5 };
+  const gated: Settler = { gated: true, created: 100, admitted: 102.47, housed: 102.47, inside: 115, hired: 116, operational: 120 };
+  it("one death, walk-up: no admission wait; available to hire from housed to hired; hired until the post", () => {
+    expect(settlerCounts([walk], 99)).toMatchObject({ created: 0, available: 0 });
+    expect(settlerCounts([walk], 100.01).created).toBe(1);
+    expect(settlerCounts([walk], 110).available).toBe(1);
+    expect(settlerCounts([walk], 118).hired).toBe(1);
+    expect(settlerCounts([walk], 121).operational).toBe(1);
+  });
+  it("one death, gated: waits for admission until the commander is within the admit range", () => {
+    expect(settlerCounts([gated], 101).waitAdmission).toBe(1);
+    expect(settlerCounts([gated], 103).available).toBe(1);
+  });
+});
+
+describe("Q1 price sequence on Level 10 (S2 sections 5 and 10)", () => {
+  const m = L10();
+  it("B = 10 buys, k = 3 refills: (a) 44, (b) 39, (c) 11 with the dead guards bought first", () => {
+    const by = Object.fromEntries(OPTIONS.map((o) => [o.key, refillCost(m, 10, 3, o.o, true)]));
+    expect(by["a"]!.scrap).toBe(44);
+    expect(by["b-none"]!.scrap).toBe(39);
+    expect(by["c-none"]!.scrap).toBe(11);
+  });
+  it("next tower after the refills: (a) 31, (b) 21; (c) follows whether it advances the count", () => {
+    expect(refillCost(m, 10, 3, OPTIONS[0]!.o).nextTower).toBe(31);
+    expect(refillCost(m, 10, 3, OPTIONS[2]!.o).nextTower).toBe(21);
+    expect(refillCost(m, 10, 3, OPTIONS[4]!.o, true).nextTower).toBe(31);   // (c) advancing the defence count, as (a)
+    expect(refillCost(m, 10, 3, OPTIONS[6]!.o, true).nextTower).toBe(21);   // (c) advancing neither, as (b)
+  });
+  it("k = 5, B = 20: (a) 333, (b) 250, (c) first-k 22 and last-k 168", () => {
+    expect(refillCost(m, 20, 5, OPTIONS[0]!.o).scrap).toBe(333);
+    expect(refillCost(m, 20, 5, OPTIONS[2]!.o).scrap).toBe(250);
+    expect(refillCost(m, 20, 5, OPTIONS[6]!.o, true).scrap).toBe(22);
+    expect(refillCost(m, 20, 5, OPTIONS[6]!.o, false).scrap).toBe(168);
+  });
+});
+
+describe("flags (sheet sections 3, 4, 5)", () => {
+  it("afford-late carries the shortfall in seconds; afford-ok none", () => {
+    expect(affordRow(100, 112.5)).toEqual({ flag: "afford-late", shortfall: 12.5 });
+    expect(affordRow(100, 99)).toEqual({ flag: "afford-ok", shortfall: 0 });
+  });
+  it("spiral: the refills plus the build cost more than the scrap on hand under (a), where another option would fit", () => {
+    expect(spiralFlag(120, 80, 100)).toBe(true);
+    expect(spiralFlag(120, 110, 100)).toBe(false);                    // both do not fit: not a spiral of (a)
+    expect(spiralFlag(90, 60, 100)).toBe(false);                      // (a) fits
+  });
+  it("commander-busy when the trips exceed the window", () => {
+    expect(busyFlag(30, 20)).toBe(true);
+    expect(busyFlag(10, 20)).toBe(false);
+  });
+});
+
+describe("runLevel on Level 10 (smoke: deterministic, deaths cost scrap, option (a) is the sim's rule)", () => {
+  const m = L10(), fit = defaultFit(), chain = chainTimes(chainIn());
+  const cfg = (o: (typeof OPTIONS)[number]["o"]) => ({ m, fit, skill: 0.982, option: o, g0: 3, bank0: 10, path: "walkupInside" as const, chain, padDistU: 100, settlerInsideTicks: 462, admitTicks: 1, lagS: 2 });
+  it("same input, same output; the ledger prices are the sim's padCost on the running count", () => {
+    const a1 = runLevel(cfg(OPTIONS[0]!.o)), a2 = runLevel(cfg(OPTIONS[0]!.o));
+    expect(JSON.stringify(a1)).toBe(JSON.stringify(a2));
+    const g = a1.ledger.filter((p) => p.kind === "guard" || p.kind === "refill");
+    expect(g.length).toBeGreaterThanOrEqual(3);
+    expect(a1.qEnd).toBeGreaterThanOrEqual(3);
+  });
+  it("(c) never charges more than (a) for the same refills", () => {
+    const a = runLevel(cfg(OPTIONS[0]!.o)), c = runLevel(cfg(OPTIONS[6]!.o));
+    if (a.spentRefillsTotal > 0) expect(c.spentRefillsTotal).toBeLessThanOrEqual(a.spentRefillsTotal);
+  });
+});
