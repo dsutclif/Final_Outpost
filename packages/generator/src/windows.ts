@@ -63,7 +63,11 @@ export interface LevelModel {
   /** guard exposure (B3): damage that fells one guard (bit 16 on: its hp, death; off: hp down to downPct, "down"), and the damage per second each
    * attacker type lands on a guard in reach (shots: landed x shots/s; pairing absorbed, inferred that every live attacker in the zone shoots the guards) */
   guardFallHp: number; guardDps: Record<string, number>;
+  /** bit 16 off and a medic or med bay on the level: a guard that reaches downPct goes DOWN, draws fire without dying (guards.ts hitGuard: a guard lying where it fell cannot be killed by fire) and is back after guardHealS; 0 = no heal (it dies) */
+  guardHealS: number;
 }
+/** The level has a medic hire pad or a med bay (compile.ts:317 "healable"). */
+const healable = (cp: Compiled): boolean => (JSON.stringify(cp.manifest.entities).includes("role.medic") || JSON.stringify(cp.manifest.entities).includes("struct.medical"));
 const short = (id: string): string => id.replace(/^hostile\./, "");
 export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, level = ""): LevelModel {
   const attackers: Record<string, Att> = {};
@@ -85,6 +89,7 @@ export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, lev
   return { level, traits: pt.traits, cp, pt, inp, attackers, towers: tw, guardReach, guardPadId: gu?.pads[0]?.padId ?? null, dronePadId: dr?.pads[dr.pads.length - 1]?.padId ?? null,
     baseHp: inp.baseHp, gateHp: inp.gateHp, gateHitters: inp.gateHitters ?? 2,
     caps: { tower: tw.length * 3, guard: inp.colonists ?? DEFEND_FIT.guardsMax, drone: inp.drone?.max ?? 0 }, droneEveryS: inp.drone?.every ?? 0.6, droneMax: inp.drone?.max ?? 0,
+    guardHealS: !bit16 && healable(cp) ? (cp.guards.fallTicks + (cp.roles["role.medic"]?.healTicks ?? 0)) / TPS : 0,
     guardFallHp: bit16 ? guardHp : Math.max(1, guardHp * (1 - cp.guards.downPct / 100)), guardDps };
 }
 /** Pad scrap at shared defence count q, through the sim's own padCost (as pairing.ts priceAt). */
@@ -140,7 +145,7 @@ export interface Outcome {
   /** attackers that nothing the plan owns can hurt (rate 0): they never die */ unserved: number;
   peakLive: number; lastKillS: number; spawnS: number;
   /** guards felled during the wave (no replacement inside the wave: S5 owns that), and the guards left standing at the end */
-  guardsLost: number; guardsLeft: number;
+  guardsLost: number; guardsLeft: number; /** times a guard went down (traits with a heal: it comes back after guardHealS) */ guardDowns: number;
 }
 /** Run one wave through the plan: arrivals in block order at one per gapTicks, a single FIFO queue served at the plan's rate on the head type. */
 export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only?: DefenceClass, dt = 0.05, attrition = true): Outcome {
@@ -148,7 +153,7 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
   const gap = wave.gapTicks / TPS, N = seq.length, D: Record<string, number> = {};
   for (const [t] of wave.counts) D[t] = dwell(m, p, wave, t, only);
   let breached = 0, damage = 0, unserved = 0, peakLive = 0, t = 0, head = 0, prog = 0, lastKill = 0;
-  const liveBy: Record<string, number> = {}; let gDmg = 0, pc = p;
+  const liveBy: Record<string, number> = {}; let gDmg = 0, pc = p, up = p.guards, downs = 0; const downAt: number[] = [];
   const guardsStand = (): number => Math.max(0, p.guards - Math.floor(gDmg / m.guardFallHp + 1e-9));
   const arrive = (j: number) => j * gap, fin: number[] = new Array(N).fill(0);
   let next = 0, live = 0;
@@ -157,7 +162,15 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
     while (next < N && arrive(next) <= t + 1e-9) { liveBy[seq[next]!] = (liveBy[seq[next]!] ?? 0) + 1; next++; live++; }
     peakLive = Math.max(peakLive, live);
     // guard attrition: every attacker alive in the zone shoots the guards; a guard falls each time the damage reaches its fall hp (focus fire, no overkill split)
-    if (attrition && p.guards > 0 && (!only || only === "guard")) { for (const [ty, c] of Object.entries(liveBy)) gDmg += c * (m.guardDps[ty] ?? 0) * fit.exposure * dt; const g = guardsStand(); if (g !== pc.guards) pc = { ...p, guards: g }; }
+    if (attrition && p.guards > 0 && (!only || only === "guard")) {
+      let dps = 0; for (const [ty, c] of Object.entries(liveBy)) dps += c * (m.guardDps[ty] ?? 0) * fit.exposure;
+      if (m.guardHealS > 0) {
+        // down-and-heal cycle (bit 16 off, a medic or med bay): fire spreads over the guards in reach; the downed ones draw their share and cannot be killed
+        while (downAt.length > 0 && downAt[0]! <= t) { downAt.shift(); up++; }
+        if (up > 0) { gDmg += dps * (up / (up + downAt.length)) * dt; while (gDmg >= m.guardFallHp && up > 0) { gDmg -= m.guardFallHp; up--; downs++; downAt.push(t + m.guardHealS); } }
+        if (up !== pc.guards) pc = { ...p, guards: up };
+      } else { gDmg += dps * dt; const g = guardsStand(); if (g !== pc.guards) pc = { ...p, guards: g }; }
+    }
     // serve: the head attacker (arrived), skipping types with rate 0 (they stay alive, never served)
     let left = dt;
     while (left > 1e-12 && head < N && arrive(head) <= t + dt) {
@@ -172,7 +185,7 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
     const a = m.attackers[seq[j]!]!, over = (fin[j] === 0 ? Infinity : fin[j]!) - arrive(j) - D[seq[j]!]!;
     if (over > 0) { breached++; damage += Math.min(over, 1e6) * a.dps; }
   }
-  return { breached, damage: unserved > 0 ? Infinity : damage, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap, guardsLost: p.guards - pc.guards, guardsLeft: pc.guards };
+  return { breached, damage: unserved > 0 ? Infinity : damage, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap, guardsLost: m.guardHealS > 0 ? 0 : p.guards - pc.guards, guardsLeft: pc.guards, guardDowns: downs };
 }
 /** A plan holds a wave when what leaks does less than the base health (the part that can be lost; the gate hp is the time in D). */
 export const holds = (m: LevelModel, o: Outcome): boolean => o.damage < m.baseHp && o.unserved === 0;
