@@ -6,7 +6,7 @@ import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
 import { defaultFit, levelModel, type LevelModel } from "../src/windows.js";
-import { affordRow, affordSteps, scrapAt, timeToCover, busyFlag, chainTimes, drain, freePostIdx, guardLifetimeSec, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
+import { affordRow, affordSteps, scrapAt, timeToCover, busyFlag, chainTimes, drain, freePostIdx, guardFireOf, guardLifetimeSec, hitFront, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
 
 // Calculator C (defend rates plan S5, outpost-ops#520): hand-computed values first, then Level 10 of the pack.
 const L10 = (): LevelModel => {
@@ -160,5 +160,32 @@ describe("income haircut and afford flags on Level 10 (S5 tables)", () => {
     const huge = affordSteps(m, r, { ...c, bank0: 0, lagS: 34.3 }, 1, order, 0, 400, 0, 80);
     expect(huge.flag).toBe("afford-late");
     expect(huge.shortfall).toBe(Infinity);
+  });
+});
+
+describe("S7 fix D: guard fire in shots, reach lead, rehire schedule (Level 10)", () => {
+  const m = L10(), fit = defaultFit(), chain = chainTimes(chainIn());
+  const cfg = (o: Record<string, unknown> = {}) => ({ m, fit, skill: 0.982, option: OPTIONS[0]!.o, g0: 3, bank0: 10, path: "walkupInside" as const, chain, padDistU: 100, settlerInsideTicks: 462, admitTicks: 1, lagS: 2, build: false, ...o });
+  it("a shot hits the front guard only; the overkill is lost (15 hp guard: 8 raider shots of 2)", () => {
+    const posts: (Guard | null)[] = [{ hp: 15, price: 1 }, { hp: 15, price: 1 }];
+    for (let i = 0; i < 7; i++) expect(hitFront(posts, 2)).toEqual([]);
+    expect(hitFront(posts, 2)).toEqual([0]);
+    expect(posts[1]!.hp).toBe(15);
+  });
+  it("raider vs guard: one shot every 1.5 s landing 2; outranges the guards by 25 u at 36 u/s -> 0.69 s lead (sim: 0.73 s)", () => {
+    const r = guardFireOf(m, "raider_humanoid");
+    expect(r.period).toBeCloseTo(1.5, 2); expect(r.landed).toBe(2); expect(r.fireDelay).toBe(0); expect(r.serveDelay).toBeCloseTo(25 / 36, 2);
+    expect(guardFireOf(m, "creature").serveDelay).toBe(0);                // the guards outrange a creature: it is shot first
+  });
+  it("guards only, wave 1 (raiders): shots lose all 3 guards (sim 3 in 6 of 6), continuous fire loses 1 (the S5 rule)", () => {
+    expect(runLevel(cfg()).waves[1]!.deaths.length).toBe(3);
+    expect(runLevel(cfg({ fire: "continuous" })).waves[1]!.deaths.length).toBe(1);
+  });
+  it("jit rehire: the replacement is on its post at the next wave start; at death it is not", () => {
+    const ws = m.cp.manifest.waves as { t: number }[], j = runLevel(cfg({ rehire: "jit" })), d = runLevel(cfg());
+    const s = j.settlers.find((x) => x.created > ws[1]!.t && x.created < ws[2]!.t && Number.isFinite(x.operational))!;
+    expect(Math.abs(s.operational - ws[2]!.t)).toBeLessThan(0.1);
+    const s2 = d.settlers.find((x) => x.created > ws[1]!.t && x.created < ws[2]!.t && Number.isFinite(x.operational))!;
+    expect(s2.operational).toBeLessThan(ws[2]!.t - 5);
   });
 });
