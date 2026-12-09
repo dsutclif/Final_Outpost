@@ -3,7 +3,7 @@ import { commanderHealable } from "./commander.js";
 import type { SimEvent } from "../events.js";
 import { clamp, fp, isqrt, within, type Vec } from "../fixed.js";
 import type { ResidentState, State } from "../state.js";
-import { outsideLines } from "./barriers.js";
+import { gatedMove, outsideLines } from "./barriers.js";
 import { moveAgent, ringPoint } from "./common.js";
 import { guardsDie } from "./combat.js";
 import { guardDeathSettler } from "./housing.js";
@@ -195,11 +195,23 @@ export function leashLine(st: State, cp: Compiled): number | null {
   return line;
 }
 
+const intoBox = (cp: Compiled, target: Vec): Vec => {
+  const wb = cp.player.walkBox, r = cp.player.radius;
+  return { x: clamp(target.x, wb.x0 + r, wb.x1 - r), y: clamp(target.y, wb.y0 + r, wb.y1 - r) };
+};
+
 /** moveAgent held inside the player's walk box, on every level. */
 export function boxedMove(st: State, cp: Compiled, pos: Vec, target: Vec, step: number, arrive: number): boolean {
-  const wb = cp.player.walkBox, r = cp.player.radius;
-  const inBox = { x: clamp(target.x, wb.x0 + r, wb.x1 - r), y: clamp(target.y, wb.y0 + r, wb.y1 - r) };
-  return moveAgent(st, cp, pos, inBox, step, arrive);
+  return moveAgent(st, cp, pos, intoBox(cp, target), step, arrive);
+}
+
+/**
+ * boxedMove for a guard that may be outside the wall (a walk-up hired while its settler was still past the wall, a sortie guard coming home): outside, it goes round
+ * to a way in like an idle settler (gatedMove). A plain straight line slid it along the wall to a corner for good. Inside the wall this is boxedMove exactly.
+ */
+export function boxedGatedMove(st: State, cp: Compiled, pos: Vec, target: Vec, step: number, arrive: number): boolean {
+  if (st.barriers.length === 0 || !outsideLines(st, pos)) return boxedMove(st, cp, pos, target, step, arrive);
+  return gatedMove(st, cp, pos, intoBox(cp, target), step, arrive);
 }
 
 /** boxedMove on the leash: a step that would take the agent further out past the line is not taken. */
