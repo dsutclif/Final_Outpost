@@ -30,11 +30,17 @@ export const DEFEND_FIT: DefendFit = {
 };
 
 /**
- * Traits bit 16 (guards die; S6 outpost-ops#521), fight model only. Seconds from a guard's death until its replacement settler can be hired (walk-up: it
- * is housed the next tick; gated: it waits in the gate queue until the commander admits it), and from the hire until the new guard is operational
- * (it walks from the hire pad to its post). Measured with the S6 bots on Levels 10, 15 and 21 (fo-tune-data/defend-rates/S6, S6-REPORT.md).
+ * Traits bit 16 (guards die; S6 outpost-ops#521), fight model only. Seconds from a guard's death until its replacement settler can be hired (the settler
+ * is sent from the spawn at the core's south edge and walks round the wall to a wall gate: inside the wall 13.6-15.4 s after the death; gated levels add
+ * the wait for the commander to admit it, which overlaps the walk), and from that moment until the new guard is operational (pad dwell and payment
+ * about 1.1 s, then the walk to its post, 3.4-4.0 s). Sources (fo-tune-data/defend-rates, S6-REPORT.md):
+ *   walkUp 14.4: S2-audit section 6, settler inside the wall on Levels 10/15/21 (15.40, 14.43, 13.57), median. Measured, commander waiting for it.
+ *   gated 15.6: 13.0 s walk after admission (S2-audit section 9, median of 14.74, 12.5, 12.97) + 2.6 s queue wait (S6 after.jsonl, Level 10 gated arm, median
+ *     for all three bots, 5 seeds). The two overlap in play, so this is the upper side; the wait has a tail (p90 31.5 s for the guards-only bot).
+ *   post 4.6: S2-audit section 6, inside the wall to operational (5.13, 4.34, 4.63), median.
+ * Not measured: a commander far from the gate or the pad (the wait grows by his walk).
  */
-export const GUARD_DEATH_LAGS = { walkUp: 2, gated: 8, post: 6 };
+export const GUARD_DEATH_LAGS = { walkUp: 14.4, gated: 15.6, post: 4.6 };
 
 type Json = Record<string, any>;
 interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; tower?: number; tier?: number; wave: number; /** the pad's own cost (salvage, coin), priced by the sim's padCost under bit 16 */ base?: Record<string, number> }

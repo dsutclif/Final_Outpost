@@ -51,12 +51,19 @@ describe("judgment profiles", () => {
 });
 
 describe("Judge: strategy choice on a constructed state", () => {
-  const sim = createSim(level(), { content });
+  // Traits 15 (no bit 16): this test is about the judge's pick, not guard death. With guards dying (the content default, 31) every strategy holds this weak first
+  // wave, the margins sit within 0.01 of each other (1.30, 1.30, 1.29) and there is nothing to pick between (S6-REPORT.md).
+  const pin15 = <T>(fn: () => T): T => {
+    const was = content.defaults["combat.traits"] as number;
+    content.defaults["combat.traits"] = 15;
+    try { return fn(); } finally { content.defaults["combat.traits"] = was; }
+  };
+  const sim = pin15(() => createSim(level(), { content }));
   // some salvage in hand, so the buy orders have something to buy and differ in the dps they stand with
   const st = sim.state;
   for (let i = 0; i < 10; i++) st.player.stack.push("res.salvage");
   const judgeAt = (j: number, seed: number): Judge => {
-    const jd = new Judge(sim.compiled, content, j, seed);
+    const jd = pin15(() => new Judge(sim.compiled, content, j, seed));
     jd.refresh(st);
     return jd;
   };

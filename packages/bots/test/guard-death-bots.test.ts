@@ -15,7 +15,7 @@ const level = (gate: boolean) => {
   return m;
 };
 const withTraits = <T>(traits: number, fn: () => T): T => {
-  const was = content.defaults["combat.traits"];
+  const was = content.defaults["combat.traits"] as number;
   content.defaults["combat.traits"] = traits;
   try { return fn(); } finally { content.defaults["combat.traits"] = was; }
 };
@@ -60,7 +60,7 @@ describe("S6 bots under guard death (traits bit 16)", () => {
     const opts = { fight: true, dt: 0.5, strategy: "guards_first" as const };
     // bit off: the new fields change nothing
     const off = { ...base, traits: 15 };
-    const stripped = { ...off, guardHp: undefined, gated: undefined, defenceGrowthPm: undefined, coinRate: undefined };
+    const { guardHp: _a, gated: _b, defenceGrowthPm: _c, coinRate: _d, ...stripped } = off;
     expect(predictRho(off, DEFEND_FIT, 1, opts)).toEqual(predictRho(stripped, DEFEND_FIT, 1, opts));
     // bit on: a quick refill fields more defence than one that never comes; flat prices buy more than the 1.15 rise
     const on = { ...base, traits: 31 };
