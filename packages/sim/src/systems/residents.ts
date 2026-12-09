@@ -6,7 +6,7 @@ import { attackGate, attackedSide, gatedMove, guardPost, outsideLines, sectionMi
 import { clearLine, engages, hitHostile, hitPrey, nearestHostile, shotEvent } from "./combat.js";
 import { depotPut, ringPoint, stepDown } from "./common.js";
 import { coreFuelCap, feedCoreWith } from "./core.js";
-import { boxedMove, commanderRevive, downedGuardStep, healedGuard, leashedMove, medicStep } from "./guards.js";
+import { boxedGatedMove, commanderRevive, downedGuardStep, healedGuard, leashedMove, medicStep } from "./guards.js";
 
 // Residents are data-driven state machines: a role id picks the behaviour, the assignment
 // supplies what to take and where to deliver. Gatherers fill up, then deliver until empty,
@@ -237,10 +237,10 @@ function guardStep(st: State, cp: Compiled, r: ResidentState, role: CompiledRole
     }
     if (out) {
       const home = nearestGate(st, r.pos);
-      if (home && !within(r.pos, home, cp.defense.barrierStop)) { boxedMove(st, cp, r.pos, home, role.speed, cp.residents.arrive); return; }
+      if (home && !within(r.pos, home, cp.defense.barrierStop)) { boxedGatedMove(st, cp, r.pos, home, role.speed, cp.residents.arrive); return; }
     }
   }
-  boxedMove(st, cp, r.pos, guardPost(st, cp, r.assign.post ?? 0, role.rally ? attackedSide(st) : null), role.speed, cp.residents.arrive);
+  boxedGatedMove(st, cp, r.pos, guardPost(st, cp, r.assign.post ?? 0, role.rally ? attackedSide(st) : null), role.speed, cp.residents.arrive);
 }
 
 /** Middle of the gate section nearest p (any side), or null without gates. */
