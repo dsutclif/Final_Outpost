@@ -9,7 +9,7 @@ import { PROFILES, commanderOnlyProfile, onlyProfile, playBot, strategyProfile, 
 import { repin } from "../packages/rater/src/index.js";
 import { cutToWave } from "../packages/generator/src/defendProbe.js";
 import { defendLevelRules, scaleShaped } from "../packages/generator/src/defendTune.js";
-import { TPS, commanderIsDown, compile, type State } from "../packages/sim/src/index.js";
+import { TPS, attackGate, commanderIsDown, compile, guardPost, outsideLines, sectionMid, type State } from "../packages/sim/src/index.js";
 
 type Json = Record<string, any>;
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -57,20 +57,54 @@ const zero = (): Record<Kind, number> => ({ guard: 0, drone: 0, commander: 0, ba
 
 interface Row { seed: number; won: boolean; peakLive: number; guardsAtWave: number; guardsLost: number; dronesAtWave: number; types: Record<string, Acc>; totalShots: Record<Kind, number>; guardDmg: number; downs: number; heals: number; okGuardTicks: number; downedGuardTicks: number; shotsOnDowned: number }
 const rows: Row[] = [];
+// fix B reach (fourth session): every hostile shot that lands, by the shooter's zone (outside the wall = gate zone, inside = base zone) and target kind;
+// drone hits also by the drone's distance from its barracks (idle ring: ringPoint(home, id, 2 postOffset, 1.5 postOffset), defense.ts:423);
+// distances in world units (positions are fixed-point thousandths). Geometry of the level read once at the wave start (seed 1).
+const W = (v: { x: number; y: number }, u: { x: number; y: number }): number => Math.hypot(v.x - u.x, v.y - u.y) / 1000;
+const zoneShots: Record<string, Record<Kind, number>> = { gate: zero(), base: zero() };
+const droneHits: Record<string, { ring: number; out: number; dBarracks: number[]; dShooter: number[]; dCore: number[] }> = { gate: { ring: 0, out: 0, dBarracks: [], dShooter: [], dCore: [] }, base: { ring: 0, out: 0, dBarracks: [], dShooter: [], dCore: [] } };
+const guardHits: Record<string, { dShooter: number[]; dCore: number[] }> = { gate: { dShooter: [], dCore: [] }, base: { dShooter: [], dCore: [] } };
+const baseHitsDCore: number[] = [], baseHitLog: Json[] = [], brokeLog: Json[] = [], cmdBaseLog: { drones: number; dCmd: number }[] = [], peakDrones: number[] = [];
+let geo: Json | null = null;
+const q = (a: number[]): string => { if (!a.length) return "-"; const s = [...a].sort((x, y) => x - y), p = (f: number) => s[Math.min(s.length - 1, Math.floor(f * s.length))]!.toFixed(0); return `${p(0)}/${p(0.5)}/${p(0.99)} n${a.length}`; };
 for (const seed of seeds) {
   const acc: Record<string, Acc> = {};
-  let active = false, guardsAtWave = -1, dronesAtWave = 0, guardsLost = 0, peak = 0, guardDmg = 0, downs = 0, heals = 0, okGuardTicks = 0, downedGuardTicks = 0, shotsOnDowned = 0, cDowns = 0, cDownTicks = 0, cEngTicks = 0, activeTicks = 0, firstEng = -1, cKills = 0, dShotsChase = 0, dShotsIdle = 0, chaseTicks = 0;
+  let pkD = 0, active = false, guardsAtWave = -1, dronesAtWave = 0, guardsLost = 0, peak = 0, guardDmg = 0, downs = 0, heals = 0, okGuardTicks = 0, downedGuardTicks = 0, shotsOnDowned = 0, cDowns = 0, cDownTicks = 0, cEngTicks = 0, activeTicks = 0, firstEng = -1, cKills = 0, dShotsChase = 0, dShotsIdle = 0, chaseTicks = 0;
   const profile = profileFor(bot, shape === "swarm");
   const r = playBot(x, profile, seed, {
     content, maxTicks,
     onTick: (st: State, _b: unknown, evs: any[]) => {
-      let pend: string | null = null, lunge = false;
+      let pend: string | null = null, lunge = false, pFrom: any = null, pTo: any = null;
+      if (active && !geo && st.hostiles.length > 0) {
+        const side = st.hostiles[0]!.side, g = attackGate(st, side), core = st.core.pos, gm = g ? sectionMid(g.line.sections[g.idx]!) : null;
+        const bar = st.structures.filter((s) => cp0.structures[s.type]?.troops);
+        geo = { side, postOffset: cp0.defense.postOffset / 1000, baseRange: cp0.defense.baseRange / 1000, barrierStop: cp0.defense.barrierStop / 1000,
+          shotRange: Object.fromEntries(Object.entries(cp0.hostiles).filter(([, h]) => h.shotRange > 0).map(([k, h]) => [k.replace("hostile.", ""), h.shotRange / 1000])),
+          gateCore: gm ? +W(gm, core).toFixed(1) : null,
+          barracks: bar.map((s) => ({ type: s.type, core: +W(s.pos, core).toFixed(1), gate: gm ? +W(s.pos, gm).toFixed(1) : null })),
+          rallyPosts: gm ? [0, 1, 2, 3, 4].map((k) => { const p = guardPost(st, cp0, k, side); return { core: +W(p, core).toFixed(1), gate: +W(p, gm).toFixed(1) }; }) : [],
+          guards: st.residents.filter((r) => guardRole(r.role)).map((r) => ({ core: +W(r.pos, core).toFixed(1), gate: gm ? +W(r.pos, gm).toFixed(1) : null })) };
+      }
       for (const e of evs) {
         if (e.t === "wave_started" && e.idx === wave + 1) {
           active = true;
           guardsAtWave = st.residents.filter((q) => /defender|guard/.test(q.role)).length; dronesAtWave = st.troops?.length ?? 0;
         }
         if (!active) continue;
+        if (e.t === "shot" && e.by === "hostile") { pFrom = e.from; pTo = e.to; }
+        if (e.t === "hit" && e.by === "hostile" && pend && pFrom) {
+          const k = kindOfHit(e.target), z = outsideLines(st, pFrom) ? "gate" : "base", core = st.core.pos;
+          zoneShots[z]![k]++;
+          if (k === "drone") {
+            const bar = st.structures.filter((s) => cp0.structures[s.type]?.troops), db = Math.min(...bar.map((s) => W(pTo, s.pos)));
+            const dh = droneHits[z]!; if (db <= 2 * cp0.defense.postOffset / 1000 + 5) dh.ring++; else dh.out++;
+            dh.dBarracks.push(db); dh.dShooter.push(W(pFrom, pTo)); dh.dCore.push(W(pFrom, core));
+          }
+          if (k === "guard") { guardHits[z]!.dShooter.push(W(pFrom, pTo)); guardHits[z]!.dCore.push(W(pFrom, core)); }
+          if (k === "base") { baseHitsDCore.push(W(pFrom, core)); baseHitLog.push({ seed, s: +(activeTicks / TPS).toFixed(1), drones: st.troops?.length ?? 0, cmdDown: st.player.stun > 0 || commanderIsDown(st), dCmd: +W(pFrom, st.player.pos).toFixed(0) }); }
+          if (k === "commander" && z === "base") cmdBaseLog.push({ drones: st.troops?.length ?? 0, dCmd: +W(pFrom, st.player.pos).toFixed(0) });
+        }
+        if (e.t === "barrier_broken") brokeLog.push({ seed, s: +(activeTicks / TPS).toFixed(1), drones: st.troops?.length ?? 0, hostiles: st.hostiles.length });
         if (e.t === "guard_died") guardsLost++;
         if (e.t === "guard_down") downs++;
         if (e.t === "downed") cDowns++;
@@ -87,7 +121,7 @@ for (const seed of seeds) {
         pend = null;
       }
       if (!active) return;
-      peak = Math.max(peak, st.hostiles.length); activeTicks++; if (st.hostiles.some((h) => h.type !== "hostile.raider_humanoid" && h.type !== "hostile.boss_armoured")) chaseTicks++; if (st.player.stun > 0 || commanderIsDown(st)) cDownTicks++;
+      peak = Math.max(peak, st.hostiles.length); pkD = Math.max(pkD, st.troops?.length ?? 0); activeTicks++; if (st.hostiles.some((h) => h.type !== "hostile.raider_humanoid" && h.type !== "hostile.boss_armoured")) chaseTicks++; if (st.player.stun > 0 || commanderIsDown(st)) cDownTicks++;
       { const R = cp0.player.rangedRange; if (st.hostiles.some((h) => { const dx = st.player.pos.x - h.pos.x, dy = st.player.pos.y - h.pos.y; return dx * dx + dy * dy <= R * R; })) { cEngTicks++; if (firstEng < 0) firstEng = activeTicks; } }
       for (const q of st.residents) if (guardRole(q.role)) { if (q.status === "ok") okGuardTicks++; else downedGuardTicks++; }
       // per attacker this tick: who pickPerson would pick (nearest guard or drone within reach, else the commander, else nobody)
@@ -107,12 +141,16 @@ for (const seed of seeds) {
       }
     },
   });
-  void r;
+  void r; peakDrones.push(pkD);
   rows.push({ seed, won: r.won, peakLive: peak, guardsAtWave, guardsLost, dronesAtWave, types: acc, totalShots: zero(), guardDmg, downs, heals, okGuardTicks, downedGuardTicks, shotsOnDowned, cDowns, cDownS: +(cDownTicks / TPS).toFixed(1), cEngS: +(cEngTicks / TPS).toFixed(1), activeS: +(activeTicks / TPS).toFixed(1), firstEngS: +(firstEng / TPS).toFixed(1), cKills, dShotsChase, dShotsIdle, chaseTicks } as any);
 }
 
 
 const out: Json = { level, wave, shape, bot, size, gap, n, counts, traits, seeds, guardsAtWave: rows.map((r) => r.guardsAtWave), guardsLost: rows.map((r) => r.guardsLost), guardDowns: rows.map((r) => r.downs), heals: rows.map((r) => r.heals), okGuardSeconds: rows.map((r) => +(r.okGuardTicks / TPS).toFixed(1)), downedGuardSeconds: rows.map((r) => +(r.downedGuardTicks / TPS).toFixed(1)), shotsOnDownedGuards: rows.map((r) => r.shotsOnDowned), won: rows.map((r) => r.won), peakLive: rows.map((r) => r.peakLive), cmdr: rows.map((r: any) => ({ downs: r.cDowns, downS: r.cDownS, engS: r.cEngS, activeS: r.activeS, firstEngS: r.firstEngS, kills: r.cKills, dShotsChase: r.dShotsChase, dShotsIdle: r.dShotsIdle, chaseS: +(r.chaseTicks / TPS).toFixed(1) })), types: {} };
+out.reach = { geo, zoneShots, droneHits: Object.fromEntries(Object.entries(droneHits).map(([z, h]) => [z, { ring: h.ring, out: h.out, dBarracks: q(h.dBarracks), dShooter: q(h.dShooter), shooterCore: q(h.dCore) }])),
+  guardHits: Object.fromEntries(Object.entries(guardHits).map(([z, h]) => [z, { dShooter: q(h.dShooter), shooterCore: q(h.dCore) }])), baseHitsShooterCore: q(baseHitsDCore),
+  gateBroke: brokeLog, baseHits: baseHitLog.slice(0, 12), baseHitsN: baseHitLog.length, cmdHitsInside: { n: cmdBaseLog.length, dronesAlive: q(cmdBaseLog.map((c) => c.drones)), shooterToCmd: q(cmdBaseLog.map((c) => c.dCmd)) }, peakDrones };
+if (args.includes("--reach")) { console.log(JSON.stringify({ bot, size, traits, won: out.won, ...out.reach })); process.exit(0); }
 const types = new Set<string>(); for (const r of rows) for (const k of Object.keys(r.types)) types.add(k);
 for (const t of types) {
   if (t === "lunge") continue;
