@@ -862,6 +862,7 @@ export { BASE_BUILD_SCALE, GAME_PAD, PLOT_PADS, computePlots, modelBounds, type 
 export { padVisibility, padVisibilityReport, flattenHidingScrap, occluders, viewOf, hides, segHitsBox, discPoints, SIGHT, HIDDEN_AT, PAD_RADIUS, type PadView, type PadVisibilityReport, type ViewEnt, type ViewOpts, type Occluder } from "./viewVisibility.js";
 export { bandHalf, inDifficultyBand, type BandData } from "./band.js";
 export { pairingTable, landedHit, costAt, commanderRangedKps, type PairingTable, type PairingRow, type PairingUnit, type PairingAttacker, type PairingHit, type PairingOptions, type Absorbed, type CostAt, type PadStep, type HitBy, type UnitKind } from "./pairing.js";
+export { levelModel, waveOf, runWave, nMax, kReq, spawnWindow, unionLength, skillBand, defaultFit, holds, windowOf, scanRow, marginOf, rightOf, forcedUnits, SIM_ONLY, type LevelModel, type Fit, type Wave, type Plan, type Outcome, type WindowCell, type ScanRow, type Flag } from "./windows.js";
 
 /** One full rating of a finished level (the search's full-seed rating, generator reference stats). Rule A (panel 2026-12-04): the D gate rates
  * a defend slot once, on the tuned level rule 1 ships (its waves carry the Pilot sizes), not on the pre-tune candidate. */
