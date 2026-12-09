@@ -270,12 +270,12 @@ export class Brain {
 
   /**
    * drones_first: the barracks Lv2 is bought ahead of the towers only while it is due. A strict wait for it starved the bot (Level 15: raiders were killing the
-   * guards-only bot while it saved for the 40 salvage upgrade, so it never reached the mite wave a drone troop beats): until a swarm wave is the next or live wave
-   * (or the level has none: today's order), the towers and further guards are bought meanwhile and the barracks comes after them.
+   * guards-only bot while it saved for the 40 salvage upgrade, so it never reached the mite wave a drone troop beats): until a swarm wave has started (S6: only waves
+   * already on screen are read, never the manifest's waves to come: the ruler leak test), the towers and further guards are bought meanwhile and the barracks
+   * comes after them. No state (the guide's arrow) keeps today's order.
    */
   private droneDue(st?: State): boolean {
-    if (!st || !this.cp.waves.some((w) => w.types.includes("hostile.swarmling"))) return true;
-    return (this.cp.waves[this.focusWave(st)]?.types ?? []).includes("hostile.swarmling");
+    return !st || this.swarmSeen(st);
   }
 
   /**
