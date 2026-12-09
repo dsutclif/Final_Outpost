@@ -1,5 +1,5 @@
 # Reflection: generator
-Source: 2f7c93bd
+Source: a679c377
 Covers: packages/generator/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -25,6 +25,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `padRepair.ts`: `repairPads`, `padTimeline`, `hiddenStacks` move hidden pads. `viewVisibility.ts`: `hides`, `viewOf`.
 - `record.ts`: `CandidateRecord` and `candidateSettings` log each search iteration.
 - `defendModel.ts`: `predictRho` estimates defend pressure; `DEFEND_FIT` holds the fitted numbers.
+- `pairing.ts`: `pairingTable(cp, {traits?, steps?, level?})` is calculator A: every defence (tower t1-t3, drone, guard, commander row) against every hostile type. Per pair it gives landed damage, the engage flag, kills/s, fire absorbed, and scrap per kill/s at purchase step k. `landedHit` and `costAt` are exported too. It is pure (no sim run) and not wired into `build.ts`. `tools/rates-s3-tables.ts` prints tables; `tools/rates-s3-spot.ts` checks two rows against the real sim.
 - Other files: `budget.ts`, `flow.ts`, `loops.ts`, `route.ts`, `terrain.ts`, `plots.ts`, `rand.ts`, `text.ts`.
 
 ## Invariants
@@ -42,6 +43,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - Start pressure reads `data/start.json` through `startPressure`.
 - Rating reference reads `data/reference.json` through `GENERATOR_REFERENCE`.
 - Defend fit numbers live in `DEFEND_FIT`. Gate width reads `data/occluders.json`.
+- `pairing.ts` reads the compiled level (`compile` of a manifest), so per-level pad costs, price growth and `combat.traits` flow through. Prices come from the sim's own `padCost`; do not copy its formula.
 - Never branch on a level number. A level differs only by request and params.
 
 ## Known traps
@@ -52,6 +54,9 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - A scrap heap that hides a pad switches to the flat scrap model (recent change in `wavefront.ts`).
 - A fixed-size goal such as `sell_each` needs a probe that is not read as zero.
 - Rules changes need an engine or content version bump and a re-pin of levels.
+- `pairing.ts` `landedHit` mirrors the sim's `landed` (`combat.ts`, not exported from the sim index). `test/pairing.test.ts` pins the two together. If the sim's armour rules change, change both.
+- A `pairing.ts` kill rate is the focus-fire rate: damage per second divided by hostile hp. A multi-hit unit re-picks the nearest hostile on every shot, so against a deep queue its kill count trails the table until the wounded stock levels off (Level 10 guard: 0.37 kills/s over 60 s, 0.48 over a settled 120 s, table 0.5).
+- `pairing.ts` assumes the target is already inside the unit's reach: it has no positions or travel time. `outranged` only flags that the hostile's shot reach exceeds the unit's (raider 100 vs guard 75).
 
 ## Where to read in big files
 - `build.ts` (about 2300 lines): grep `function buildOnce`, `function wavefrontPins`, `function dressingKnobs`. Read with offset and limit.

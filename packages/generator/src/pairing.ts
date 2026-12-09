@@ -173,7 +173,7 @@ export function costAt(cp: Compiled, u: PairingUnit, k: number): CostAt {
 
 function unitsOf(cp: Compiled): PairingUnit[] {
   const units: PairingUnit[] = [];
-  const placed = new Set(Object.values(cp.entityById).map((e) => e.type));
+  const placed = new Set<string>(Object.values(cp.entityById).map((e) => e.type));
   for (const [id, s] of Object.entries(cp.structures)) {
     // Towers: one row per tier. Fire period = tier.rateTicks exactly: the shot resets s.acc to it and stepDown counts it to 0 (defense.ts:336-347).
     if (s.tiers) s.tiers.forEach((t, i) => {
