@@ -19,6 +19,13 @@ import { warlordCard } from "./plan.js";
 /** Coins -> salvage equivalent (generator.json defendCosts.currencyPerSalvage). */
 export const COIN_RATE = 1.5;
 
+/**
+ * Bit 16 pick hysteresis (S6 option a, outpost-ops#521), in the judge's normalised margin units (margin / max(|best|, 0.05)). Measured on the pack sample
+ * levels plus L10 and L15 (`tools/rates-s6-gaps.ts`, good bot, seeds 1-2): 9 of the 23 pick changes are exact ties (gap 0.000, the first strategy listed wins
+ * a tie), the smallest real gap is 0.088 (L15 j6, L10 j3). 0.05 sits between the two: ties stop flipping the pick, every real gap still moves it.
+ */
+export const PICK_HYSTERESIS = 0.05;
+
 const count = (stack: readonly string[], res: string): number => { let n = 0; for (const s of stack) if (s === res) n++; return n; };
 
 /** Deterministic uniform [0,1) from three integers. */
@@ -47,10 +54,10 @@ export class Judge {
     this.card = warlordCard(cp.manifest as unknown as Manifest, content);
   }
   private readonly content: Content;
-  private brain: { plan: Plan; hiresByPad: Record<string, number> } | null = null;
+  private brain: { plan: Plan; hiresByPad: Record<string, number>; lostByPad?: Record<string, number> } | null = null;
   private readonly card: boolean;
   /** The brain tells its judge who it belongs to: the plan (guards it will train) and the hires made so far. */
-  attach(brain: { plan: Plan; hiresByPad: Record<string, number> }): void { this.brain = brain; }
+  attach(brain: { plan: Plan; hiresByPad: Record<string, number>; lostByPad?: Record<string, number> }): void { this.brain = brain; }
 
   get sigma(): number { return 0.5 * (1 - this.judgment); }
   get horizon(): number { return 1 + Math.round(2 * this.judgment); }
@@ -66,6 +73,8 @@ export class Judge {
     const hiresSoFar = this.brain ? Object.entries(this.brain.hiresByPad).filter(([p]) => guardPad(p)).reduce((a, [, n]) => a + n, 0) : 0;
     const planned = this.brain ? this.brain.plan.steps.filter((x) => guardPad(x.pad)).reduce((a, x) => a + x.repeat, 0) : inp.colonists ?? DEFEND_FIT.guardsMax;
     const idleNow = st.residents.filter((r) => r.role === "idle" && r.status === "ok").length;
+    // bit 16 (S6): guards that died free their planned hire again; the price still counts every hire (the shared count only goes up)
+    const lost = this.brain?.lostByPad ? Object.entries(this.brain.lostByPad).filter(([p]) => guardPad(p)).reduce((a, [, n]) => a + n, 0) : 0;
     const from = {
       t: st.tick / TPS,
       scrap: count(st.player.stack, "res.salvage") + st.currency / COIN_RATE,
@@ -75,9 +84,10 @@ export class Judge {
       waveIdx: st.waves.idx,
       waves: this.horizon,
       hires: hiresSoFar,
-      hiresLeft: Math.max(0, Math.min(planned - hiresSoFar, idleNow)),
+      hiresLeft: Math.max(0, Math.min(planned - hiresSoFar + lost, idleNow)),
       troops: (st.troops ?? []).length,
       medic: st.residents.some((r) => r.status === "ok" && this.cp.roles[r.role]?.behavior === "medic"),
+      defenceBought: st.defenceBought ?? 0,
     };
     // Margin = share of attacker hit points the defence kills in the horizon minus the share of the gate and base lost, plus a
     // 0.3 weight on the defender dps standing at each wave start (relative to the best strategy): on a level that every strategy
@@ -90,12 +100,16 @@ export class Judge {
     const bestM = Math.max(...STRATEGIES.map((s) => margins[s]));
     const den = Math.max(Math.abs(bestM), 0.05);
     let best = STRATEGIES[0]!, pick = STRATEGIES[0]!, bv = -Infinity, pv = -Infinity;
+    const noisyV: number[] = [];
     STRATEGIES.forEach((s, i) => {
       const v = margins[s] / den;
       if (v > bv + 1e-12) { bv = v; best = s; }
       const noisy = v + this.sigma * gauss(this.seed, this.n, i);
+      noisyV.push(noisy);
       if (noisy > pv) { pv = noisy; pick = s; }
     });
+    // bit 16 (S6 option a): the current pick stays unless another beats it by more than PICK_HYSTERESIS (normalised units), so a tie does not flip it
+    if (this.n > 1 && (this.cp.defense.traits & 16) !== 0 && pick !== this.chosen && pv - noisyV[STRATEGIES.indexOf(this.chosen)]! <= PICK_HYSTERESIS) pick = this.chosen;
     this.chosen = pick;
     this.log.push({ tick: st.tick, wave: st.waves.idx, margins, best, pick });
   }

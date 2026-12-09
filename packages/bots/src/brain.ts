@@ -1,4 +1,4 @@
-import { FP, TPS, digLocked, blockedAt, downLeft, depotDrop, gatherTicks, converterRunnable, operated,playerCap, jobDone, jobOf, nextU32, outsideLines, outsidePerimeter, freeSlots, padCost, pointInPoly, safeRadius, type Compiled, type PadState, type Rng, type State, type Vec } from "@fo/sim";
+import { FP, TPS, digLocked, blockedAt, downLeft, depotDrop, gatherTicks, converterRunnable, operated,playerCap, jobDone, jobOf, nextU32, outsideLines, outsidePerimeter, freeSlots, padCost, pointInPoly, safeRadius, type Compiled, type PadState, type Rng, type SimEvent, type State, type Vec } from "@fo/sim";
 import { Nav, type Circle } from "./nav.js";
 import { DEFAULT_POLICIES, warlordCard, type Plan, type PlanStep, type Policies } from "./plan.js";
 import type { BotProfile, Strategy } from "./profiles.js";
@@ -45,6 +45,21 @@ const sideOf = (st: State, p: Vec): "n" | "e" | "s" | "w" => {
 };
 /** Guards bought before any tower (Batch 3: the guard post stands, hiring is the first purchase). */
 const FIRST_GUARDS = 2;
+/**
+ * Bit 16 (S6 option a, outpost-ops#521): a class bot that plays drones_first finishes its counter build before replacements. While the drone bay is unbought
+ * a replacement guard hire (a hire past the plan's quota) waits, because each purchase raises the bay's price on the shared defence count (+15%).
+ * Release: the bay is bought, no guard is standing, or the hold has run HOLD_MAX_S since the first replacement it held (the bay is out of reach: the bot
+ * must not leave the post empty for good). Medic and goal hires are not held.
+ */
+export const HOLD_MAX_S = 90;
+/**
+ * Bit 16 commitment (S6 option a): a judgment bot that has picked drones_first with the bay due and unbought keeps drones_first until the bay is bought, however
+ * the judge's later picks fall (the judge's model credits kill drops only, so at the next wave it rates the saving for the bay far below a tower buy: L21 judgment 5,
+ * gap 0.9). Released when the bay is bought or COMMIT_MAX_S after the commitment began (then the judge's pick rules again, and it is not renewed).
+ */
+export const COMMIT_MAX_S = 150;
+/** Bit 16: score of the trip to the gate for a dead guard's replacement (see score(), "Gate arrivals"). */
+export const ADMIT_REPLACEMENT = 76;
 /** Main goals that name a purchase (the plan marks its goal pad and chain as the goal path): a judgment bot buys toward them first. */
 const PURCHASE_GOALS: ReadonlySet<string> = new Set(["turret_level", "hire", "build"]);
 const count = (stack: readonly string[], res: string): number => { let n = 0; for (const s of stack) if (s === res) n++; return n; };
@@ -64,6 +79,21 @@ export class Brain {
   private held: Task | null = null;
   /** Hires bought per repeatable pad. */
   readonly hiresByPad: Record<string, number> = {};
+  /**
+   * Traits bit 16 (guards die, S6 outpost-ops#521): guards hired at each pad that have since died. A hire step counts the guards still standing
+   * (hires less these), so a death reopens the step and the bot hires a replacement. Stays empty with the bit off (a downed guard whose timer runs
+   * out also dies there, but the old rule never rehired it).
+   */
+  readonly lostByPad: Record<string, number> = {};
+  private readonly padOfHire = new Map<number, string>();
+  /** Tick of the first replacement hire held for the drone bay (see HOLD_MAX_S); null until one is. */
+  private holdSince: number | null = null;
+  /** Bit 16 commitment to the drone bay (COMMIT_MAX_S): the strategy kept over the judge's pick; commitDone once released, so it is not renewed. */
+  private commit: Strategy | undefined = undefined;
+  private commitSince = 0;
+  private commitDone = false;
+  /** combat.traits bit 16: guards die at 0 hp and each death sends one settler (sim combat.ts guardsDie). */
+  readonly guardsDie: boolean;
   private skip = new Set<string>();
   private wanderTick = 0;
   private wander = 0;
@@ -88,7 +118,8 @@ export class Brain {
     this.card = content ? warlordCard(cp.manifest as unknown as Manifest, content) : false;
     this.nav = new Nav(cp);
     this.pol = plan.policies ?? DEFAULT_POLICIES;
-    this.judge?.attach({ plan, hiresByPad: this.hiresByPad });
+    this.guardsDie = (cp.defense.traits & 16) !== 0;
+    this.judge?.attach({ plan, hiresByPad: this.hiresByPad, lostByPad: this.lostByPad });
     this.usesCapped = plan.steps.some((s) => Object.keys(s.cost).some((r) => cp.resources[r]?.cap !== null))
       || plan.barriers.some((b) => cp.resources[b.res]?.cap !== null);
     this.rings = cp.manifest.entities.flatMap((e) => (e.type === "barrier.line" && e.closed ? [e.sections.map((s) => ({ x: s.a[0] * FP, y: s.a[1] * FP }))] : []));
@@ -140,7 +171,19 @@ export class Brain {
     return st.pads.some((p) => p.done && want((this.cp.entityById[p.id] as { build?: string } | undefined)?.build ?? ""));
   }
 
-  private strat(): Strategy | undefined { return this.prof.strategy ?? this.judge?.chosen; }
+  private strat(): Strategy | undefined { return this.prof.strategy ?? (this.guardsDie && !this.prof.counterAware ? this.commit : undefined) ?? this.judge?.chosen; }
+
+  /** The drone bay's pad state. */
+  private bayPad(st: State): PadState | undefined { return st.pads.find((p) => (this.cp.entityById[p.id] as { build?: string } | undefined)?.build === "struct.barracks.t2"); }
+
+  /** Bit 16 commitment (COMMIT_MAX_S): latch when the judge picks drones_first with the bay due, unbought and buyable; release when it is bought or the time is up. */
+  private updateCommit(st: State): void {
+    if (!this.guardsDie || !this.judge || this.prof.counterAware || this.prof.strategy !== undefined || this.commitDone) return;
+    const bay = this.bayPad(st);
+    if (this.commit) {
+      if (!bay || bay.done || st.tick - this.commitSince > COMMIT_MAX_S * TPS) { this.commit = undefined; this.commitDone = true; }
+    } else if (this.judge.chosen === "drones_first" && bay && !bay.done && bay.visible && !bay.locked && this.droneDue(st)) { this.commit = "drones_first"; this.commitSince = st.tick; }
+  }
 
   private readonly pol: Policies;
   private readonly card: boolean;
@@ -155,9 +198,39 @@ export class Brain {
     const pad = st.pads.find((p) => p.id === s.pad);
     if (!pad) return true;
     if (s.repeat > 1 || this.cp.entityById[s.pad]?.type === "pad.hire" && (this.cp.entityById[s.pad] as { repeatable?: boolean }).repeatable) {
-      return (this.hiresByPad[s.pad] ?? 0) >= s.repeat;
+      return this.liveHires(s.pad) >= s.repeat;
     }
     return pad.done;
+  }
+
+  /** Hires at a pad still standing: every hire, less (bit 16 only) the guards from it that died. */
+  liveHires(pad: string): number { return (this.hiresByPad[pad] ?? 0) - (this.guardsDie ? this.lostByPad[pad] ?? 0 : 0); }
+
+  /** The run loop feeds each sim event here: hires per pad, and (bit 16) guard deaths per pad. */
+  noteEvent(e: SimEvent): void {
+    if (e.t === "hired") { this.hiresByPad[e.pad] = (this.hiresByPad[e.pad] ?? 0) + 1; this.padOfHire.set(e.resident, e.pad); }
+    else if (e.t === "guard_died" && this.guardsDie) { const pad = this.padOfHire.get(e.resident); if (pad !== undefined) this.lostByPad[pad] = (this.lostByPad[pad] ?? 0) + 1; }
+  }
+
+  /** Bit 16: a guard hire on the plan that this profile may buy is open (a settler admitted now would be trained as a guard). */
+  private replacementWanted(st: State): boolean {
+    return this.plan.steps.some((s) => s.kind === "hire" && this.cp.roles[(this.cp.entityById[s.pad] as { role?: { role: string } } | undefined)?.role?.role ?? ""]?.behavior === "guard"
+      && !this.stepDone(st, s) && !this.excludedByOnly(s) && !this.heldForBay(st, s));
+  }
+
+  /** Bit 16 (HOLD_MAX_S): this guard hire is a replacement that waits for the drone bay (class bots on drones_first; the tuner's counter-aware bot buys the counter first anyway). */
+  private heldForBay(st: State, s: PlanStep): boolean {
+    if (!this.guardsDie || this.prof.counterAware || this.strat() !== "drones_first") return false;
+    const e = this.cp.entityById[s.pad] as { type?: string; role?: { role: string } } | undefined;
+    if (e?.type !== "pad.hire" || this.cp.roles[e.role?.role ?? ""]?.behavior !== "guard") return false;
+    if ((this.hiresByPad[s.pad] ?? 0) < s.repeat) return false; // the plan's own hires are not replacements
+    if (this.prof.only !== undefined && this.prof.only !== "drones") return false;
+    if (this.prof.without === "drones") return false;
+    const bay = this.bayPad(st);
+    if (!bay || bay.done || !bay.visible || bay.locked) return false;
+    if (!st.residents.some((r) => r.status === "ok" && this.cp.roles[r.role]?.behavior === "guard")) return false;
+    this.holdSince ??= st.tick;
+    return st.tick - this.holdSince <= HOLD_MAX_S * TPS;
   }
 
   private whenHolds(st: State, s: PlanStep): boolean {
@@ -189,6 +262,7 @@ export class Brain {
   /** The first plan step that can take a payment now. */
   nextStep(st: State): { step: PlanStep; pad: PadState } | null {
     this.judge?.refresh(st);
+    this.updateCommit(st);
     let first: { step: PlanStep; pad: PadState } | null = null, best: { step: PlanStep; pad: PadState } | null = null, bk = Infinity;
     for (const s of this.plan.steps) {
       if (this.stepDone(st, s) || !this.whenHolds(st, s) || this.skip.has(s.pad)) continue;
@@ -197,6 +271,7 @@ export class Brain {
       if (!pad.visible || pad.locked) continue;
       // Help for the hurt jumps the defence ladder (R5 #26): a medic or med bay after every tower would never come.
       if (s.reason === "medical") return { step: s, pad };
+      if (this.heldForBay(st, s)) continue;
       first ??= { step: s, pad };
       if (this.ladderRank(s, st) < 0) { if (first.step === s) return first; continue; }
       const k = this.ladderKey(st, s, pad);
@@ -230,8 +305,8 @@ export class Brain {
     }
     if (e.type === "pad.hire") {
       if (this.cp.roles[e.role.role]?.behavior !== "guard") return -1;
-      if ((this.hiresByPad[s.pad] ?? 0) < FIRST_GUARDS && strat !== undefined) return 0;
-      return strat === undefined ? ((this.hiresByPad[s.pad] ?? 0) < FIRST_GUARDS ? 0 : 1) : strat === "guards_first" ? 1 : 2;
+      if (this.liveHires(s.pad) < FIRST_GUARDS && strat !== undefined) return 0;
+      return strat === undefined ? (this.liveHires(s.pad) < FIRST_GUARDS ? 0 : 1) : strat === "guards_first" ? 1 : 2;
     }
     if (e.type !== "pad.build") return -1;
     const tower = e.build.startsWith("struct.ranged_defense"), drones = e.build === "struct.barracks.t2";
@@ -243,12 +318,12 @@ export class Brain {
 
   /**
    * drones_first: the barracks Lv2 is bought ahead of the towers only while it is due. A strict wait for it starved the bot (Level 15: raiders were killing the
-   * guards-only bot while it saved for the 40 salvage upgrade, so it never reached the mite wave a drone troop beats): until a swarm wave is the next or live wave
-   * (or the level has none: today's order), the towers and further guards are bought meanwhile and the barracks comes after them.
+   * guards-only bot while it saved for the 40 salvage upgrade, so it never reached the mite wave a drone troop beats): until a swarm wave has started (S6: only waves
+   * already on screen are read, never the manifest's waves to come: the ruler leak test), the towers and further guards are bought meanwhile and the barracks
+   * comes after them. No state (the guide's arrow) keeps today's order.
    */
   private droneDue(st?: State): boolean {
-    if (!st || !this.cp.waves.some((w) => w.types.includes("hostile.swarmling"))) return true;
-    return (this.cp.waves[this.focusWave(st)]?.types ?? []).includes("hostile.swarmling");
+    return !st || this.swarmSeen(st);
   }
 
   /**
@@ -265,7 +340,7 @@ export class Brain {
     if (guardHire) {
       const g = this.cp.manifest.goal as { type: string; n?: number }, bossN = g.type === "boss" ? Number(g.n ?? 1) : 0;
       const cap = g.type === "boss" ? bossN : 0; // the card's boss count is the guards it asks for; none otherwise (the counters come first)
-      const hired = Object.entries(this.hiresByPad).reduce((a, [p, n]) => a + ((this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined)?.type === "pad.hire" && this.cp.roles[(this.cp.entityById[p] as { role: { role: string } }).role.role]?.behavior === "guard" ? n : 0), 0);
+      const hired = Object.keys(this.hiresByPad).reduce((a, p) => a + ((this.cp.entityById[p] as { type?: string; role?: { role: string } } | undefined)?.type === "pad.hire" && this.cp.roles[(this.cp.entityById[p] as { role: { role: string } }).role.role]?.behavior === "guard" ? this.liveHires(p) : 0), 0);
       if (hired < cap) return short ? 4 : 0;
       // a warlord on the card: the guards that kill it come right after the counters, before tower upgrades
       return short ? 4 : this.card ? 1 : undefined;
@@ -602,7 +677,19 @@ export class Brain {
     }
 
     // Gate arrivals.
-    if (st.gateQueue.length > 0 && cp.gate) T("admit", cp.manifest.goal.type === "population" ? 70 : 62);
+    if (st.gateQueue.length > 0 && cp.gate) {
+      const base = cp.manifest.goal.type === "population" ? 70 : 62;
+      if (!this.guardsDie) T("admit", base);
+      else {
+        // Bit 16 (S6): a settler admitted with no free slot only waits inside, so the trip waits for room (a roof still to buy or a population goal
+        // keeps the old rule). With room and a guard hire open, the settler is the dead guard's replacement: worth leaving a far-off fight for
+        // (over fight 66, pay 70 and post 70; under fight 85, the attackers at the base).
+        const room = freeSlots(st, cp) - st.residents.filter((r) => r.status === "waiting").length > 0;
+        const roof = cp.manifest.goal.type === "population" || this.plan.steps.some((s) => s.reason === "housing" && !this.stepDone(st, s));
+        if (room && this.replacementWanted(st)) T("admit", ADMIT_REPLACEMENT);
+        else if (room || roof) T("admit", base);
+      }
+    }
 
     // Barrier sections before and between waves.
     const nb = this.nextBarrier(st);
