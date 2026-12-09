@@ -156,6 +156,22 @@ export const housingSlots = (st: State, cp: Compiled): number =>
 export const freeSlots = (st: State, cp: Compiled): number => housingSlots(st, cp) - population(st);
 export const idleResidents = (st: State): ResidentState[] => st.residents.filter((r) => r.status === "ok" && r.role === "idle");
 
+/** The lowest index from 0 that is not in `held`. With no gaps that is how many there are, which is what the callers used to count. */
+export function lowestFree(held: Iterable<number>): number {
+  const taken = new Set(held);
+  let k = 0;
+  while (taken.has(k)) k++;
+  return k;
+}
+
+/**
+ * The post a guard takes when it is hired (or joins from a crew pod): the lowest index no other live guard of its role holds.
+ * It was the count of that role minus one, so after a death the new guard stood on the highest post a live guard held, and the dead guard's post stayed empty.
+ * A guard with no post counts as holding post 0, as `guardStep` walks it. With no gap this is the old count.
+ */
+export const freePost = (st: State, self: ResidentState): number =>
+  lowestFree(st.residents.filter((x) => x !== self && x.role === self.role).map((x) => x.assign.post ?? 0));
+
 export function newResident(st: State, pos: Vec, role: string, status: ResidentStatus, origin: ResidentState["origin"] = "start"): ResidentState {
   const r: ResidentState = {
     id: st.nextResidentId++,
@@ -169,7 +185,7 @@ export function newResident(st: State, pos: Vec, role: string, status: ResidentS
     assign: { from: null, to: null, node: null, post: null },
     acc: 0,
     timer: 0,
-    slot: st.residents.length,
+    slot: lowestFree(st.residents.map((x) => x.slot)), // the lowest free slot: after a death the resident count is a slot a live resident still holds
     frost: 0,
     origin,
   };

@@ -44,6 +44,8 @@ Renderers, bots and tools read state and events. Only `step` writes state.
 - Dig locks (`digLocked`, `armDigLocks`) wait for story cues. A cue change can make a rockslide undiggable.
 - Attackers choose a wall gap from a per-side list in `systems/wallgrid.ts`. Keep results identical when you optimise it.
 - `WavesState.quietUntil` blocks the next wave start after a clear. Check it when a wave seems late.
+- A guard's post index and a resident's slot are the lowest index no live one holds (`freePost`, `lowestFree` in `systems/common.ts`), never a count: after a death a count lands on a live resident. With no gap the result is the old count.
+- A guard outside the wall (a walk-up hired before it was inside, a sortie guard coming home) walks to its post through a gate (`boxedGatedMove` in `systems/guards.ts`). A straight `boxedMove` slid it along the wall to a corner for good.
 
 ## Where to read in big files
 - No file is over 800 lines. `compile.ts` is the largest at about 670 lines. Grep `export function compile(` and read with offset and limit.

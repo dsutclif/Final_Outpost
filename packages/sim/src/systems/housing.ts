@@ -3,7 +3,7 @@ import type { SimEvent } from "../events.js";
 import { FP, TPS, within, type Vec } from "../fixed.js";
 import { between } from "../rng.js";
 import type { ResidentState, State } from "../state.js";
-import { admitRecruit, freeSlots, moveAgent, newResident } from "./common.js";
+import { admitRecruit, freePost, freeSlots, moveAgent, newResident } from "./common.js";
 
 /** Waiting residents walk to the waiting area and move in as soon as a slot frees; releasing containers free their recruit. */
 export function stepHousing(st: State, cp: Compiled, out: SimEvent[]): void {
@@ -32,7 +32,7 @@ export function stepHousing(st: State, cp: Compiled, out: SimEvent[]): void {
       if (r.status === "waiting") { r.status = "ok"; out.push({ t: "moved_in", resident: r.id }); }
       r.role = c.joins.role;
       r.assign = { from: c.joins.from, to: c.joins.to, node: c.joins.node, post: null };
-      if (cp.roles[r.role]?.behavior === "guard") r.assign.post = st.residents.filter((x) => x.role === r.role).length - 1;
+      if (cp.roles[r.role]?.behavior === "guard") r.assign.post = freePost(st, r);
       out.push({ t: "joined", capture: c.id, resident: r.id, role: r.role });
     }
   }

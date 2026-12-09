@@ -2,7 +2,7 @@ import type { Compiled, CompiledEffect } from "../compile.js";
 import type { SimEvent } from "../events.js";
 import { FP, mulDiv, within, type Vec } from "../fixed.js";
 import type { PadState, State, StructureState } from "../state.js";
-import { hint, idleResidents, take } from "./common.js";
+import { freePost, hint, idleResidents, take } from "./common.js";
 import { coreFuelCap } from "./core.js";
 import { placeConverter } from "./converters.js";
 import { isAutomation, isDefence, isDroneBarracks, jobDone, jobOf, padCost } from "./economy.js";
@@ -104,7 +104,7 @@ function build(st: State, cp: Compiled, pad: PadState, e: HireEnt | BuildEnt, ou
     s.role = e.role.role;
     s.assign = { from: e.role.from ?? null, to: e.role.to ?? null, node: e.role.node ?? null, post: null };
     s.mode = "gather"; s.n = 0; s.carry = null; s.acc = 0; s.target = null;
-    if (cp.roles[s.role]?.behavior === "guard") s.assign.post = st.residents.filter((r) => r.role === s.role).length - 1;
+    if (cp.roles[s.role]?.behavior === "guard") s.assign.post = freePost(st, s);
     out.push({ t: "hired", pad: pad.id, resident: s.id, role: s.role });
     st.automation = (st.automation ?? 0) + 1;
   } else {
