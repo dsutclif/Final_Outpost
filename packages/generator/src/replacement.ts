@@ -34,6 +34,8 @@ export interface ChainIn {
   settlerInsideTicks: number;
   /** death -> admitted: `moved_in` for a walk-up level (1 tick), `recruit_arrived` for a gated level (the commander's next gate visit) */
   admitTicks: number;
+  /** gated paths only: death -> the commander is in pad range, when he first walks to the admit spot and then to the pad (S5 gate 1: the gated hire waits for this, not for the straight line to the pad). Default: tPad(padDistU). */
+  gatedPadTicks?: number;
   /** asap path: tick of the hire -> at the post (the new guard walks from where the settler stands, at guard speed, through the gate; the tool steps the route) */
   asapLegTicks: (hireTick: number) => number;
   /** inside path: hired just inside the wall -> at the post */
@@ -45,9 +47,10 @@ export interface ChainOut { hired: number; operational: number }
 /** Death -> hired and death -> operational in ticks, per path. asap = the commander pays the moment the pad takes it (post-fix: the guard then walks in); inside = he waits until the settler is inside the wall (+1 tick to step up). */
 export function chainTimes(c: ChainIn): Record<Path, ChainOut> {
   const tp = tPad(c.padDistU), pay = payTicks(c.price);
-  const hired = (from: number): number => Math.max(tp, from) + pay;
+  const hired = (from: number, atPad: number = tp): number => Math.max(atPad, from) + pay;
+  const tpG = c.gatedPadTicks ?? tp;
   const mk = (h: number, leg: number): ChainOut => ({ hired: h, operational: h + leg });
-  const asapW = hired(1), asapG = hired(c.admitTicks), inW = hired(c.settlerInsideTicks + 1), inG = hired(Math.max(c.admitTicks, c.settlerInsideTicks + 1));
+  const asapW = hired(1), asapG = hired(c.admitTicks, tpG), inW = hired(c.settlerInsideTicks + 1), inG = hired(Math.max(c.admitTicks, c.settlerInsideTicks + 1), tpG);
   return { spare: mk(hired(0), c.spareLegTicks), walkupAsap: mk(asapW, c.asapLegTicks(asapW)), walkupInside: mk(inW, c.insideLegTicks), gatedAsap: mk(asapG, c.asapLegTicks(asapG)), gatedInside: mk(inG, c.insideLegTicks) };
 }
 

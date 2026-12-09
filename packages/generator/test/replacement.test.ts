@@ -60,6 +60,13 @@ describe("chain formulas (S2 section 8)", () => {
     expect(w.walkupAsap.hired).toBe(49);
     expect(g.gatedInside.hired).toBe(600 + 33);
   });
+  it("gated: the commander walks to the admit spot first, so he reaches the pad later than the straight line (gate 1 fit: Level 10 gated asap, on pad 37 ticks, hired 69)", () => {
+    const g = chainTimes(chainIn({ admitTicks: 16, gatedPadTicks: 37 })), w = chainTimes(chainIn({ admitTicks: 16 }));
+    expect(g.gatedAsap.hired).toBe(37 + 33);          // waits for the trip, not for the 16 ticks of the straight line
+    expect(w.gatedAsap.hired).toBe(16 + 33);          // without gatedPadTicks: tPad(100) = 16, the old behaviour
+    expect(g.walkupAsap.hired).toBe(49);              // the walk-up path ignores it
+    expect(g.gatedInside.hired).toBe(462 + 1 + 33);   // inside: the settler's walk (+1) is longer than both
+  });
 });
 
 describe("settler states (sheet section 3)", () => {
