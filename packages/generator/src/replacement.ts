@@ -137,17 +137,18 @@ export interface RunCfg {
   m: LevelModel; fit: Fit; skill: number; option: Option;
   /** guards bought at level start (stand-in: guards first) */ g0: number;
   bank0: number; path: Path; chain: Record<Path, ChainOut>; padDistU: number; settlerInsideTicks: number; admitTicks: number;
-  /** measured kill -> pickup lag in seconds (median per level, tools/rates-s5-lag.ts) */ lagS: number;
+  /** kill -> pickup lag in seconds: ONE value for all levels (pooled median of the measured lags, tools/rates-s5-tables.ts incomeRule) */ lagS: number;
+  /** share of the drops the commander collects (default 1): the income haircut. One value for all levels; the measured 42-76% never-picked are the last wave's drops (the run ends first), see S5-REPORT.md */ pickShare?: number;
   /** commander pickup trips: seconds per trip and kills collected per trip (assumed until the lag tool measures them) */ pickupTripS?: number; killsPerTrip?: number;
   /** also buy the right counter's build (towers, drone bay, guards) from S4's need; false = guards and refills only (the guards_first arm) */ build?: boolean; tailS?: number;
 }
 export interface Purchase2 { n: number; kind: "guard" | "refill" | "tower" | "drone"; item: string; wave: number; qBefore: number; aBefore: number; price: number; asked: number; bought: number; needBy: number; afford: AffordFlag; shortfall: number }
-export interface WaveRun { wave: number; start: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[] }
+export interface WaveRun { wave: number; start: number; /** shared defence count at the wave start */ qStart: number; /** scrap collected (arrived after lag and haircut) up to the wave start */ collected: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[] }
 export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
 const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
 
 /** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands (towers: nearest chord start; none: the whole lane at the attacker's speed). */
-function approachS(m: LevelModel, tiers: number[], wave: Wave, att: string): number {
+export function approachS(m: LevelModel, tiers: number[], wave: Wave, att: string): number {
   const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
   let start = lane;
   m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
@@ -196,9 +197,9 @@ export function runLevel(cfg: RunCfg): LevelRun {
   const posts: (Guard | null)[] = [], tiers = m.towers.map(() => 0), liveBy: Record<string, number> = {};
   const ledger: Purchase2[] = [], settlers: Settler[] = [], gTimeline: { t: number; g: number }[] = [], kills: { t: number; type: string; wave: number }[] = [];
   const income: { t: number; v: number }[] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
-  let bay = false, q = 0, a = 0, scrap = cfg.bank0, next = 0, head = 0, prog = 0, incIdx = 0, wcur = -1, busyUntil = 0, nWant = 0, initLeft = cfg.g0, peak = 0;
+  let bay = false, q = 0, a = 0, got = 0, scrap = cfg.bank0, next = 0, head = 0, prog = 0, incIdx = 0, wcur = -1, busyUntil = 0, nWant = 0, initLeft = cfg.g0, peak = 0;
   let pending = null as { t: number; done: () => void } | null;
-  const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [] }));
+  const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, qStart: 0, collected: 0, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [] }));
   const live = (): number => posts.filter(Boolean).length, op = cfg.option, leg = cfg.chain[cfg.path].operational - cfg.chain[cfg.path].hired;
   const asap = cfg.path === "walkupAsap" || cfg.path === "gatedAsap";
   const sample = (t: number): void => { const g = live(); if (!gTimeline.length || gTimeline[gTimeline.length - 1]!.g !== g) gTimeline.push({ t, g }); peak = Math.max(peak, g); if (wcur >= 0) wr[wcur]!.gMin = Math.min(wr[wcur]!.gMin, g); };
@@ -214,8 +215,8 @@ export function runLevel(cfg: RunCfg): LevelRun {
     scrap -= price; busyUntil = bought; pending = { t: bought, done };
   };
   for (let t = 0; t <= horizon; t += dt) {
-    while (wcur + 1 < ws.length && ws[wcur + 1]!.t <= t + 1e-9) { if (wcur >= 0) wr[wcur]!.gEnd = live(); wcur++; const w = wr[wcur]!; w.gStart = live(); w.gMin = live(); w.scrapAtStart = scrap; }
-    while (incIdx < income.length && income[incIdx]!.t <= t) { scrap += income[incIdx]!.v; if (wcur >= 0) wr[wcur]!.income += income[incIdx]!.v; incIdx++; }
+    while (wcur + 1 < ws.length && ws[wcur + 1]!.t <= t + 1e-9) { if (wcur >= 0) wr[wcur]!.gEnd = live(); wcur++; const w = wr[wcur]!; w.gStart = live(); w.gMin = live(); w.scrapAtStart = scrap; w.qStart = q; w.collected = got; }
+    while (incIdx < income.length && income[incIdx]!.t <= t) { scrap += income[incIdx]!.v; got += income[incIdx]!.v; if (wcur >= 0) wr[wcur]!.income += income[incIdx]!.v; incIdx++; }
     for (let i = walking.length - 1; i >= 0; i--) if (walking[i]!.t <= t) { const j = freePostIdx(posts); posts[j] = walking[i]!.g; walking.splice(i, 1); sample(t); }
     if (pending && pending.t <= t) { const p = pending; pending = null; p.done(); }
     while (next < arr.length && arr[next]!.t <= t + 1e-9) { liveBy[arr[next]!.type] = (liveBy[arr[next]!.type] ?? 0) + 1; next++; }
@@ -235,7 +236,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
       const need = (1 - prog) / r;
       if (need > left) { prog += r * left; left = 0; break; }
       left -= need; prog = 0; head++; liveBy[x.type]!--; kills.push({ t: t + dt - left, type: x.type, wave: x.wave }); wr[x.wave]!.kills++;
-      income.push({ t: t + dt - left + cfg.lagS, v: DROPS[x.type] ?? 0 });
+      income.push({ t: t + dt - left + cfg.lagS, v: (DROPS[x.type] ?? 0) * (cfg.pickShare ?? 1) });
     }
     if (t >= busyUntil && !pending) {
       const wi = Math.max(0, wcur), h = hireQ.find((x) => (asap ? x.s.admitted + 1 / TPS : x.s.inside + 1 / TPS) <= t);
@@ -251,7 +252,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
         }
       } else if (initLeft > 0) {
         const pr = priceAt(m, gpad, q);
-        if (scrap >= pr) buy(t, "guard", gpad, pr, 0, 0, () => { initLeft--; q++; a++; walking.push({ t, g: { hp: hp0, price: pr } }); });
+        if (scrap >= pr) buy(t, "guard", gpad, pr, 0, ws[0]!.t, () => { initLeft--; q++; a++; walking.push({ t, g: { hp: hp0, price: pr } }); });
       } else if (nWant < wants.length) {
         const w = wants[nWant]!, pr = priceAt(m, w.padId, q);
         if (scrap >= pr) { nWant++; buy(t, w.kind, w.item, pr, w.wave, w.needBy, () => { q++; if (w.kind !== "drone") a++; if (w.kind === "guard") walking.push({ t, g: { hp: hp0, price: pr } }); else if (w.kind === "drone") bay = true; else { const k = m.towers.findIndex((tp) => tp.ids.includes(w.padId)); tiers[k] = (tiers[k] ?? 0) + 1; } }); }
@@ -273,4 +274,28 @@ export function runLevel(cfg: RunCfg): LevelRun {
   const medic = m.cp.entityById["medic_hire"] ? padPrice(m, "medic_hire", q, a) : 0, tw = m.towers.find((t) => t.ids[0])?.ids[0];
   return { option: JSON.stringify(op), waves: wr, ledger, settlers, gTimeline, kills, peak, spentRefillsTotal: ledger.filter((p) => p.kind === "refill").reduce((s, p) => s + p.price, 0),
     buildCostTotal: ledger.filter((p) => p.kind !== "refill").reduce((s, p) => s + p.price, 0), qEnd: q, aEnd: a, nextTower: tw ? priceAt(m, tw, q) : 0, nextMedic: medic };
+}
+
+// ---------- 7. afford flags for the S4 tower windows (replaces S4's `afford-unchecked`) ----------
+/** Scrap on hand at time t, rebuilt from a finished run: bank + income that has arrived (kill + lag, x haircut) - every purchase asked by t, except those `skip` names (the counterfactual "this wave's build had not been bought yet"). */
+export function scrapAt(run: LevelRun, cfg: Pick<RunCfg, "bank0" | "lagS" | "pickShare">, t: number, skip: (p: Purchase2) => boolean = () => false): number {
+  let s = cfg.bank0;
+  for (const k of run.kills) if (k.t + cfg.lagS <= t + 1e-9) s += (DROPS[k.type] ?? 0) * (cfg.pickShare ?? 1);
+  for (const p of run.ledger) if (p.asked <= t + 1e-9 && !skip(p)) s -= p.price;
+  return s;
+}
+/** The first time `budget(t)` covers `cost` (scan over the moments income arrives or a purchase is asked); Infinity when it never does inside the run. */
+export function timeToCover(run: LevelRun, cfg: Pick<RunCfg, "bank0" | "lagS" | "pickShare">, skip: (p: Purchase2) => boolean, cost: number, from = 0): number {
+  const ts = [from, ...run.kills.map((k) => k.t + cfg.lagS), ...run.ledger.map((p) => p.asked)].filter((t) => t >= from).sort((x, y) => x - y);
+  for (const t of ts) if (scrapAt(run, cfg, t, skip) >= cost - 1e-9) return t;
+  return Infinity;
+}
+/** Afford check of one wave's tower build: `steps` further tower steps (price at the shared count the wave's own purchases start from), all bought one trip each (runLevel's one-leg-per-purchase assumption), against the wave's `needBy`.
+ * Budget = scrap if no build want of this wave or a later one had been bought (refills and earlier waves' build stay spent). Returns the bought-at time and the shortfall in seconds (Infinity: never inside the run). */
+export function affordSteps(m: LevelModel, run: LevelRun, cfg: RunCfg, wi: number, order: { padId: string }[], have: number, steps: number, q0: number, needBy: number): { flag: AffordFlag; shortfall: number; boughtAt: number; cost: number } {
+  if (steps <= 0) return { flag: "afford-ok", shortfall: 0, boughtAt: 0, cost: 0 };
+  let cost = 0, pay = 0;
+  for (let j = 0; j < steps; j++) { const pr = priceAt(m, order[have + j]?.padId ?? order[order.length - 1]!.padId, q0 + j); cost += pr; pay += (tPad(cfg.padDistU) + payTicks(pr)) / TPS; }
+  const t = timeToCover(run, cfg, (p) => p.kind !== "refill" && p.kind !== "guard" && p.wave >= wi, cost), boughtAt = t + pay, af = affordRow(needBy, boughtAt);
+  return { flag: af.flag, shortfall: af.shortfall, boughtAt, cost };
 }

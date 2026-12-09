@@ -6,7 +6,7 @@ import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
 import { defaultFit, levelModel, type LevelModel } from "../src/windows.js";
-import { affordRow, busyFlag, chainTimes, drain, freePostIdx, guardLifetimeSec, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
+import { affordRow, affordSteps, scrapAt, timeToCover, busyFlag, chainTimes, drain, freePostIdx, guardLifetimeSec, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
 
 // Calculator C (defend rates plan S5, outpost-ops#520): hand-computed values first, then Level 10 of the pack.
 const L10 = (): LevelModel => {
@@ -136,5 +136,29 @@ describe("runLevel on Level 10 (smoke: deterministic, deaths cost scrap, option 
   it("(c) never charges more than (a) for the same refills", () => {
     const a = runLevel(cfg(OPTIONS[0]!.o)), c = runLevel(cfg(OPTIONS[6]!.o));
     if (a.spentRefillsTotal > 0) expect(c.spentRefillsTotal).toBeLessThanOrEqual(a.spentRefillsTotal);
+  });
+});
+
+describe("income haircut and afford flags on Level 10 (S5 tables)", () => {
+  const m = L10(), fit = defaultFit(), chain = chainTimes(chainIn());
+  const cfg = (extra: object = {}) => ({ m, fit, skill: 0.982, option: OPTIONS[0]!.o, g0: 3, bank0: 10, path: "walkupInside" as const, chain, padDistU: 100, settlerInsideTicks: 462, admitTicks: 1, lagS: 34.3, ...extra });
+  it("pickShare scales the income: half the share, half the collected scrap by the last wave start", () => {
+    const full = runLevel(cfg()), half = runLevel(cfg({ pickShare: 0.5 })), last = (r: ReturnType<typeof runLevel>) => r.waves[r.waves.length - 1]!.collected;
+    expect(last(full)).toBeGreaterThan(0);
+    expect(last(half)).toBeLessThan(last(full) * 0.75);
+    expect(full.waves.every((w, i) => i === 0 || w.collected >= full.waves[i - 1]!.collected)).toBe(true);
+  });
+  it("scrapAt rebuilds bank + arrived income - asked purchases; timeToCover is monotone in the cost", () => {
+    const c = cfg(), r = runLevel(c);
+    expect(scrapAt(r, c, 0)).toBe(10 - r.ledger.filter((p) => p.asked <= 0).reduce((s, p) => s + p.price, 0));
+    const t5 = timeToCover(r, c, () => false, 5), t60 = timeToCover(r, c, () => false, 60);
+    expect(t60).toBeGreaterThanOrEqual(t5);
+  });
+  it("affordSteps: zero steps is afford-ok; a cost beyond all income is afford-late with an infinite shortfall", () => {
+    const c = cfg(), r = runLevel(c), order = [{ padId: m.towers[0]!.ids[0]! }];
+    expect(affordSteps(m, r, c, 1, order, 0, 0, 0, 80).flag).toBe("afford-ok");
+    const huge = affordSteps(m, r, { ...c, bank0: 0, lagS: 34.3 }, 1, order, 0, 400, 0, 80);
+    expect(huge.flag).toBe("afford-late");
+    expect(huge.shortfall).toBe(Infinity);
   });
 });
