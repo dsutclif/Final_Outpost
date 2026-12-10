@@ -364,7 +364,13 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     P[ty] = { ...d, fire: Math.min(d.walk, sr / a.speed), cmdAtBase: gc - G.baseRange <= sr, dronesAtGate: bg + G.stand - G.ring <= sr, dronesAtBase: G.barracksCore - G.ring <= sr,
       guardsAtBase: G.sortie || gc - G.postOffset <= sr, dronesChase: kps(m, "drone.l2", ty) > 0, shoots: sr > 0 };
   }
-  const arrive = (j: number) => j * gap, gateT = (j: number) => arrive(j) + P[seq[j]!]!.walk, fireT = (j: number) => gateT(j) - P[seq[j]!]!.fire;
+  // S7 drones step 5, arrival by lane speed (checked rule: every attacker walks the lane from the spawn line at its own speed; Level 10 lane 635: swarmling 10.2 s,
+  // creature 14.4 s, raider 17.6 s to the gate, DRONES-REPORT Step 3): zone entry = spawn + laneLen / speed - walk, so gateT = spawn + laneLen / speed (the real
+  // gate time), shifted so the first entry is 0 (a single-type wave is unchanged). The queue is served in entry order (`ord`); the gate keeps body order by spawn index.
+  const laneL = m.inp.laneLen[wave.lane] ?? 600, E = seq.map((ty, j) => j * gap + laneL / m.attackers[ty]!.speed - P[ty]!.walk);
+  let e0 = Infinity; for (const e of E) e0 = Math.min(e0, e);
+  const arrive = (j: number) => E[j]! - e0, gateT = (j: number) => arrive(j) + P[seq[j]!]!.walk, fireT = (j: number) => gateT(j) - P[seq[j]!]!.fire;
+  const ord = [...Array(N).keys()].sort((x, y) => arrive(x) - arrive(y) || x - y);
   const byFire = [...Array(N).keys()].sort((x, y) => fireT(x) - fireT(y));
   const atGate: Record<string, number[]> = Object.fromEntries(types.map((ty) => [ty, [...Array(N).keys()].filter((j) => seq[j] === ty).sort((x, y) => gateT(x) - gateT(y))]));
   const gp: Record<string, number> = Object.fromEntries(types.map((ty) => [ty, 0])), bp: Record<string, number> = Object.fromEntries(types.map((ty) => [ty, 0]));
@@ -397,11 +403,11 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   const cmdShot: Record<string, { landed: number; period: number }> = {};
   for (const ty of types) { const ab = m.pt.rows.find((r) => r.unit === "commander" && r.attacker === m.attackers[ty]?.id)?.absorbed; if (ab && ab.shotsPerSec > 0) cmdShot[ty] = { landed: ab.shotLanded, period: 1 / ab.shotsPerSec }; }
   for (let i = 0; i < dA; i++) addDrone();
-  const prey = [...Array(N).keys()].filter((j) => P[seq[j]!]!.dronesChase); let preyIn = 0, preyHead = 0, preyProg = 0;
+  const prey = ord.filter((j) => P[seq[j]!]!.dronesChase); let preyIn = 0, preyHead = 0, preyProg = 0;
   const kill = (j: number, at: number): void => { const ty = seq[j]!; if (state[j] === 1) nGate[ty]!--; else if (state[j] === 2) { nBase[ty]!--; freeSlot(j); } state[j] = 3; live--; liveBy[ty]!--; lastKill = Math.max(lastKill, at); };
   const horizon = N * gap + 4000;
   while (head < N && t < horizon) {
-    while (next < N && arrive(next) <= t + 1e-9) { liveBy[seq[next]!]!++; next++; live++; }
+    while (next < N && arrive(ord[next]!) <= t + 1e-9) { liveBy[seq[ord[next]!]!]!++; next++; live++; }
     peakLive = Math.max(peakLive, live);
     while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; nextShot[j] = fireT(j); shotSet[j] = t; shooters.push(j); } }
     for (const ty of types) {
@@ -521,20 +527,21 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     const cmdOn = p.commander && (m.cmdFightsDown || t >= cDownUntil);
     const pc: Plan = { ...p, guards: guardsOn ? up : p.guards, commander: cmdOn, ...(dronesOn ? { dronesNow: dA } : {}) };
     let left = dt;
-    while (left > 1e-12 && head < N && arrive(head) <= t + dt) {
-      if (state[head] === 3) { head++; prog = 0; continue; } // killed by the drones' prey clock
+    while (left > 1e-12 && head < N && arrive(ord[head]!) <= t + dt) {
+      const j = ord[head]!; // the queue head in entry order
+      if (state[j] === 3) { head++; prog = 0; continue; } // killed by the drones' prey clock
       // reach lead (S7 fix D): the guards cannot hit an attacker that outranges them until leadEnd; the rest of the plan serves it meanwhile (or it waits)
-      const ty = seq[head]!, now = t + (dt - left), leadEnd = arrive(head) + gf[ty]!.serveDelay;
+      const ty = seq[j]!, now = t + (dt - left), leadEnd = arrive(j) + gf[ty]!.serveDelay;
       if (guardsOn && pc.guards > 0 && now < leadEnd - 1e-9) {
         const rl = rate(m, fit, skill, { ...pc, guards: 0 }, ty, t, only, wave.lane), span = Math.min(left, leadEnd - now);
-        if (rl > 0 && (1 - prog) / rl <= span) { left -= (1 - prog) / rl; prog = 0; kill(head, t + (dt - left)); head++; continue; }
+        if (rl > 0 && (1 - prog) / rl <= span) { left -= (1 - prog) / rl; prog = 0; kill(j, t + (dt - left)); head++; continue; }
         if (rl > 0) prog += rl * span;
         left -= span; continue;
       }
       const r = rate(m, fit, skill, pc, ty, t, only, wave.lane);
       if (r <= 0) { unserved++; head++; continue; }
       const need = (1 - prog) / r;
-      if (need <= left) { left -= need; prog = 0; kill(head, t + (dt - left)); head++; } else { prog += r * left; left = 0; }
+      if (need <= left) { left -= need; prog = 0; kill(j, t + (dt - left)); head++; } else { prog += r * left; left = 0; }
     }
     t += dt;
   }

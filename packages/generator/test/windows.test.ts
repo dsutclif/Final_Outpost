@@ -212,11 +212,11 @@ describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
     expect(runWave(m31, on, 1, g3(m31), waveOf(m31, 1, 1, 3), "guard").guardsLost).toBe(3);
   });
   it("traits 15 (down and heal): the size search to x256 finishes (steps with no guard standing skip the shot clocks) and gives the S7 fix B/D value", () => {
-    expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(1.55, 1); // 1.65 before the volley at the commander's rise (drones step 3), 1.55 before the drones step 2 (commander at the base while attackers are inside), 2.35 before the one gate pool; sim 3.51
+    expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(1.85, 1); // drones step 5, arrival by lane speed: the 2 swarmlings and 3 creatures reach the gate 7.4 s and 3.2 s before the raiders (lane 635: 10.2 / 14.4 / 17.6 s) and meet the guards first, as in the sim (swarmlings 9.5-10.4 s, creatures 12.6-14.6 s); 1.55 before it; 1.65 before the volley at the commander's rise (drones step 3), 1.55 before the drones step 2 (commander at the base while attackers are inside), 2.35 before the one gate pool; sim 3.51
   });
-  it("on by default, Level 10 raider wave 1, traits 31 (S7 P1-a): the tower window opens at 0.58 / 0.65 / 0.68 spawns/s (Cadet / Pilot / Captain), so [Cadet / 1.25, Captain x 1.25] holds the sim's 0.63", () => {
+  it("on by default, Level 10 raider wave 1, traits 31 (S7 P1-a): the tower window opens at 0.56 / 0.65 / 0.68 spawns/s (Cadet / Pilot / Captain), so [Cadet / 1.25, Captain x 1.25] holds the sim's 0.63", () => {
     const fit = defaultFit(), [cadet, pilot, cap] = [0.914, 0.982, 1].map((sk) => windowOf(m31, fit, sk, 1, "tower").lambdaLow ?? NaN) as [number, number, number];
-    expect([cadet, pilot, cap].map((x) => Math.round(x * 100) / 100)).toEqual([0.58, 0.65, 0.68]);
+    expect([cadet, pilot, cap].map((x) => Math.round(x * 100) / 100)).toEqual([0.56, 0.65, 0.68]); // Cadet 0.58 before drones step 5 (arrival by lane speed: the swarmlings and creatures reach the commander 3-7 s before the raiders instead of waiting behind them in manifest order)
     expect(cadet / 1.25).toBeLessThan(0.63);
     expect(cap * 1.25).toBeGreaterThan(0.63);
   });
