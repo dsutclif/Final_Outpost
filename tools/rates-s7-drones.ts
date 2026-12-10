@@ -5,7 +5,7 @@
 //   pnpm exec vite-node tools/rates-s7-drones.ts -- --level 10 --wave 1 --bot drones_first --size 1.9 --gap 0.1 --seeds 1,2,3 --traits 31 [--out file.json]
 import { readFileSync, writeFileSync } from "node:fs";
 import { content } from "../packages/content/src/index.js";
-import { onlyProfile, playBot, strategyProfile } from "../packages/bots/src/index.js";
+import { commanderOnlyProfile, onlyProfile, playBot, strategyProfile } from "../packages/bots/src/index.js";
 import { repin } from "../packages/rater/src/index.js";
 import { cutToWave } from "../packages/generator/src/defendProbe.js";
 import { defendLevelRules, scaleShaped } from "../packages/generator/src/defendTune.js";
@@ -33,7 +33,7 @@ const n = Object.values(counts).reduce((a, b) => a + b, 0), gap = Number((x["wav
 const lastT = Math.max(...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
 const maxTicks = Math.round((lastT + n * gap + 900) * TPS);
 const swarm = String(w0["shape"] ?? "") === "swarm";
-const profile = bot === "drones_first" && swarm ? strategyProfile("drones_first") : onlyProfile(bot.replace("_first", "") as any);
+const profile = bot === "commander" ? commanderOnlyProfile() : bot === "drones_first" && swarm ? strategyProfile("drones_first") : onlyProfile(bot.replace("_first", "") as any);
 
 const cp = compile(x as any);
 const D = cp.defense, postOff = D.postOffset, arrive = cp.residents.arrive;

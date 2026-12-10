@@ -212,6 +212,6 @@ describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
     expect(runWave(m31, on, 1, g3(m31), waveOf(m31, 1, 1, 3), "guard").guardsLost).toBe(3);
   });
   it("traits 15 (down and heal): the size search to x256 finishes (steps with no guard standing skip the shot clocks) and gives the S7 fix B/D value", () => {
-    expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(1.55, 1); // 2.35 before the one gate pool (S7 fix B, gate pool and off-lane towers)
+    expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(1.65, 1); // 1.55 before the drones step 2 (commander at the base while attackers are inside), 2.35 before the one gate pool; sim 3.51
   });
 });
