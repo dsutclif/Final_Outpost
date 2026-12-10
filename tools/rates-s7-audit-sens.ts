@@ -11,7 +11,7 @@ import { OPTIONS, PICKUP_TRIP_S, runLevel, type RunCfg } from "../packages/gener
 import { fit as chainFit, parse as chainParse } from "./rates-s5-walk.js";
 
 const chainRuns = chainParse("C:/Users/dougl/fo-tune-data/defend-rates/S5/chain-merged.txt"), fit = defaultFit();
-const variants: [string, Partial<RunCfg>][] = process.env["TRIPS"] ? process.env["TRIPS"]!.split(",").map((s) => [`trip ${s}`, { pickupTripS: Number(s) }] as [string, Partial<RunCfg>]) : [["base", {}], ["kpt48", { killsPerTrip: 48 }], ["kpt10", { killsPerTrip: 10 }], ["trip x4", { pickupTripS: (4 * 2 * 90) / 155 }], ["tail 4000", { tailS: 4000 }]];
+const variants: [string, Partial<RunCfg>][] = process.env["TRIPS"] ? process.env["TRIPS"]!.split(",").map((s) => [`trip ${s}`, { pickupTripS: Number(s), ...(process.env["KPT"] ? { killsPerTrip: Number(process.env["KPT"]) } : {}) }] as [string, Partial<RunCfg>]) : [["base", {}], ["kpt48", { killsPerTrip: 48 }], ["kpt10", { killsPerTrip: 10 }], ["trip x4", { pickupTripS: (4 * 2 * 90) / 155 }], ["tail 4000", { tailS: 4000 }]];
 for (const [lv, g0] of [["010", 3], ["015", 4], ["021", 3]] as [string, number][]) {
   const m0 = repin(JSON.parse(readFileSync(`levels/packs/s1/s1-L${lv}.json`, "utf8"))) as any, cp = compile(m0), m = levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: `s1-L${lv}` }), `s1-L${lv}`), L = Number(lv);
   const rs = chainRuns.filter((r) => r.L === L && r.arm === "walkup" && r.keep === 0), D = Math.min(...rs.map((r) => r.D));
