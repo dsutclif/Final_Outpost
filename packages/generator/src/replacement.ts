@@ -11,7 +11,7 @@
 //  - a replacement takes the lowest free post of its role (common.ts freePost), not necessarily the dead guard's.
 //  - drops per kill: creature 3, raider 4, swarmling 1, warlord 12, boss 36 (enemies.json:2-6); only the commander collects, by walking within 90 u (player.ts:202-209).
 import { padCost, TPS, type State } from "@fo/sim";
-import { needOf, priceAt, rightOf, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
+import { needOf, priceAt, rightOf, towerOn, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
 
 type PadEnt = Parameters<typeof padCost>[2];
 
@@ -180,11 +180,14 @@ export interface WaveRun { wave: number; start: number; /** shared defence count
 export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
 const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
 
-/** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands (towers: nearest chord start; none: the whole lane at the attacker's speed). */
+/** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands. Towers: any tower whose range meets the path, whatever lane its pad is
+ * tagged with (windows.ts towerOn; defense.ts: a tower shoots the nearest attacker in range). s runs from the gate outward, so an attacker walking in from the spawn
+ * first meets a chord at its spawn-side end `hi`: walk = len - hi (S7 audit: the old `lo` was the gate-side end, 0 u on every wave of Levels 10/15/21 against 204-388 u).
+ * A tower that reaches only the gate or the walk in meets it at the gate (the whole lane). None: the whole lane at the attacker's speed. */
 export function approachS(m: LevelModel, tiers: number[], wave: Wave, att: string): number {
-  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
+  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.paths?.[wave.lane]?.len || (m.inp.laneLen[wave.lane] ?? 600);
   let start = lane;
-  m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
+  m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) start = Math.min(start, Math.max(0, lane - Math.min(lane, g.hi))); });
   return start / a.speed;
 }
 const gateArrivalS = (m: LevelModel, wave: Wave, att: string): number => (m.inp.laneLen[wave.lane] ?? 600) / m.attackers[att]!.speed;
