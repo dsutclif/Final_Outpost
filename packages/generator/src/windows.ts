@@ -530,11 +530,13 @@ export interface ScanRow {
   peakLive: number; /** attackers on the road before coverage, lambda x approach time (capped by the block) */ lWalk: number; /** lWalk + queue backlog (inferred: no carry from the previous wave) */ lPeak: number;
   /** seconds until 200 live (sheet B2): (200 - lWalk) / (lambda - K); Infinity when kills keep up */ tCap: number; guardsLost: number;
 }
-/** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers on its path: nearest chord start; no tower: the whole lane). */
+/** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers on its path; no tower: the whole lane). s runs from the gate
+ * outward, so an attacker walking in from the spawn (s = lane length) first meets a chord at its spawn-side end `hi`: the walk is lane - hi (audit row 58, as
+ * replacement.ts approachS since 7f55979c; the old `max(0, lo)` was 0 u on every wave, against a real walk of 204-388 u). */
 function approachS(m: LevelModel, p: Plan, wave: Wave, att: string): number {
-  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
+  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.paths?.[wave.lane]?.len || (m.inp.laneLen[wave.lane] ?? 600);
   let start = lane;
-  m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) start = Math.min(start, Math.max(0, g.lo)); });
+  m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) start = Math.min(start, Math.max(0, lane - Math.min(lane, g.hi))); });
   return start / a.speed;
 }
 /** The class at its cap, for the live-count estimate when it cannot hold the wave. */
@@ -556,12 +558,19 @@ export function scanRow(m: LevelModel, fit: Fit, skill: number, wi: number, cls:
   return { gapTicks, lambda, counts: wave.counts.reduce((s, [, n]) => s + n, 0), units: need.units, feasible: need.feasible, extra, cost, peakLive: o.peakLive, lWalk, lPeak: lWalk + o.peakLive,
     tCap: lambda > K ? Math.max(0, LIVE_CAP - lWalk) / (lambda - K) : Infinity, guardsLost: o.guardsLost };
 }
-/** Units of `cls` that the other waves on the same lane force under the right-counter plan (sheet B4 F_-w): the largest Need_R among them. Guards: 0 (replacements are S5's). */
+/** Units of `cls` that the other waves force under the right-counter plan (sheet B4 F_-w): the largest Need_R among them. Towers: only the purchase steps whose tower
+ * reaches this wave's path at its tier count (`towerReaches`, as `rate` and `towerOrder`; audit row 59: the old test matched the other wave's lane tag). Guards: 0 (replacements are S5's). */
 export function forcedUnits(m: LevelModel, fit: Fit, skill: number, wi: number, cls: DefenceClass): number {
   if (cls === "guard") return 0;
-  const lane = waveOf(m, wi).lane, ws = m.cp.manifest.waves as unknown[];
+  const lane = waveOf(m, wi).lane, ws = m.cp.manifest.waves as unknown[], ranges = m.inp.towerRange ?? [];
   let f = 0;
-  for (let j = 0; j < ws.length; j++) { if (j === wi) continue; const w = waveOf(m, j); if (rightOf(w) !== cls || (cls === "tower" && w.lane !== lane)) continue; f = Math.max(f, needOf(m, fit, skill, w, cls, 0).units); }
+  for (let j = 0; j < ws.length; j++) {
+    if (j === wi) continue; const w = waveOf(m, j); if (rightOf(w) !== cls) continue;
+    const need = needOf(m, fit, skill, w, cls, 0);
+    if (cls !== "tower") { f = Math.max(f, need.units); continue; }
+    let u = 0; m.towers.forEach((tp, i) => { const tier = need.plan.towers[i] ?? 0; if (tier > 0 && towerReaches(m, tp, lane, ranges[tier - 1] ?? 0)) u += tier; });
+    f = Math.max(f, u);
+  }
   return f;
 }
 
