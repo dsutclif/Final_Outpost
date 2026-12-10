@@ -162,7 +162,9 @@ export interface RunCfg {
   bank0: number; path: Path; chain: Record<Path, ChainOut>; padDistU: number; settlerInsideTicks: number; admitTicks: number;
   /** kill -> pickup lag in seconds: ONE value for all levels (pooled median of the measured lags, tools/rates-s5-tables.ts incomeRule) */ lagS: number;
   /** share of the drops the commander collects (default 1): the income haircut. One value for all levels; the measured 42-76% never-picked are the last wave's drops (the run ends first), see S5-REPORT.md */ pickShare?: number;
-  /** commander pickup trips: seconds per trip and kills collected per trip (assumed until the lag tool measures them) */ pickupTripS?: number; killsPerTrip?: number;
+  /** commander pickup trips: seconds per trip and kills collected per trip. The sim takes every drop within 90 u in one tick (player.ts pickDrops), so a trip costs its walk, not its kill count.
+   * killsPerTrip default 48: measured (S7 fixed-input audit, S5 raw runs, 45 runs, 227 trips = delayed picks split at gaps over 5 s; kills = picked scrap / scrap per kill;
+   * 46-61 for split gaps of 2-10 s). S5's "66 a trip" was scrap per trip, not kills. pickupTripS default 2 x 90 u / 155 u/s is still assumed (no commander positions logged). */ pickupTripS?: number; killsPerTrip?: number;
   /** also buy the right counter's build (towers, drone bay, guards) from S4's need; false = guards and refills only (the guards_first arm) */ build?: boolean; tailS?: number;
   /** how the attackers' fire lands on the guards (S7 fix D). "shots" (default): each live attacker fires a shot at its arrival (loaded) and then every shot period,
    * on the front guard, which falls at its hp; the guards cannot kill an attacker that outranges them until its reach lead has passed (`guardFireOf`).
@@ -312,7 +314,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
   }
   wr[Math.max(0, wcur)]!.gEnd = live();
   // wave summaries: refills spent by asked-in-wave, busy seconds, flags
-  const tripS = cfg.pickupTripS ?? (2 * 90) / 155, perTrip = cfg.killsPerTrip ?? 20;
+  const tripS = cfg.pickupTripS ?? (2 * 90) / 155, perTrip = cfg.killsPerTrip ?? 48;
   wr.forEach((w, i) => {
     const end = ws[i + 1]?.t ?? horizon, mine = ledger.filter((p) => p.asked >= w.start && p.asked < end), ks = kills.filter((k) => k.wave === i);
     w.windowS = Math.max(0, (ks.length ? Math.max(...ks.map((k) => k.t)) : w.start) - w.start);
