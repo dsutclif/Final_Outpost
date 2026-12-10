@@ -58,13 +58,13 @@ function droneStates(st: State): { id: number; pos: { x: number; y: number }; s:
 }
 const tally = (ds: { s: DState }[]): Record<DState, number> => { const c = { ring: 0, returning: 0, chasing: 0, attacking: 0 }; for (const d of ds) c[d.s]++; return c; };
 
-interface ShotLog { seed: number; s: number; target: string; drones: Record<DState, number> & { alive: number }; preyOut: number; preyIn: number; raidersIn: number; cmdStunned: boolean; dCore: number; dBarracks: number; nearestDrone: number | null; nearestState: DState | null; nearestDRing: number | null; nearestRingPt: number; occupiedRingPts: number; nearestOccupiedRingPt: number | null }
+interface ShotLog { seed: number; s: number; target: string; drones: Record<DState, number> & { alive: number }; preyOut: number; preyIn: number; raidersIn: number; cmdStunned: boolean; dCore: number; dBarracks: number; nearestDrone: number | null; nearestState: DState | null; nearestDRing: number | null; nearestRingPt: number; occupiedRingPts: number; nearestOccupiedRingPt: number | null; /** probe extras (ring points, reach, distances) */ [k: string]: unknown }
 const insideShots: ShotLog[] = [];
 const series: Json[] = [];
 const summary: Json[] = [];
 const bins: Record<string, Record<string, number>> = {}; // inside raider shots by target, per seed and 4 s bin
 let gateDir: [number, number] | null = null;
-let barracksPos: { x: number; y: number } | null = null, corePos: { x: number; y: number } | null = null;
+let barracksPos = null as { x: number; y: number } | null, corePos = null as { x: number; y: number } | null; // set inside the tick callback: `as` keeps TS from narrowing to null
 
 for (const seed of seeds) {
   let spawned = 0, droneDied = 0;
@@ -116,7 +116,7 @@ for (const seed of seeds) {
         const ds = droneStates(st);
         series.push({ seed, s: ticks / TPS, ...tally(ds), alive: ds.length, preyOut: prey.filter((h) => outsideLines(st, h.pos)).length, preyIn: prey.filter((h) => !outsideLines(st, h.pos)).length,
           pts: Array.from({ length: 12 }, (_, k) => ds.filter((d) => ((d.id % 12) + 12) % 12 === k).length), spawned, droneDied, dCmdCore: +W(st.player.pos, st.core.pos).toFixed(0),
-          crowd: gateDir ? st.hostiles.filter((h) => h.type === RAIDER && !outsideLines(st, h.pos) && h.target === "base").map((h) => { const vx = (h.pos.x - st.core.pos.x) / 1000, vy = (h.pos.y - st.core.pos.y) / 1000; return [Math.round((Math.atan2(vx * gateDir[1] - vy * gateDir[0], vx * gateDir[0] + vy * gateDir[1]) * 180) / Math.PI), Math.round(Math.hypot(vx, vy))]; }) : [],
+          crowd: gateDir ? st.hostiles.filter((h) => h.type === RAIDER && !outsideLines(st, h.pos) && h.target === "base").map((h) => { const vx = (h.pos.x - st.core.pos.x) / 1000, vy = (h.pos.y - st.core.pos.y) / 1000; return [Math.round((Math.atan2(vx * gateDir![1] - vy * gateDir![0], vx * gateDir![0] + vy * gateDir![1]) * 180) / Math.PI), Math.round(Math.hypot(vx, vy))]; }) : [],
           raidersOut: st.hostiles.filter((h) => h.type === RAIDER && outsideLines(st, h.pos)).length, raidersIn: st.hostiles.filter((h) => h.type === RAIDER && !outsideLines(st, h.pos)).length, cmdStunned: st.player.stun > 0 });
       }
     },
