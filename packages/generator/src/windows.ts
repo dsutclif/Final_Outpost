@@ -392,7 +392,10 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   // each attacker's shot clock: its first shot when it starts firing (fireT, loaded), then every period, whoever it shoots
   const nextShot = new Array<number>(N).fill(NaN), shotSet = new Array<number>(N).fill(NaN); let shooters: number[] = [];
   const sg: Record<string, number> = {}, sb: Record<string, number> = {}; // the guards' share of a type's targets in the gate zone / the base zone
-  let cDowns = 0, dLost = 0, dA = dronesOn ? p.drones0 : 0, dDmg = 0, nextTrain = m.droneEveryS, cHp = m.cmdHp, cDownUntil = -1;
+  let cDowns = 0, dLost = 0, dA = dronesOn ? p.drones0 : 0, dDmg = 0, nextTrain = m.droneEveryS, cHp = m.cmdHp, cDownUntil = -1, cWasDown = false;
+  // the shot each type lands on the commander and its period (pairing row "commander", absorbed: as peopleDps), for the volley at his rise
+  const cmdShot: Record<string, { landed: number; period: number }> = {};
+  for (const ty of types) { const ab = m.pt.rows.find((r) => r.unit === "commander" && r.attacker === m.attackers[ty]?.id)?.absorbed; if (ab && ab.shotsPerSec > 0) cmdShot[ty] = { landed: ab.shotLanded, period: 1 / ab.shotsPerSec }; }
   for (let i = 0; i < dA; i++) addDrone();
   const prey = [...Array(N).keys()].filter((j) => P[seq[j]!]!.dronesChase); let preyIn = 0, preyHead = 0, preyProg = 0;
   const kill = (j: number, at: number): void => { const ty = seq[j]!; if (state[j] === 1) nGate[ty]!--; else if (state[j] === 2) { nBase[ty]!--; freeSlot(j); } state[j] = 3; live--; liveBy[ty]!--; lastKill = Math.max(lastKill, at); };
@@ -425,11 +428,29 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
       }
     }
     const chase = dronesOn && preyHead < preyIn;
-    const cmdUp = p.commander && t >= cDownUntil, gT = guardsOn ? up : 0; // downed guards are not targeted (guards.ts:42 nearestGuard: ok or injured only)
+    let cmdUp = p.commander && t >= cDownUntil;
+    const gT = guardsOn ? up : 0; // downed guards are not targeted (guards.ts:42 nearestGuard: ok or injured only)
     let onDrones = 0, onCmd = 0, gateFire = false;
     // the commander's place (design item 5, bot rule brain.ts:1214-1217: fight targets attackers at the base first; measured on the drones, guards and commander-alone
     // arms: 199-210 from the core until the first attacker reaches the base zone, then 79-90): at the base while any attacker is in the base zone, else at the gate
     let cmdBase = false; for (const ty of types) if (nBase[ty]! > 0) cmdBase = true;
+    // the volley at his rise (checked rules, defense.ts:248/266 and 548-566: a shot clock counts down every tick and waits loaded while the shooter has no target; a stunned
+    // or downed commander is no target, pickPerson defense.ts:494): while he is down, the first gateHitters bodies at the gate shoot it and every other attacker whose fire
+    // would land on him holds a loaded shot, so all of them fire the tick he is up again. Measured, Level 10 wave 1 commander alone x0.82, 3 seeds: downs 2.0 s apart from
+    // the first fall (16.7-16.9 s) to the gate break (28.1-30.3 s), 5 raider hits on the rise tick (8 raiders - 2 hitters = 6 loaded x 2 = 12 >= his 10 hp), all 47 gate hits
+    // (3 seeds) landed while he was down. A shooter is loaded again at the next rise when its period is at most the down time (all hostiles now: 0.5-2 s vs 2 s).
+    if (cmdUp && cWasDown) {
+      const hitters: Record<string, number> = {}; let k = 0;
+      for (const j of stand) { if (state[j] !== 1) continue; if (k++ >= m.gateHitters) break; hitters[seq[j]!] = (hitters[seq[j]!] ?? 0) + 1; }
+      let v = 0;
+      for (const ty of types) {
+        const Q = P[ty]!, cs = cmdShot[ty], dG = chase || Q.dronesAtGate ? dA : 0;
+        if (!Q.shoots || !cs || cs.period > m.cmdDownS + 1e-9 || gT + dG > 0 || (cmdBase && !Q.cmdAtBase)) continue;
+        v += Math.max(0, nGate[ty]! - (hitters[ty] ?? 0)) * cs.landed;
+      }
+      if (v >= cHp) { cDownUntil = t + m.cmdDownS; cHp = m.cmdHp; cDowns++; cmdUp = false; } else cHp -= v;
+    }
+    cWasDown = p.commander && !cmdUp;
     for (const ty of types) {
       const pd = m.peopleDps[ty] ?? 0, Q = P[ty]!;
       sg[ty] = 0; sb[ty] = 0; toGate[ty] = false;
