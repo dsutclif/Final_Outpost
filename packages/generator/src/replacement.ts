@@ -11,7 +11,7 @@
 //  - a replacement takes the lowest free post of its role (common.ts freePost), not necessarily the dead guard's.
 //  - drops per kill: creature 3, raider 4, swarmling 1, warlord 12, boss 36 (enemies.json:2-6); only the commander collects, by walking within 90 u (player.ts:202-209).
 import { padCost, TPS, type State } from "@fo/sim";
-import { needOf, priceAt, rightOf, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
+import { needOf, priceAt, rightOf, towerOn, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
 
 type PadEnt = Parameters<typeof padCost>[2];
 
@@ -69,6 +69,29 @@ export function drain(posts: (Guard | null)[], dmg: number): number[] {
     if (dmg >= g.hp - 1e-9) { dmg -= g.hp; posts[i] = null; fell.push(i); } else { g.hp -= dmg; dmg = 0; }
   }
   return fell;
+}
+/** One attacker's shot on the front guard (pickPerson: the nearest guard takes it; a shot hits one guard and the overkill is lost, unlike `drain`'s overflow).
+ * Mutates `posts`; returns the post index that fell, if any. S7 fix D. */
+export function hitFront(posts: (Guard | null)[], landed: number): number[] {
+  const i = posts.findIndex((p) => p !== null);
+  if (i < 0 || !(landed > 0)) return [];
+  const g = posts[i]!; g.hp -= landed;
+  if (g.hp <= 1e-9) { posts[i] = null; return [i]; }
+  return [];
+}
+/** S7 fix D, per attacker type against the guards (pairing row guard x type, all checked sim rules, no fitted number):
+ *  - `period`, `landed`: one shot every 1/shotsPerSec seconds landing shotLanded (lunges are left out, as `guardDps`);
+ *  - the first shot is fired the moment a guard is in reach: an attacker's shot timer runs down every tick and is reset only when it fires (defense.ts:248, :266, :552),
+ *    so one that walked up with nobody to shoot arrives loaded; a guard's timer runs only while a foe is in its reach (residents.ts:72-75, :219), so it never arrives loaded;
+ *  - reach lead: an attacker that outranges the guards (attackerRange > guard reach) fires for (attackerRange - guard reach) / speed before any guard can answer
+ *    (`serveDelay`); one the guards outrange is shot at for (guard reach - attackerRange) / speed before it can fire (`fireDelay`).
+ *    Measured, Level 10 wave 1 (raiders), guards-first bot, traits 31, 6 seeds: first guard shot at the first raider 0.73 s after it had a guard in reach; this rule says 0.69 s. */
+export interface GuardFire { period: number; landed: number; fireDelay: number; serveDelay: number }
+export function guardFireOf(m: LevelModel, type: string): GuardFire {
+  const a = m.attackers[type], ab = m.pt.rows.find((r) => r.unit === "guard" && r.attacker === a?.id)?.absorbed;
+  if (!a || !ab || !ab.targeted || !(ab.shotsPerSec > 0)) return { period: Infinity, landed: 0, fireDelay: 0, serveDelay: 0 };
+  const dr = ab.attackerRange - ab.unitRange, v = a.speed > 0 ? a.speed : Infinity;
+  return { period: 1 / ab.shotsPerSec, landed: ab.shotLanded, fireDelay: dr < 0 ? -dr / v : 0, serveDelay: dr > 0 ? dr / v : 0 };
 }
 /** The lowest free post (common.ts freePost: lowest free index of the role, not the dead guard's own). */
 export function freePostIdx(posts: (Guard | null)[]): number { const i = posts.findIndex((p) => p === null); return i < 0 ? posts.length : i; }
@@ -131,6 +154,19 @@ export const spiralFlag = (needA: number, needOther: number, scrapAtStart: numbe
 export const busyFlag = (tripSeconds: number, windowSeconds: number): boolean => tripSeconds > windowSeconds + 1e-9;
 
 // ---------- 6. the level run (sections 2-5 together) ----------
+/** Seconds one pickup trip adds to the commander's day: ONE game-wide value, the pooled median of measured trips (S7 audit row 21; tools/rates-s7-trip.ts logs, rates-s7-trip-analyze.ts counts).
+ * Measured: drones_mix and full bots on Levels 10, 15, 21, 3 seeds (18 runs), the commander's position logged every tick. A trip = the delayed picks (pick tick after the drop tick) split at
+ * gaps over 5 s, the row 22 definition, so killsPerTrip and this share one trip count: 124 trips. Cost of a trip = seconds from his leaving where he stood until he stops at his next spot,
+ * less the straight walk between those two spots, i.e. the extra walking the pickup adds (the walk on to the next task is charged there, by the pad and buy times).
+ * Median 1.32 s (p25 0.15, p75 2.79, mean 1.95; by level 1.51 / 1.10 / 2.67, by bot 1.19 / 1.46). Check on the same runs: the model's 1.32 s per 48 kills = 0.0275 s a kill; measured trip
+ * seconds / kills = 242 s / 8772 kills = 0.0275 s a kill.
+ * Why it is not derived from the level: the walk itself is mechanical (out to within drops.pickupRange 90 u, player.ts pickDrops, at player.speed 155 u/s: out-walk seconds follow
+ * (straight distance from where he left to the first drop - 90 u) / 155 at r = 0.99 over the 97 stretches where the bot's task was "collect a drop"), but where he leaves from is not a level
+ * distance. 60 of those 97 start at the pad he just paid at: heap-to-gate r = 0.33, and over all 97 the heap's distance from the core r = -0.17 and from the nearest tower pad r = -0.20, so a
+ * level-derived estimate (heap from the core: mean error 2.2 s) misses by more than the median does (1.8 s). The 37 that start from his fight spot at the gate do follow the heap's distance
+ * from the gate (r = 0.82), but the calculator holds no commander position to say which start applies. The old 2 x 90 / 155 = 1.161 s was an assumed round trip of 90 u. With killsPerTrip 48
+ * no commander-busy flag moves anywhere from 1.161 s to 4.64 s (sweep, P3 configs of Levels 10, 15, 21). */
+export const PICKUP_TRIP_S = 1.32;
 /** Scrap dropped per kill (enemies.json:2-6, checked there). Keys are the short hostile ids of windows.ts. */
 export const DROPS: Record<string, number> = { creature: 3, raider_humanoid: 4, swarmling: 1, boss_armoured: 12, boss: 36 };
 export interface RunCfg {
@@ -139,19 +175,32 @@ export interface RunCfg {
   bank0: number; path: Path; chain: Record<Path, ChainOut>; padDistU: number; settlerInsideTicks: number; admitTicks: number;
   /** kill -> pickup lag in seconds: ONE value for all levels (pooled median of the measured lags, tools/rates-s5-tables.ts incomeRule) */ lagS: number;
   /** share of the drops the commander collects (default 1): the income haircut. One value for all levels; the measured 42-76% never-picked are the last wave's drops (the run ends first), see S5-REPORT.md */ pickShare?: number;
-  /** commander pickup trips: seconds per trip and kills collected per trip (assumed until the lag tool measures them) */ pickupTripS?: number; killsPerTrip?: number;
+  /** commander pickup trips: seconds per trip and kills collected per trip. The sim takes every drop within 90 u in one tick (player.ts pickDrops), so a trip costs its walk, not its kill count.
+   * killsPerTrip default 48: measured (S7 fixed-input audit, S5 raw runs, 45 runs, 227 trips = delayed picks split at gaps over 5 s; kills = picked scrap / scrap per kill;
+   * 46-61 for split gaps of 2-10 s). S5's "66 a trip" was scrap per trip, not kills. pickupTripS default PICKUP_TRIP_S: measured (S7 audit row 21), see its comment. */ pickupTripS?: number; killsPerTrip?: number;
   /** also buy the right counter's build (towers, drone bay, guards) from S4's need; false = guards and refills only (the guards_first arm) */ build?: boolean; tailS?: number;
+  /** how the attackers' fire lands on the guards (S7 fix D). "shots" (default): each live attacker fires a shot at its arrival (loaded) and then every shot period,
+   * on the front guard, which falls at its hp; the guards cannot kill an attacker that outranges them until its reach lead has passed (`guardFireOf`).
+   * "continuous": the S5 rule (every live attacker x guardDps x exposure from its arrival, pool hp `poolHp`), kept for the before/after only. */
+  fire?: "shots" | "continuous";
+  /** when a dead guard is replaced (S7 fix D, the input Doug approved). "atDeath" (default; S5's bots and the guards-first bot): as soon as the settler is ready and
+   * the commander is free. "jit" (the S7 stand-ins): just in time, asked so that the replacement reaches its post at the start of the next wave after the death
+   * (death to operational = that wave start - death time); a death after the last wave start is not replaced. */
+  rehire?: "atDeath" | "jit";
 }
 export interface Purchase2 { n: number; kind: "guard" | "refill" | "tower" | "drone"; item: string; wave: number; qBefore: number; aBefore: number; price: number; asked: number; bought: number; needBy: number; afford: AffordFlag; shortfall: number }
 export interface WaveRun { wave: number; start: number; /** shared defence count at the wave start */ qStart: number; /** scrap collected (arrived after lag and haircut) up to the wave start */ collected: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[] }
 export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
 const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
 
-/** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands (towers: nearest chord start; none: the whole lane at the attacker's speed). */
+/** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands. Towers: any tower whose range meets the path, whatever lane its pad is
+ * tagged with (windows.ts towerOn; defense.ts: a tower shoots the nearest attacker in range). s runs from the gate outward, so an attacker walking in from the spawn
+ * first meets a chord at its spawn-side end `hi`: walk = len - hi (S7 audit: the old `lo` was the gate-side end, 0 u on every wave of Levels 10/15/21 against 204-388 u).
+ * A tower that reaches only the gate or the walk in meets it at the gate (the whole lane). None: the whole lane at the attacker's speed. */
 export function approachS(m: LevelModel, tiers: number[], wave: Wave, att: string): number {
-  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
+  const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.paths?.[wave.lane]?.len || (m.inp.laneLen[wave.lane] ?? 600);
   let start = lane;
-  m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
+  m.towers.forEach((tp, i) => { const tier = tiers[i] ?? 0; if (tier === 0) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) start = Math.min(start, Math.max(0, lane - Math.min(lane, g.hi))); });
   return start / a.speed;
 }
 const gateArrivalS = (m: LevelModel, wave: Wave, att: string): number => (m.inp.laneLen[wave.lane] ?? 600) / m.attackers[att]!.speed;
@@ -184,16 +233,21 @@ export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0): { wa
 /** One continuous run of the whole level at dt = 0.05 s: every wave's arrivals in one FIFO queue, the plan changing as purchases complete, the guard pool drained front to back
  * with hp kept between waves, each death starting a settler through the chosen path, scrap arriving at kill + lag, and one commander buying one thing at a time
  * (settler hires first, then the build in wave order). Deterministic, no randomness. Assumptions in the open (each repeated in S5-REPORT.md): post order = distance order
- * (lowest index nearest the attackers); every live attacker fires on the guards (S4's `exposure` 1); the hire price is paid in full from scrap on hand before the trip. */
+ * (lowest index nearest the attackers); every live attacker fires on the guards (S4's `exposure` 1; with `fire` "shots" in discrete shots, see RunCfg.fire);
+ * the hire price is paid in full from scrap on hand before the trip. */
 export function runLevel(cfg: RunCfg): LevelRun {
   const { m, fit, skill } = cfg, dt = 0.05, ws = m.cp.manifest.waves as { t: number }[], waves = ws.map((_, i) => waveOf(m, i));
   const { wants, guardNeed } = cfg.build === false ? { wants: [] as Want[], guardNeed: ws.map(() => 0) } : buildWants(m, fit, skill, cfg.g0);
-  const gpad = m.guardPadId!, hpFull = m.pt.units.find((u) => u.kind === "guard")?.hp ?? 15;
-  const hp0 = poolHp(hpFull, Math.max(1, ...m.pt.rows.filter((r) => r.unit === "guard" && r.absorbed.targeted).map((r) => r.absorbed.shotLanded)));
+  const gpad = m.guardPadId!, hpFull = m.pt.units.find((u) => u.kind === "guard")?.hp ?? 15, shots = cfg.fire !== "continuous";
+  // continuous fire drains a pool (the damage before the felling hit); discrete shots fell a guard at its hp
+  const hp0 = shots ? hpFull : poolHp(hpFull, Math.max(1, ...m.pt.rows.filter((r) => r.unit === "guard" && r.absorbed.targeted).map((r) => r.absorbed.shotLanded)));
   const arr: { t: number; type: string; wave: number }[] = [];
   waves.forEach((w, wi) => { let j = 0; for (const [ty, n] of w.counts) for (let i = 0; i < n; i++, j++) arr.push({ t: ws[wi]!.t + (j * w.gapTicks) / TPS, type: ty, wave: wi }); });
   arr.sort((x, y) => x.t - y.t);
   const horizon = (ws[ws.length - 1]?.t ?? 0) + (cfg.tailS ?? 240), types = Object.keys(m.attackers);
+  const gf: Record<string, GuardFire> = Object.fromEntries(types.map((ty) => [ty, guardFireOf(m, ty)]));
+  // discrete fire: the next shot time of each live attacker (arrival + fireDelay, then every period); `alive` = arrived and not killed (rate-0 types stay alive)
+  const nextShot: number[] = arr.map((x) => x.t + (gf[x.type]?.fireDelay ?? 0)), alive: number[] = [];
   const posts: (Guard | null)[] = [], tiers = m.towers.map(() => 0), liveBy: Record<string, number> = {};
   const ledger: Purchase2[] = [], settlers: Settler[] = [], gTimeline: { t: number; g: number }[] = [], kills: { t: number; type: string; wave: number }[] = [];
   const income: { t: number; v: number }[] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
@@ -203,9 +257,9 @@ export function runLevel(cfg: RunCfg): LevelRun {
   const live = (): number => posts.filter(Boolean).length, op = cfg.option, leg = cfg.chain[cfg.path].operational - cfg.chain[cfg.path].hired;
   const asap = cfg.path === "walkupAsap" || cfg.path === "gatedAsap";
   const sample = (t: number): void => { const g = live(); if (!gTimeline.length || gTimeline[gTimeline.length - 1]!.g !== g) gTimeline.push({ t, g }); peak = Math.max(peak, g); if (wcur >= 0) wr[wcur]!.gMin = Math.min(wr[wcur]!.gMin, g); };
-  const rateNow = (type: string, tw: number): number => {
+  const rateNow = (type: string, tw: number, guardsReach = true): number => {
     let r = 0; m.towers.forEach((_, i) => { const tier = tiers[i] ?? 0; if (tier > 0) r += fit.eta.tower * kpsOf(m, `tower.t${tier}`, type); });
-    r += fit.eta.guard * live() * kpsOf(m, "guard", type);
+    if (guardsReach) r += fit.eta.guard * live() * kpsOf(m, "guard", type);
     if (bay) r += fit.eta.drone * Math.min(m.droneMax, m.droneEveryS > 0 ? Math.floor(tw / m.droneEveryS) : 0) * kpsOf(m, "drone.l2", type);
     return (r + fit.presence * kpsOf(m, "commander", type)) * skill;
   };
@@ -219,11 +273,17 @@ export function runLevel(cfg: RunCfg): LevelRun {
     while (incIdx < income.length && income[incIdx]!.t <= t) { scrap += income[incIdx]!.v; got += income[incIdx]!.v; if (wcur >= 0) wr[wcur]!.income += income[incIdx]!.v; incIdx++; }
     for (let i = walking.length - 1; i >= 0; i--) if (walking[i]!.t <= t) { const j = freePostIdx(posts); posts[j] = walking[i]!.g; walking.splice(i, 1); sample(t); }
     if (pending && pending.t <= t) { const p = pending; pending = null; p.done(); }
-    while (next < arr.length && arr[next]!.t <= t + 1e-9) { liveBy[arr[next]!.type] = (liveBy[arr[next]!.type] ?? 0) + 1; next++; }
-    if (live() > 0) {
-      let dps = 0; for (const ty of types) dps += (liveBy[ty] ?? 0) * (m.guardDps[ty] ?? 0) * fit.exposure;
-      const price = posts.map((p) => p?.price ?? 0);
-      for (const i of drain(posts, dps * dt)) {
+    while (next < arr.length && arr[next]!.t <= t + 1e-9) { liveBy[arr[next]!.type] = (liveBy[arr[next]!.type] ?? 0) + 1; alive.push(next); next++; }
+    if (live() > 0 || shots) {
+      const price = posts.map((p) => p?.price ?? 0), fell: number[] = [];
+      if (shots) {
+        // every live attacker fires on its own schedule; with no guard standing the shot goes elsewhere (the commander, the gate) and its timer still resets
+        for (const j of alive) { const f = gf[arr[j]!.type]!; while (nextShot[j]! < t + dt - 1e-9) { fell.push(...hitFront(posts, f.landed * fit.exposure)); nextShot[j]! += f.period; } }
+      } else {
+        let dps = 0; for (const ty of types) dps += (liveBy[ty] ?? 0) * (m.guardDps[ty] ?? 0) * fit.exposure;
+        fell.push(...drain(posts, dps * dt));
+      }
+      for (const i of fell) {
         const w = wr[Math.max(0, wcur)]!; w.deaths.push(t); sample(t);
         const s: Settler = { gated: cfg.path.startsWith("gated"), created: t, admitted: t + cfg.admitTicks / TPS, housed: t + cfg.admitTicks / TPS, inside: t + cfg.settlerInsideTicks / TPS, hired: Infinity, operational: Infinity };
         settlers.push(s); hireQ.push({ s, dead: price[i]! });
@@ -231,15 +291,24 @@ export function runLevel(cfg: RunCfg): LevelRun {
     }
     let left = dt;
     while (left > 1e-12 && head < next) {
-      const x = arr[head]!, r = rateNow(x.type, t - ws[x.wave]!.t);
-      if (r <= 0) { head++; continue; }                                  // nothing the plan owns can hurt it: it stays alive (as windows.ts runWave)
+      const x = arr[head]!, tw = t - ws[x.wave]!.t, r0 = rateNow(x.type, tw);
+      if (r0 <= 0) { head++; continue; }                                 // nothing the plan owns can hurt it: it stays alive (as windows.ts runWave)
+      // reach lead (shots rule): the guards cannot answer until it has walked the range difference; the rest of the plan can. Nobody else: it waits.
+      const r = shots && t < x.t + gf[x.type]!.serveDelay - 1e-9 ? rateNow(x.type, tw, false) : r0;
+      if (r <= 0) break;
       const need = (1 - prog) / r;
       if (need > left) { prog += r * left; left = 0; break; }
-      left -= need; prog = 0; head++; liveBy[x.type]!--; kills.push({ t: t + dt - left, type: x.type, wave: x.wave }); wr[x.wave]!.kills++;
+      left -= need; prog = 0; alive.splice(alive.indexOf(head), 1); head++; liveBy[x.type]!--; kills.push({ t: t + dt - left, type: x.type, wave: x.wave }); wr[x.wave]!.kills++;
       income.push({ t: t + dt - left + cfg.lagS, v: (DROPS[x.type] ?? 0) * (cfg.pickShare ?? 1) });
     }
     if (t >= busyUntil && !pending) {
-      const wi = Math.max(0, wcur), h = hireQ.find((x) => (asap ? x.s.admitted + 1 / TPS : x.s.inside + 1 / TPS) <= t);
+      // jit: ask at (next wave start after the death) - (trip + pay + leg), so the replacement is on its post at that start; none after the last wave start
+      const jitAsk = (x: { s: Settler; dead: number }): number => {
+        if (cfg.rehire !== "jit") return -Infinity;
+        const W = ws.find((w) => w.t > x.s.created + 1e-9)?.t ?? Infinity, pr = op.opt === "c" ? x.dead : priceAt(m, gpad, q);
+        return W - (tPad(cfg.padDistU) + payTicks(pr) + leg) / TPS;
+      };
+      const wi = Math.max(0, wcur), h = hireQ.find((x) => (asap ? x.s.admitted + 1 / TPS : x.s.inside + 1 / TPS) <= t && jitAsk(x) <= t + 1e-9);
       if (h) {
         const pr = op.opt === "c" ? h.dead : priceAt(m, gpad, q);
         if (scrap >= pr) {
@@ -261,7 +330,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
   }
   wr[Math.max(0, wcur)]!.gEnd = live();
   // wave summaries: refills spent by asked-in-wave, busy seconds, flags
-  const tripS = cfg.pickupTripS ?? (2 * 90) / 155, perTrip = cfg.killsPerTrip ?? 20;
+  const tripS = cfg.pickupTripS ?? PICKUP_TRIP_S, perTrip = cfg.killsPerTrip ?? 48;
   wr.forEach((w, i) => {
     const end = ws[i + 1]?.t ?? horizon, mine = ledger.filter((p) => p.asked >= w.start && p.asked < end), ks = kills.filter((k) => k.wave === i);
     w.windowS = Math.max(0, (ks.length ? Math.max(...ks.map((k) => k.t)) : w.start) - w.start);

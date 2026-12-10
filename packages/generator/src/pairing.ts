@@ -271,7 +271,7 @@ function fallAfter(cp: Compiled, u: PairingUnit, traits: number, dmgs: number[])
   return null;
 }
 
-const WINDOW = 30 * TPS * 20; // 20 minutes of ticks: long enough that start-up is noise in the cadence rates
+const WINDOW = 30 * TPS * 20; // 18,000 ticks = 600 s (10 minutes, not 20): a periodic count over it is off by at most one event, <= 1/600 per s (about 0.3% of a 1.5 s shot rate), so start-up is noise in the cadence rates
 
 function absorbedBy(cp: Compiled, u: PairingUnit, a: PairingAttacker, traits: number): Absorbed {
   const unitRange = Math.max(...u.hits.map((h) => h.range));
