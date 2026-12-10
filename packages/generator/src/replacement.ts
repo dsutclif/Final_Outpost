@@ -154,6 +154,19 @@ export const spiralFlag = (needA: number, needOther: number, scrapAtStart: numbe
 export const busyFlag = (tripSeconds: number, windowSeconds: number): boolean => tripSeconds > windowSeconds + 1e-9;
 
 // ---------- 6. the level run (sections 2-5 together) ----------
+/** Seconds one pickup trip adds to the commander's day: ONE game-wide value, the pooled median of measured trips (S7 audit row 21; tools/rates-s7-trip.ts logs, rates-s7-trip-analyze.ts counts).
+ * Measured: drones_mix and full bots on Levels 10, 15, 21, 3 seeds (18 runs), the commander's position logged every tick. A trip = the delayed picks (pick tick after the drop tick) split at
+ * gaps over 5 s, the row 22 definition, so killsPerTrip and this share one trip count: 124 trips. Cost of a trip = seconds from his leaving where he stood until he stops at his next spot,
+ * less the straight walk between those two spots, i.e. the extra walking the pickup adds (the walk on to the next task is charged there, by the pad and buy times).
+ * Median 1.32 s (p25 0.15, p75 2.79, mean 1.95; by level 1.51 / 1.10 / 2.67, by bot 1.19 / 1.46). Check on the same runs: the model's 1.32 s per 48 kills = 0.0275 s a kill; measured trip
+ * seconds / kills = 242 s / 8772 kills = 0.0275 s a kill.
+ * Why it is not derived from the level: the walk itself is mechanical (out to within drops.pickupRange 90 u, player.ts pickDrops, at player.speed 155 u/s: out-walk seconds follow
+ * (straight distance from where he left to the first drop - 90 u) / 155 at r = 0.99 over the 97 stretches where the bot's task was "collect a drop"), but where he leaves from is not a level
+ * distance. 60 of those 97 start at the pad he just paid at: heap-to-gate r = 0.33, and over all 97 the heap's distance from the core r = -0.17 and from the nearest tower pad r = -0.20, so a
+ * level-derived estimate (heap from the core: mean error 2.2 s) misses by more than the median does (1.8 s). The 37 that start from his fight spot at the gate do follow the heap's distance
+ * from the gate (r = 0.82), but the calculator holds no commander position to say which start applies. The old 2 x 90 / 155 = 1.161 s was an assumed round trip of 90 u. With killsPerTrip 48
+ * no commander-busy flag moves anywhere from 1.161 s to 4.64 s (sweep, P3 configs of Levels 10, 15, 21). */
+export const PICKUP_TRIP_S = 1.32;
 /** Scrap dropped per kill (enemies.json:2-6, checked there). Keys are the short hostile ids of windows.ts. */
 export const DROPS: Record<string, number> = { creature: 3, raider_humanoid: 4, swarmling: 1, boss_armoured: 12, boss: 36 };
 export interface RunCfg {
@@ -164,7 +177,7 @@ export interface RunCfg {
   /** share of the drops the commander collects (default 1): the income haircut. One value for all levels; the measured 42-76% never-picked are the last wave's drops (the run ends first), see S5-REPORT.md */ pickShare?: number;
   /** commander pickup trips: seconds per trip and kills collected per trip. The sim takes every drop within 90 u in one tick (player.ts pickDrops), so a trip costs its walk, not its kill count.
    * killsPerTrip default 48: measured (S7 fixed-input audit, S5 raw runs, 45 runs, 227 trips = delayed picks split at gaps over 5 s; kills = picked scrap / scrap per kill;
-   * 46-61 for split gaps of 2-10 s). S5's "66 a trip" was scrap per trip, not kills. pickupTripS default 2 x 90 u / 155 u/s is still assumed (no commander positions logged). */ pickupTripS?: number; killsPerTrip?: number;
+   * 46-61 for split gaps of 2-10 s). S5's "66 a trip" was scrap per trip, not kills. pickupTripS default PICKUP_TRIP_S: measured (S7 audit row 21), see its comment. */ pickupTripS?: number; killsPerTrip?: number;
   /** also buy the right counter's build (towers, drone bay, guards) from S4's need; false = guards and refills only (the guards_first arm) */ build?: boolean; tailS?: number;
   /** how the attackers' fire lands on the guards (S7 fix D). "shots" (default): each live attacker fires a shot at its arrival (loaded) and then every shot period,
    * on the front guard, which falls at its hp; the guards cannot kill an attacker that outranges them until its reach lead has passed (`guardFireOf`).
@@ -317,7 +330,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
   }
   wr[Math.max(0, wcur)]!.gEnd = live();
   // wave summaries: refills spent by asked-in-wave, busy seconds, flags
-  const tripS = cfg.pickupTripS ?? (2 * 90) / 155, perTrip = cfg.killsPerTrip ?? 48;
+  const tripS = cfg.pickupTripS ?? PICKUP_TRIP_S, perTrip = cfg.killsPerTrip ?? 48;
   wr.forEach((w, i) => {
     const end = ws[i + 1]?.t ?? horizon, mine = ledger.filter((p) => p.asked >= w.start && p.asked < end), ks = kills.filter((k) => k.wave === i);
     w.windowS = Math.max(0, (ks.length ? Math.max(...ks.map((k) => k.t)) : w.start) - w.start);

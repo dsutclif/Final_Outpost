@@ -6,7 +6,7 @@ import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
 import { defaultFit, levelModel, type LevelModel } from "../src/windows.js";
-import { affordRow, affordSteps, scrapAt, timeToCover, busyFlag, chainTimes, drain, freePostIdx, guardFireOf, guardLifetimeSec, hitFront, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
+import { PICKUP_TRIP_S, affordRow, affordSteps, scrapAt, timeToCover, busyFlag, chainTimes, drain, freePostIdx, guardFireOf, guardLifetimeSec, hitFront, legTicks, OPTIONS, payTicks, poolHp, refillCost, runLevel, settlerCounts, spiralFlag, tHire, tPad, type ChainIn, type Guard, type Settler } from "../src/replacement.js";
 
 // Calculator C (defend rates plan S5, outpost-ops#520): hand-computed values first, then Level 10 of the pack.
 const L10 = (): LevelModel => {
@@ -187,5 +187,23 @@ describe("S7 fix D: guard fire in shots, reach lead, rehire schedule (Level 10)"
     expect(Math.abs(s.operational - ws[2]!.t)).toBeLessThan(0.1);
     const s2 = d.settlers.find((x) => x.created > ws[1]!.t && x.created < ws[2]!.t && Number.isFinite(x.operational))!;
     expect(s2.operational).toBeLessThan(ws[2]!.t - 5);
+  });
+});
+
+describe("S7 audit row 21: the pickup trip seconds (Level 10)", () => {
+  const m = L10(), fit = defaultFit(), chain = chainTimes(chainIn());
+  const cfg = { m, fit, skill: 0.982, option: OPTIONS[0]!.o, g0: 3, bank0: 10, path: "walkupInside" as const, chain, padDistU: 100, settlerInsideTicks: 462, admitTicks: 1, lagS: 2 };
+  it("the default is the measured pooled median 1.32 s (18 bot runs, 124 trips), not the assumed 2 x 90 / 155", () => {
+    expect(PICKUP_TRIP_S).toBe(1.32);
+    expect(PICKUP_TRIP_S).not.toBeCloseTo((2 * 90) / 155, 2);
+  });
+  it("a wave's busy seconds carry ceil(kills / killsPerTrip) trips of that length: +1 s a trip moves each wave by its trip count", () => {
+    const a = runLevel(cfg), b = runLevel({ ...cfg, pickupTripS: PICKUP_TRIP_S + 1 }), c = runLevel({ ...cfg, pickupTripS: PICKUP_TRIP_S, killsPerTrip: 48 });
+    expect(JSON.stringify(c)).toBe(JSON.stringify(a));              // the default is the explicit 1.32 s with 48 kills a trip
+    a.waves.forEach((w, i) => {
+      const trips = Math.ceil(a.kills.filter((k) => k.wave === i).length / 48);
+      expect(b.waves[i]!.busyS - w.busyS).toBeCloseTo(trips, 6);
+    });
+    expect(a.waves.some((w, i) => Math.ceil(a.kills.filter((k) => k.wave === i).length / 48) > 0)).toBe(true);
   });
 });
