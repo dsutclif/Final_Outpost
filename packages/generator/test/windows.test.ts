@@ -195,3 +195,23 @@ describe("window scan flags (Levels 10 and 15, traits 15)", () => {
     expect(r.lambda).toBe(30);
   });
 });
+
+describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
+  const m31 = build("010", 31), m15 = build("010", 15), on = { ...defaultFit(), decoys: true };
+  const g3 = (m: LevelModel) => ({ ...emptyPlan(m), guards: 3 });
+  it("the flag stays off by default", () => {
+    expect(defaultFit().decoys).toBe(false);
+  });
+  it("reach lead: the guards cannot hit a lone raider for (100 - 75) / 36 = 0.69 s after it can hit them (no commander, so only the guards serve)", () => {
+    const p = { ...g3(m31), commander: false }, w = { ...waveOf(m31, 1, 1, 3), counts: [["raider_humanoid", 1]] as [string, number][] };
+    const lead = runWave(m31, on, 1, p, w, "guard").lastKillS - runWave(m31, defaultFit(), 1, p, w, "guard").lastKillS;
+    expect(lead).toBeGreaterThan(0.69 - 0.06);
+    expect(lead).toBeLessThan(0.69 + 0.06);
+  });
+  it("Level 10 wave 1 (raiders) at gap 3, traits 31: 10 raiders arrive loaded and fire 2 a shot on the front guard, so all 3 guards (15 hp) fall, as in the sim", () => {
+    expect(runWave(m31, on, 1, g3(m31), waveOf(m31, 1, 1, 3), "guard").guardsLost).toBe(3);
+  });
+  it("traits 15 (down and heal): the size search to x256 finishes (steps with no guard standing skip the shot clocks) and gives the S7 fix B/D value", () => {
+    expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(2.35, 1);
+  });
+});

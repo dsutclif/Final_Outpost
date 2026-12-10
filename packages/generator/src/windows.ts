@@ -12,6 +12,7 @@
 import { LIVE_HOSTILE_BUDGET, padCost, TPS, type Compiled, type State } from "@fo/sim";
 import { DEFEND_FIT, type DefendInput } from "./defendModel.js";
 import { type PairingTable } from "./pairing.js";
+import { guardFireOf, hitFront, type Guard, type GuardFire } from "./replacement.js";
 
 type PadEnt = Parameters<typeof padCost>[2];
 export type DefenceClass = "tower" | "guard" | "drone";
@@ -246,7 +247,11 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
  * an attacker within its shot range of the gate shoots a guard or drone if one stands (split by count), else the commander unless he is stunned,
  * else the gate (then the base). So the gate breaks, and the base is hit, only on the time no person draws the fire (cumulative structure time S).
  * Drones die per droneHp of fire and train back every droneEveryS; guards fall (bit 16 on) or go down and soak (bit 16 off); the commander soaks
- * cmdHp, then is untargetable for cmdDownS (legacy mode: he keeps fighting). Every number is read from the level; no fitted share. */
+ * cmdHp, then is untargetable for cmdDownS (legacy mode: he keeps fighting). Every number is read from the level; no fitted share.
+ * Fire on the guards follows the two shot rules of S7 fix D (replacement.ts `guardFireOf`, `hitFront`): each attacker fires on its own clock, loaded the moment
+ * it has a target in reach (its timer ran while it walked), then every shot period; a shot lands whole on the front guard (overkill lost), which falls at
+ * guardFallHp (bit 16 on: its hp, 15). And the guards cannot serve an attacker that outranges them until its reach lead (attackerRange - guard reach) / speed
+ * has passed (the commander, towers and drones still can). */
 function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only: DefenceClass | undefined, dt: number, attrition: boolean): Outcome {
   const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
   const gap = wave.gapTicks / TPS, N = seq.length, types = wave.counts.map(([t]) => t);
@@ -270,7 +275,13 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   for (const ty of types) { nGate[ty] = 0; nBase[ty] = 0; liveBy[ty] = 0; }
   const guardsOn = !only || only === "guard", dronesOn = (!only || only === "drone") && (p.drones0 > 0 || m.droneMax > 0);
   let t = 0, head = 0, prog = 0, lastKill = 0, unserved = 0, live = 0, peakLive = 0, next = 0, fi = 0, S = 0, breached = 0, damage = 0;
-  let gDmg = 0, up = p.guards, downs = 0; const downAt: number[] = [];
+  // guards on posts (lowest index = the front, pickPerson nearest), each with guardFallHp left; a downed one (bit 16 off) is back on its post after guardHealS
+  const gf: Record<string, GuardFire> = Object.fromEntries(types.map((ty) => [ty, guardFireOf(m, ty)]));
+  const posts: (Guard | null)[] = Array.from({ length: guardsOn ? p.guards : 0 }, () => ({ hp: m.guardFallHp, price: 0 }));
+  let up = p.guards, downs = 0; const downAt: { t: number; i: number }[] = [];
+  // each attacker's shot clock: its first shot when it starts firing (fireT, loaded), then every period, whoever it shoots
+  const nextShot = new Array<number>(N).fill(NaN), shotSet = new Array<number>(N).fill(NaN); let shooters: number[] = [];
+  const sg: Record<string, number> = {}, sb: Record<string, number> = {}; // the guards' share of a type's targets in the gate zone / the base zone
   let cDowns = 0, dLost = 0, dA = dronesOn ? p.drones0 : 0, dDmg = 0, nextTrain = m.droneEveryS, cHp = m.cmdHp, cDownUntil = -1;
   const prey = [...Array(N).keys()].filter((j) => P[seq[j]!]!.dronesChase); let preyIn = 0, preyHead = 0, preyProg = 0;
   const kill = (j: number, at: number): void => { const ty = seq[j]!; if (state[j] === 1) nGate[ty]!--; else if (state[j] === 2) nBase[ty]!--; state[j] = 3; live--; liveBy[ty]!--; lastKill = Math.max(lastKill, at); };
@@ -278,7 +289,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   while (head < N && t < horizon) {
     while (next < N && arrive(next) <= t + 1e-9) { liveBy[seq[next]!]!++; next++; live++; }
     peakLive = Math.max(peakLive, live);
-    while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; } }
+    while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; nextShot[j] = fireT(j); shotSet[j] = t; shooters.push(j); } }
     for (const ty of types) {
       const L = atGate[ty]!, brk = P[ty]!.brk;
       while (gp[ty]! < L.length && gateT(L[gp[ty]!]!) <= t + 1e-9) { const j = L[gp[ty]!++]!; if (state[j] !== 3) Sg[j] = S; }
@@ -286,7 +297,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
       while (bp[ty]! < gp[ty]! && S - Sg[L[bp[ty]!]!]! >= brk - 1e-9) { const j = L[bp[ty]!++]!; if (state[j] === 1) { state[j] = 2; nGate[ty]!--; nBase[ty]!++; breached++; } }
     }
     if (dronesOn && m.droneEveryS > 0) { if (dA < m.droneMax) { if (t >= nextTrain - 1e-9) { dA++; nextTrain = t + m.droneEveryS; } } else nextTrain = t + m.droneEveryS; }
-    if (guardsOn && m.guardHealS > 0) while (downAt.length > 0 && downAt[0]! <= t) { downAt.shift(); up++; }
+    if (guardsOn && m.guardHealS > 0) while (downAt.length > 0 && downAt[0]!.t <= t) { const d = downAt.shift()!; posts[d.i] = { hp: m.guardFallHp, price: 0 }; up++; }
     // drones chase only what they can hurt (defense.ts:415-420, bit 1) and kill it at their own rate, whatever the queue's head; they idle round the barracks once it is dead.
     // Their prey is served by its own clock (arrival order, kills/s = eta x drones alive x the drone pairing rate): in the single queue it waited behind the raiders, so the
     // drones "chased" for the whole fight (Level 10, 1.9x: the model's gate never broke; the sim's chase lasts 9-10 s and its gate breaks).
@@ -302,28 +313,45 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     }
     const chase = dronesOn && preyHead < preyIn;
     const cmdUp = p.commander && t >= cDownUntil, gT = guardsOn ? up : 0; // downed guards are not targeted (guards.ts:42 nearestGuard: ok or injured only)
-    let onGuards = 0, onDrones = 0, onCmd = 0, gateFire = false;
+    let onDrones = 0, onCmd = 0, gateFire = false;
     for (const ty of types) {
-      const pd = m.peopleDps[ty] ?? 0, gd = (m.guardDps[ty] ?? 0) * fit.exposure, Q = P[ty]!;
+      const pd = m.peopleDps[ty] ?? 0, Q = P[ty]!;
+      sg[ty] = 0; sb[ty] = 0;
       // gate zone: guards (at their posts by the gate, or out with the attackers) and drones in reach (chasing, or idle when the barracks ring is within reach of
       // the gate stand), split by count; else the commander; else the gate
       const g = nGate[ty]!, dG = chase || Q.dronesAtGate ? dA : 0;
       if (g > 0) {
-        if (gT + dG > 0) { onGuards += g * gd * (gT / (gT + dG)); onDrones += g * pd * (dG / (gT + dG)); }
+        if (gT + dG > 0) { sg[ty] = gT / (gT + dG); onDrones += g * pd * (dG / (gT + dG)); }
         else if (cmdUp) onCmd += g * pd; else gateFire = true;
       }
       // base zone: guards that follow attackers inside (sortie) or whose posts are in reach, and drones in reach (chasing, or idle with the ring in reach of the core),
       // split by count; else the commander if in reach; else the base
       const b = nBase[ty]!, gB = Q.guardsAtBase ? gT : 0, dB = chase || Q.dronesAtBase ? dA : 0;
       if (b > 0) {
-        if (gB + dB > 0) { onGuards += b * gd * (gB / (gB + dB)); onDrones += b * pd * (dB / (gB + dB)); }
+        if (gB + dB > 0) { sb[ty] = gB / (gB + dB); onDrones += b * pd * (dB / (gB + dB)); }
         else if (cmdUp && Q.cmdAtBase) onCmd += b * pd; else damage += b * m.attackers[ty]!.dps * dt;
       }
     }
     if (gateFire) S += dt;
-    if (onGuards > 0 && attrition) {
-      if (m.guardHealS > 0) { gDmg += onGuards * dt; while (gDmg >= m.guardFallHp && up > 0) { gDmg -= m.guardFallHp; up--; downs++; downAt.push(t + m.guardHealS); } }
-      else { gDmg += onGuards * dt; while (gDmg >= m.guardFallHp && up > 0) { gDmg -= m.guardFallHp; up--; } }
+    // shots on the guards (S7 fix D rules): every attacker in a zone fires on its own clock; a shot on the guards (its zone's guard share, 1 when no drone is
+    // in reach) lands whole on the front guard. Steps with no guard standing are skipped: the shots fired then went elsewhere (the commander, the gate) and
+    // reset the clock, so they are dropped when a guard is back, except the loaded first shot of an attacker that started firing this step.
+    if (guardsOn && attrition && up > 0) {
+      const keep: number[] = [];
+      for (const j of shooters) {
+        if (state[j] === 3) continue;
+        const ty = seq[j]!, f = gf[ty]!;
+        if (!(f.landed > 0) || !Number.isFinite(f.period)) continue; // this type never hurts a guard
+        keep.push(j);
+        const lo = shotSet[j] === t ? -Infinity : t - 1e-9;
+        if (nextShot[j]! < lo) nextShot[j] = nextShot[j]! + Math.ceil((lo - nextShot[j]!) / f.period) * f.period;
+        const sh = state[j] === 1 ? sg[ty]! : sb[ty]!;
+        while (nextShot[j]! < t + dt - 1e-9) {
+          if (sh > 0 && up > 0) for (const i of hitFront(posts, f.landed * sh * fit.exposure)) { up--; if (m.guardHealS > 0) { downs++; downAt.push({ t: t + m.guardHealS, i }); } }
+          nextShot[j] = nextShot[j]! + f.period;
+        }
+      }
+      shooters = keep;
     }
     if (onDrones > 0 && m.droneHp > 0) { dDmg += onDrones * dt; while (dDmg >= m.droneHp && dA > 0) { dDmg -= m.droneHp; dA--; dLost++; } }
     if (onCmd > 0) { cHp -= onCmd * dt; if (cHp <= 0) { cDownUntil = t + m.cmdDownS; cHp = m.cmdHp; cDowns++; } }
@@ -332,7 +360,15 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     let left = dt;
     while (left > 1e-12 && head < N && arrive(head) <= t + dt) {
       if (state[head] === 3) { head++; prog = 0; continue; } // killed by the drones' prey clock
-      const r = rate(m, fit, skill, pc, seq[head]!, t, only);
+      // reach lead (S7 fix D): the guards cannot hit an attacker that outranges them until leadEnd; the rest of the plan serves it meanwhile (or it waits)
+      const ty = seq[head]!, now = t + (dt - left), leadEnd = arrive(head) + gf[ty]!.serveDelay;
+      if (guardsOn && pc.guards > 0 && now < leadEnd - 1e-9) {
+        const rl = rate(m, fit, skill, { ...pc, guards: 0 }, ty, t, only), span = Math.min(left, leadEnd - now);
+        if (rl > 0 && (1 - prog) / rl <= span) { left -= (1 - prog) / rl; prog = 0; kill(head, t + (dt - left)); head++; continue; }
+        if (rl > 0) prog += rl * span;
+        left -= span; continue;
+      }
+      const r = rate(m, fit, skill, pc, ty, t, only);
       if (r <= 0) { unserved++; head++; continue; }
       const need = (1 - prog) / r;
       if (need <= left) { left -= need; prog = 0; kill(head, t + (dt - left)); head++; } else { prog += r * left; left = 0; }
