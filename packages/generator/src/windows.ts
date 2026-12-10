@@ -250,7 +250,7 @@ export interface Outcome {
   /** attackers alive more than D after entering the zone */ breached: number;
   /** attacker-seconds past the dwell x its dps at the base: compared with the base health (the part that can be lost) */ damage: number;
   /** attackers that nothing the plan owns can hurt (rate 0): they never die */ unserved: number;
-  peakLive: number; lastKillS: number; spawnS: number;
+  peakLive: number; /** decoys model only: peak hostiles alive at once from spawn to death (road + zone), the game's live-cap count */ liveAll?: number; lastKillS: number; spawnS: number;
   /** guards felled during the wave (no replacement inside the wave: S5 owns that), and the guards left standing at the end */
   guardsLost: number; guardsLeft: number; /** times a guard went down (traits with a heal: it comes back after guardHealS) */ guardDowns: number;
   /** fix B only: times the commander fell, seconds the gate or base was the target (structure time), drones lost */ cmdDowns?: number; structS?: number; dronesLost?: number;
@@ -388,7 +388,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   const nList: Record<string, number[]> = BG ? Object.fromEntries(types.map((ty) => [ty, new Array<number>(BG.lists[ty]!.length).fill(0)])) : {};
   const takeSlot = (j: number): void => { if (!BG) return; let s = 0; while (s < used.length && used[s]) s++; if (s >= used.length) return; used[s] = true; slotOf[j] = s; nList[seq[j]!]![BG.listOf[seq[j]!]![s]!]!++; };
   const freeSlot = (j: number): void => { const s = slotOf[j]!; if (!BG || s < 0) return; used[s] = false; slotOf[j] = -1; nList[seq[j]!]![BG.listOf[seq[j]!]![s]!]!--; };
-  let t = 0, head = 0, prog = 0, lastKill = 0, unserved = 0, live = 0, peakLive = 0, next = 0, fi = 0, S = 0, breached = 0, damage = 0;
+  let t = 0, head = 0, prog = 0, lastKill = 0, unserved = 0, live = 0, peakLive = 0, peakAll = 0, next = 0, fi = 0, S = 0, breached = 0, damage = 0;
   // the gate: one hp pool; `stand` = attackers at the gate, in body order (spawn index); toGate = a type's fire at the gate goes to the gate this step
   let pool = m.gateHp, gateBroken = !(m.gateHp > 0); const stand: number[] = [], toGate: Record<string, boolean> = {};
   // guards on posts (lowest index = the front, pickPerson nearest), each with guardFallHp left; a downed one (bit 16 off) is back on its post after guardHealS
@@ -409,6 +409,10 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   while (head < N && t < horizon) {
     while (next < N && arrive(ord[next]!) <= t + 1e-9) { liveBy[seq[ord[next]!]!]!++; next++; live++; }
     peakLive = Math.max(peakLive, live);
+    // S7 drones step 6, the live cap as the game counts it (checked: play.ts:482 `st.hostiles.length`, defense.ts:199/231): every hostile alive at the same instant,
+    // road + zone. Spawn j is at j*gap - e0 on this clock; killed = arrived - still live. Replaces lWalk + peakLive (two peaks that, with arrival by lane speed,
+    // no longer coincide: L010w1 at 15/s, 5 units: lWalk 105 + peakLive 106 = 211, but the zone peak comes at the wave tail when the road is empty).
+    peakAll = Math.max(peakAll, Math.min(N, Math.max(0, Math.floor((t + e0) / gap + 1e-9) + 1)) - next + live);
     while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; nextShot[j] = fireT(j); shotSet[j] = t; shooters.push(j); } }
     for (const ty of types) {
       const L = atGate[ty]!;
@@ -546,7 +550,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     t += dt;
   }
   const lost = head < N;
-  return { breached, damage: unserved > 0 || lost ? Infinity : damage, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap,
+  return { breached, damage: unserved > 0 || lost ? Infinity : damage, unserved, peakLive, liveAll: peakAll, lastKillS: lastKill, spawnS: (N - 1) * gap,
     guardsLost: guardsOn && m.guardHealS === 0 ? p.guards - up : 0, guardsLeft: guardsOn ? up : p.guards, guardDowns: downs, cmdDowns: cDowns, structS: S, dronesLost: dLost };
 }
 /** A plan holds a wave when what leaks does less than the base health (the part that can be lost; the gate hp is the time in D). */
@@ -638,7 +642,7 @@ export interface ScanRow {
   gapTicks: number; /** spawns per second 30 / gapTicks */ lambda: number; counts: number;
   /** purchase units the class needs to hold the wave (towers: steps of towerOrder), whether it can, and the units beyond what the other waves on the lane force */
   units: number; feasible: boolean; extra: number; /** scrap of the extra units (shared count q0 = 0 plus the forced units; no income model) */ cost: number;
-  peakLive: number; /** attackers on the road before coverage, lambda x approach time (capped by the block) */ lWalk: number; /** lWalk + queue backlog (inferred: no carry from the previous wave) */ lPeak: number;
+  peakLive: number; /** attackers on the road before coverage, lambda x approach time (capped by the block) */ lWalk: number; /** live count checked against the cap: decoys off, lWalk + queue backlog (inferred: no carry from the previous wave); decoys on, hostiles alive at the same instant (the game's count) */ lPeak: number;
   /** seconds until 200 live (sheet B2): (200 - lWalk) / (lambda - K); Infinity when kills keep up */ tCap: number; guardsLost: number;
 }
 /** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers on its path; no tower: the whole lane). s runs from the gate
@@ -666,7 +670,7 @@ export function scanRow(m: LevelModel, fit: Fit, skill: number, wi: number, cls:
   let lWalk = 0; for (const [t, n] of wave.counts) lWalk = Math.max(lWalk, Math.min(n, lambda * approachS(m, plan, wave, t)));
   const K = rate(m, fit, skill, plan, head, 0, cls, wave.lane), extra = Math.max(0, need.units - forced);
   const cost = need.feasible && extra > 0 ? costOf(m, wave, cls, need.units, 0, fit) - costOf(m, wave, cls, Math.min(forced, need.units), 0, fit) : need.feasible ? 0 : Infinity;
-  return { gapTicks, lambda, counts: wave.counts.reduce((s, [, n]) => s + n, 0), units: need.units, feasible: need.feasible, extra, cost, peakLive: o.peakLive, lWalk, lPeak: lWalk + o.peakLive,
+  return { gapTicks, lambda, counts: wave.counts.reduce((s, [, n]) => s + n, 0), units: need.units, feasible: need.feasible, extra, cost, peakLive: o.peakLive, lWalk, lPeak: o.liveAll ?? lWalk + o.peakLive,
     tCap: lambda > K ? Math.max(0, LIVE_CAP - lWalk) / (lambda - K) : Infinity, guardsLost: o.guardsLost };
 }
 /** Units of `cls` that the other waves force under the right-counter plan (sheet B4 F_-w): the largest Need_R among them. Towers: only the purchase steps whose tower

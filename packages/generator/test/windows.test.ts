@@ -189,10 +189,14 @@ describe("window scan flags (Levels 10 and 15, traits 15)", () => {
     expect(c.flags).not.toContain("sim-only (S7)");
   }, 60000);
   it("one scan row: attackers, units, the live count (road + queue) and T_cap add up", () => {
-    const r = scanRow(m, fit, 0.982, 1, "tower", 1, 0);
-    expect(r.counts).toBe(15);
-    expect(r.lPeak).toBeCloseTo(r.lWalk + r.peakLive, 10);
-    expect(r.lambda).toBe(30);
+    // old model (decoys off): lPeak = road peak + zone peak. Decoys on (S7 drones step 6): lPeak = hostiles alive at the same instant, as the game
+    // counts its cap (play.ts:482), so it can never exceed the wave's own size and is at most the old sum (L010w1 at 15/s: 211 -> 158 = the wave).
+    const old = scanRow(m, { ...fit, decoys: false }, 0.982, 1, "tower", 1, 0), r = scanRow(m, { ...fit, decoys: true }, 0.982, 1, "tower", 1, 0);
+    expect(old.counts).toBe(15);
+    expect(old.lPeak).toBeCloseTo(old.lWalk + old.peakLive, 10);
+    expect(old.lambda).toBe(30);
+    expect(r.lPeak).toBeLessThanOrEqual(r.counts);
+    expect(r.lPeak).toBeLessThanOrEqual(r.lWalk + r.peakLive);
   });
 });
 
