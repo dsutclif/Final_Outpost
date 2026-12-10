@@ -57,8 +57,8 @@ describe("Level 10 model", () => {
     expect(nMax(m, fit, 1, towers, 3, 7, "tower", 8, ["boss_armoured"])).toBe(0);
     expect(nMax(m, fit, 1, { ...emptyPlan(m), drones0: m.droneMax }, 3, 7, "drone", 8, ["boss_armoured"])).toBe(0);
   });
-  it("guard attrition: no exposure -> no guard falls; full exposure on the warlord wave -> guards fall and the count left drops", () => {
-    const g5 = { ...emptyPlan(m), guards: 5 }, wave = waveOf(m, 3, 1, 7, ["boss_armoured"]);
+  it("guard attrition (S4/S5 model, Fit.decoys false: exposure is that model's knob): no exposure -> no guard falls; full exposure on the warlord wave -> guards fall and the count left drops", () => {
+    const fit = { ...defaultFit(), decoys: false }, g5 = { ...emptyPlan(m), guards: 5 }, wave = waveOf(m, 3, 1, 7, ["boss_armoured"]);
     const calm = runWave(m, { ...fit, exposure: 0 }, 1, g5, wave, "guard"), hot = runWave(m, fit, 1, g5, wave, "guard");
     expect([calm.guardsLost, calm.guardsLeft]).toEqual([0, 5]);
     expect(hot.guardsLost).toBeGreaterThanOrEqual(1);
@@ -90,8 +90,8 @@ describe("margin and the wave's counter", () => {
   });
 });
 
-describe("Level 10 at traits 15 (the exp-guards file): known-answer rows and the guard cycle", () => {
-  const m = build("010", 15), fit = defaultFit(), PIN = ["boss_armoured"];
+describe("Level 10 at traits 15 (the exp-guards file), S4/S5 model (Fit.decoys false, kept to reproduce old rows): known-answer rows and the guard cycle", () => {
+  const m = build("010", 15), fit = { ...defaultFit(), decoys: false }, PIN = ["boss_armoured"];
   const full = (cls: "tower" | "guard" | "drone", wi: number, gap: number) => {
     const p = emptyPlan(m); if (cls === "tower") for (const pu of towerOrder(m, fit, waveOf(m, wi, 1, gap), 0)) p.towers[pu.pad] = pu.tier; if (cls === "guard") p.guards = 3; return p;
   };
@@ -148,8 +148,8 @@ describe("window scan flags (Levels 10 and 15, traits 15)", () => {
   it("guard and drone cells are `sim-only (S7)`: no rows, no window", () => {
     for (const cls of ["guard", "drone"] as const) for (let wi = 0; wi < 4; wi++) { const c = windowOf(m, fit, 1, wi, cls); expect(c.flags).toEqual(["sim-only (S7)"]); expect(c.rows).toEqual([]); expect(c.lambdaHigh).toBeNull(); expect(c.margin).toBeNull(); }
   }, 60000);
-  it("raider wave 1 (towers are the counter): lambda_low about 1.15/s at Pilot, lambda_high the 30/s spawn cap, tower-saturated, afford-unchecked, not free; Cadet needs towers earlier", () => {
-    const pilot = windowOf(m, fit, 0.982, 1, "tower"), cadet = windowOf(m, fit, 0.914, 1, "tower");
+  it("S4/S5 model (Fit.decoys false): raider wave 1 (towers are the counter): lambda_low about 1.15/s at Pilot, lambda_high the 30/s spawn cap, tower-saturated, afford-unchecked, not free; Cadet needs towers earlier", () => {
+    const old = { ...fit, decoys: false }, pilot = windowOf(m, old, 0.982, 1, "tower"), cadet = windowOf(m, old, 0.914, 1, "tower");
     expect(pilot.right).toBe(true);
     expect(pilot.lambdaLow).toBeGreaterThan(1);
     expect(pilot.lambdaLow).toBeLessThan(1.3);
@@ -197,14 +197,14 @@ describe("window scan flags (Levels 10 and 15, traits 15)", () => {
 });
 
 describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
-  const m31 = build("010", 31), m15 = build("010", 15), on = { ...defaultFit(), decoys: true };
+  const m31 = build("010", 31), m15 = build("010", 15), on = { ...defaultFit(), decoys: true }, off = { ...defaultFit(), decoys: false };
   const g3 = (m: LevelModel) => ({ ...emptyPlan(m), guards: 3 });
-  it("the flag stays off by default", () => {
-    expect(defaultFit().decoys).toBe(false);
+  it("the flag is on by default (S7 21-claim tally: 11 hits on vs 7 off)", () => {
+    expect(defaultFit().decoys).toBe(true);
   });
   it("reach lead: the guards cannot hit a lone raider for (100 - 75) / 36 = 0.69 s after it can hit them (no commander, so only the guards serve)", () => {
     const p = { ...g3(m31), commander: false }, w = { ...waveOf(m31, 1, 1, 3), counts: [["raider_humanoid", 1]] as [string, number][] };
-    const lead = runWave(m31, on, 1, p, w, "guard").lastKillS - runWave(m31, defaultFit(), 1, p, w, "guard").lastKillS;
+    const lead = runWave(m31, on, 1, p, w, "guard").lastKillS - runWave(m31, off, 1, p, w, "guard").lastKillS;
     expect(lead).toBeGreaterThan(0.69 - 0.06);
     expect(lead).toBeLessThan(0.69 + 0.06);
   });
@@ -213,5 +213,11 @@ describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
   });
   it("traits 15 (down and heal): the size search to x256 finishes (steps with no guard standing skip the shot clocks) and gives the S7 fix B/D value", () => {
     expect(nMax(m15, on, 1, g3(m15), 1, 3, "guard", 256)).toBeCloseTo(1.55, 1); // 1.65 before the volley at the commander's rise (drones step 3), 1.55 before the drones step 2 (commander at the base while attackers are inside), 2.35 before the one gate pool; sim 3.51
+  });
+  it("on by default, Level 10 raider wave 1, traits 31 (S7 P1-a): the tower window opens at 0.58 / 0.65 / 0.68 spawns/s (Cadet / Pilot / Captain), so [Cadet / 1.25, Captain x 1.25] holds the sim's 0.63", () => {
+    const fit = defaultFit(), [cadet, pilot, cap] = [0.914, 0.982, 1].map((sk) => windowOf(m31, fit, sk, 1, "tower").lambdaLow ?? NaN) as [number, number, number];
+    expect([cadet, pilot, cap].map((x) => Math.round(x * 100) / 100)).toEqual([0.58, 0.65, 0.68]);
+    expect(cadet / 1.25).toBeLessThan(0.63);
+    expect(cap * 1.25).toBeGreaterThan(0.63);
   });
 });

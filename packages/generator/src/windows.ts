@@ -35,9 +35,9 @@ export function skillBand(mode: Mode): [number, number] {
 /** One utilisation value per class (section 0), the commander's presence, and the margin. Game-wide, never per level. */
 export interface Fit { eta: Record<DefenceClass, number>; presence: number; margin: number; /** multiplier on the fire that lands on guards; 1 = the rule (with `decoys` the rule splits the fire, S7 fix B) */ exposure: number;
   /** S7 fix B (outpost-ops#522): split the attackers' fire by the sim's target rule (guards and drones in reach, else the commander, else the base or gate) so a unit that draws
-   * fire slows the gate break and the base damage. false = the S4/S5 model (every shot at the gate or base; guards take every live attacker's fire), kept to reproduce old rows. */
+   * fire slows the gate break and the base damage. On by default since S7 drones step 4 (21-claim tally: 11 hits on vs 7 off, `S7-fix/RESCORE-21.md`). false = the S4/S5 model (every shot at the gate or base; guards take every live attacker's fire), kept to reproduce old rows. */
   decoys?: boolean }
-export const defaultFit = (): Fit => ({ eta: { tower: DEFEND_FIT.eta, guard: DEFEND_FIT.eta, drone: DEFEND_FIT.eta }, presence: DEFEND_FIT.presence, margin: DEFAULT_MARGIN, exposure: 1, decoys: false });
+export const defaultFit = (): Fit => ({ eta: { tower: DEFEND_FIT.eta, guard: DEFEND_FIT.eta, drone: DEFEND_FIT.eta }, presence: DEFEND_FIT.presence, margin: DEFAULT_MARGIN, exposure: 1, decoys: true });
 
 // ---------- B1/B2 closed forms (sections 1-2) ----------
 /** Spawn window of one wave in seconds: (N-1) * gapTicks / 30. */

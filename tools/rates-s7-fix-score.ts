@@ -53,7 +53,7 @@ function rateH(m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "command
 }
 
 const out: Record<string, unknown> = {};
-const fit: Fit = { ...defaultFit(), decoys: process.env.S7FIX_DECOYS === "1" };
+const fit: Fit = { ...defaultFit(), decoys: process.env.S7FIX_DECOYS !== "0" }; // on by default since S7 drones step 4; S7FIX_DECOYS=0 = the old model
 out["fit"] = fit;
 
 if (only.has("P1")) {
