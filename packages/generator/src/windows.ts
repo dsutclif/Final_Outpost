@@ -54,7 +54,7 @@ export function unionLength(iv: [number, number][], cap = Infinity): number {
 
 // ---------- level model ----------
 export interface Att { id: string; hp: number; speed: number; /** damage per second at the gate and base (shots; inferred: shot damage / interval x barrierDamage) */ dps: number }
-export interface TowerPad { idx: number; lane: string; s0: number; d: number; gate: number; ids: string[]; waveReq: number }
+export interface TowerPad { idx: number; lane: string; s0: number; d: number; gate: number; ids: string[]; waveReq: number; /** where the tower stands (the pad's site), for its reach on any lane */ at?: [number, number] }
 export interface LevelModel {
   level: string; traits: number; cp: Compiled; pt: PairingTable; inp: DefendInput;
   attackers: Record<string, Att>;
@@ -78,6 +78,9 @@ export interface LevelModel {
    * postOffset), attackers at a gate stand `stand` outside it (defense.ts:145, barrierStop), guards stand `postOffset` inside the wall (barriers.ts:292) and,
    * with `sortie`, march out to the nearest attacker they can hurt and follow it inside the wall (residents.ts:224-236). */
   geo: { gateCore: Record<string, number>; barracksCore: number; barracksGate: Record<string, number>; baseRange: number; ring: number; stand: number; postOffset: number; sortie: boolean };
+  /** Each lane's path (checked rules): a wave comes down a straight lane to its gate, spread laneHalfWidth either way (defense.ts:18-27; `u` points out from the gate,
+   * `len` = laneLen, lanes keyed as defendInput's), stands at the gate, and once in heads straight for the core (defense.ts:100-101). Read by `towerOn`. */
+  paths: Record<string, { gate: [number, number]; u: [number, number]; len: number }>; core: [number, number] | null; laneHalf: number;
 }
 /** Fix B geometry from the manifest: gate midpoints of the wall ring (side by direction from the core, as defendModel's lanes), the drones' home to the core and the gates, the base range.
  * The drones' home is the barracks building their pad trains from: a pad with a `target` (an upgrade pad) stands apart from it (Level 10: the upgrade pad is 157 from
@@ -102,6 +105,47 @@ function geoOf(cp: Compiled, barracksPads: string[]): LevelModel["geo"] {
   return { gateCore, barracksCore: near(core), barracksGate: Object.fromEntries(Object.entries(gateAt).map(([s, g]) => [s, near(g)])), baseRange: cp.defense.baseRange / 1000,
     ring: 2 * PO, stand: cp.defense.barrierStop / 1000, postOffset: PO, sortie: Object.values(cp.roles).some((r) => r.behavior === "guard" && r.hp > 0 && r.sortie) };
 }
+/** Lane paths from the manifest, keyed and measured as defendInput's laneLen and towerGeo (gate midpoints of the wall ring, side by the map centre). */
+function pathsOf(cp: Compiled, inp: DefendInput): Pick<LevelModel, "paths" | "core" | "laneHalf"> {
+  type E = { type?: string; at?: number[]; points?: number[][]; gates?: number[] };
+  const ents = cp.manifest.entities as unknown as E[], mp = (cp.manifest as unknown as { map?: { w?: number; h?: number } }).map;
+  const W = Number(mp?.w ?? 1200), H = Number(mp?.h ?? 1600), ring = ents.find((e) => e.type === "barrier.line"), c = ents.find((e) => e.type === "sink.core")?.at;
+  const OUT: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }, paths: LevelModel["paths"] = {};
+  if (ring?.points) for (const gi of ring.gates ?? []) {
+    const a: number[] = ring.points[gi]!, b: number[] = ring.points[(gi + 1) % ring.points.length]!, x: number = (a[0]! + b[0]!) / 2, y: number = (a[1]! + b[1]!) / 2;
+    const side = Math.abs(y - H / 2) >= Math.abs(x - W / 2) ? (y < H / 2 ? "n" : "s") : x < W / 2 ? "w" : "e";
+    paths[side] = { gate: [x, y], u: OUT[side]!, len: inp.laneLen[side] ?? 0 };
+  }
+  return { paths, core: c ? [c[0]!, c[1]!] : null, laneHalf: cp.defense.laneHalfWidth / 1000 };
+}
+const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+  const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L2)) : 0;
+  return Math.hypot(px - ax - t * vx, py - ay - t * vy);
+};
+/** Where a tower of range r meets a wave's path, whatever lane its pad is tagged with (checked rule, defense.ts:341: a tower shoots the nearest attacker within its
+ * range). [lo, hi]: the chord of the lane's centreline within range (s from the gate outward, as towerGeo; empty when lo >= hi); gate: the gate is within range;
+ * reach: some part of the path is: the lane band (centreline +- laneHalfWidth, out to the spawn line), the gate, or the walk in from the gate to the core.
+ * No level geometry for the lane (no wall ring or no pad site): the pad's own towerGeo on its own lane, and no reach elsewhere. */
+export function towerOn(m: LevelModel, tp: TowerPad, lane: string, r: number): { lo: number; hi: number; gate: boolean; reach: boolean } {
+  const P = m.paths?.[lane];
+  let s0: number, d: number, gd: number, inner = Infinity, len = m.inp.laneLen[lane] ?? 600;
+  if (P && tp.at) {
+    const vx = tp.at[0] - P.gate[0], vy = tp.at[1] - P.gate[1];
+    s0 = vx * P.u[0] + vy * P.u[1]; d = Math.hypot(vx - s0 * P.u[0], vy - s0 * P.u[1]); gd = Math.hypot(vx, vy); len = P.len || len;
+    if (m.core) inner = segDist(tp.at[0], tp.at[1], P.gate[0], P.gate[1], m.core[0], m.core[1]);
+  } else if (tp.lane === lane) { s0 = tp.s0; d = tp.d; gd = tp.gate; } else return { lo: 0, hi: 0, gate: false, reach: false };
+  const h2 = r * r - d * d, h = h2 > 0 ? Math.sqrt(h2) : 0, gate = gd < r;
+  const band = Math.hypot(s0 - Math.max(0, Math.min(len, s0)), Math.max(0, d - (m.laneHalf ?? 0))) < r;
+  return { lo: h2 > 0 ? s0 - h : 0, hi: h2 > 0 ? s0 + h : 0, gate, reach: band || gate || inner < r };
+}
+const REACH = new WeakMap<LevelModel, Map<string, boolean>>();
+/** towerOn(...).reach, cached per level model, pad, lane and range. */
+export function towerReaches(m: LevelModel, tp: TowerPad, lane: string, r: number): boolean {
+  let c = REACH.get(m); if (!c) REACH.set(m, (c = new Map()));
+  const k = `${tp.idx}|${lane}|${r}`; let v = c.get(k);
+  if (v === undefined) c.set(k, (v = towerOn(m, tp, lane, r).reach));
+  return v;
+}
 /** The level has a medic hire pad or a med bay (compile.ts:317 "healable"). */
 const healable = (cp: Compiled): boolean => (JSON.stringify(cp.manifest.entities).includes("role.medic") || JSON.stringify(cp.manifest.entities).includes("struct.medical"));
 const short = (id: string): string => id.replace(/^hostile\./, "");
@@ -113,6 +157,7 @@ export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, lev
     const idx = b.tower!, g = inp.towerGeo?.[idx];
     if (!g) return;
     const tp = (towers[idx] ??= { idx, lane: g.lane, s0: g.s0, d: g.d, gate: g.gate, ids: [], waveReq: 0 });
+    if ((b.tier ?? 1) === 1) { const e = cp.entityById[b.id] as unknown as { site?: number[]; at?: number[] } | undefined, at = e?.site ?? e?.at; if (at) tp.at = [at[0]!, at[1]!]; }
     tp.ids[(b.tier ?? 1) - 1] = b.id;
     if ((b.tier ?? 1) === 1) tp.waveReq = b.wave;
   });
@@ -131,7 +176,7 @@ export function levelModel(cp: Compiled, inp: DefendInput, pt: PairingTable, lev
     // with no medic the commander's revive (#92, guards.ts commanderRevive: no medic needed; inferred that he stands within reviveRange at the gate). Bit 16 on: death, no heal.
     guardHealS: !bit16 ? (cp.guards.fallTicks + (healable(cp) ? cp.roles["role.medic"]?.healTicks ?? 0 : cp.guards.reviveTicks ?? 0)) / TPS : 0,
     guardFallHp: bit16 ? guardHp : Math.max(1, guardHp * (1 - cp.guards.downPct / 100)), guardDps,
-    peopleDps, cmdHp: cp.player.hp, cmdDownS: cp.player.downTicks / TPS, cmdFightsDown: cp.player.mode === "legacy", droneHp: dr?.hp ?? 0, geo: geoOf(cp, (dr?.pads ?? []).map((q) => q.padId).filter((id): id is string => !!id)) };
+    peopleDps, cmdHp: cp.player.hp, cmdDownS: cp.player.downTicks / TPS, cmdFightsDown: cp.player.mode === "legacy", droneHp: dr?.hp ?? 0, geo: geoOf(cp, (dr?.pads ?? []).map((q) => q.padId).filter((id): id is string => !!id)), ...pathsOf(cp, inp) };
 }
 /** Pad scrap at shared defence count q, through the sim's own padCost (as pairing.ts priceAt). */
 export function priceAt(m: LevelModel, padId: string, q: number): number {
@@ -151,10 +196,12 @@ export function waveOf(m: LevelModel, index: number, scale = 1, gapTicks?: numbe
 export interface Plan { towers: number[]; guards: number; drones0: number; commander: boolean; /** drones alive now (fix B tracks deaths under fire); unset = drones0 plus training */ dronesNow?: number }
 export const emptyPlan = (m: LevelModel): Plan => ({ towers: m.towers.map(() => 0), guards: 0, drones0: 0, commander: true });
 
-/** Kill rate (kills/s) of the plan on one attacker type at time t after the wave start. `only` restricts to one class (the others are zero). */
-export function rate(m: LevelModel, fit: Fit, skill: number, p: Plan, att: string, t: number, only?: DefenceClass): number {
+/** Kill rate (kills/s) of the plan on one attacker type at time t after the wave start. `only` restricts to one class (the others are zero).
+ * `lane` (the wave's): a built tower counts only when its range reaches that lane's path (`towerOn`), whatever lane its pad is tagged with; unset = every built tower. */
+export function rate(m: LevelModel, fit: Fit, skill: number, p: Plan, att: string, t: number, only?: DefenceClass, lane?: string): number {
   let r = 0;
-  if (!only || only === "tower") m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier > 0) r += fit.eta.tower * kps(m, `tower.t${tier}`, att); });
+  const ranges = m.inp.towerRange ?? [];
+  if (!only || only === "tower") m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier > 0 && (lane === undefined || towerReaches(m, tp, lane, ranges[tier - 1] ?? 0))) r += fit.eta.tower * kps(m, `tower.t${tier}`, att); });
   if (!only || only === "guard") r += fit.eta.guard * p.guards * kps(m, "guard", att);
   if (!only || only === "drone") { const du = p.dronesNow ?? Math.min(m.droneMax, p.drones0 + (m.droneEveryS > 0 ? Math.floor(t / m.droneEveryS) : 0)); r += fit.eta.drone * du * kps(m, "drone.l2", att); }
   if (p.commander) r += fit.presence * kps(m, "commander", att);
@@ -162,8 +209,8 @@ export function rate(m: LevelModel, fit: Fit, skill: number, p: Plan, att: strin
 }
 
 /** Dwell D[type] in seconds for a plan: coverage length / speed + barrier break time (section 2). Tower coverage is the union of road chords of the
- * built pads on the wave's lane (|s - s0| <= sqrt(r^2 - d^2), defendInput towerGeo; clipped to the lane), and the gate counts as covered when a built
- * tower stands within range of it. Guards: their reach. Drones: the lane (they march out to the nearest attacker: inferred). */
+ * built towers on the wave's lane path, whatever lane their pad is tagged with (|s - s0| <= sqrt(r^2 - d^2) in the lane's frame, `towerOn`; clipped to the lane),
+ * and the gate counts as covered when a built tower stands within range of it. Guards: their reach. Drones: the lane (they march out to the nearest attacker: inferred). */
 export function dwell(m: LevelModel, p: Plan, wave: Wave, att: string, only?: DefenceClass, hurtOnly = false): number {
   const d = dwellParts(m, p, wave, att, only, hurtOnly);
   return d.walk + d.brk;
@@ -178,7 +225,7 @@ export function dwellParts(m: LevelModel, p: Plan, wave: Wave, att: string, only
   const cands: { len: number; gate: boolean }[] = [];
   if (!only || only === "tower") {
     const iv: [number, number][] = []; let gate = false;
-    m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane || !hurts(`tower.t${tier}`)) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) iv.push([tp.s0 - Math.sqrt(h2), tp.s0 + Math.sqrt(h2)]); if (tp.gate < r) gate = true; });
+    m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0 || !hurts(`tower.t${tier}`)) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) iv.push([g.lo, g.hi]); if (g.gate) gate = true; });
     if (iv.length || gate) cands.push({ len: unionLength(iv, lane), gate });
   }
   if ((!only || only === "guard") && p.guards > 0 && hurts("guard")) cands.push({ len: m.guardReach, gate: true });
@@ -230,7 +277,7 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
     // serve: the head attacker (arrived), skipping types with rate 0 (they stay alive, never served)
     let left = dt;
     while (left > 1e-12 && head < N && arrive(head) <= t + dt) {
-      const r = rate(m, fit, skill, pc, seq[head]!, t, only);
+      const r = rate(m, fit, skill, pc, seq[head]!, t, only, wave.lane);
       if (r <= 0) { fin[head] = Infinity; unserved++; head++; live = Math.max(0, live); continue; }
       const need = (1 - prog) / r;
       if (need <= left) { left -= need; fin[head] = t + (dt - left); prog = 0; lastKill = fin[head]!; liveBy[seq[head]!]!--; head++; live--; } else { prog += r * left; left = 0; }
@@ -251,7 +298,10 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
  * Fire on the guards follows the two shot rules of S7 fix D (replacement.ts `guardFireOf`, `hitFront`): each attacker fires on its own clock, loaded the moment
  * it has a target in reach (its timer ran while it walked), then every shot period; a shot lands whole on the front guard (overkill lost), which falls at
  * guardFallHp (bit 16 on: its hp, 15). And the guards cannot serve an attacker that outranges them until its reach lead (attackerRange - guard reach) / speed
- * has passed (the commander, towers and drones still can). */
+ * has passed (the commander, towers and drones still can).
+ * The gate is one pool of the gate's hp for the whole wave (checked rules, barriers.ts / defense.ts gateStand): only the first gateHitters bodies standing at it
+ * (in body order) hit it, each with its own gate damage, when its fire is not drawn by a person; once broken it stays broken (never rebuilt), and every attacker
+ * at it or reaching it later goes in. (Before: each attacker needed its own break time of gate fire, so the gate in effect grew back for each one.) */
 function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only: DefenceClass | undefined, dt: number, attrition: boolean): Outcome {
   const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
   const gap = wave.gapTicks / TPS, N = seq.length, types = wave.counts.map(([t]) => t);
@@ -270,11 +320,13 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   const byFire = [...Array(N).keys()].sort((x, y) => fireT(x) - fireT(y));
   const atGate: Record<string, number[]> = Object.fromEntries(types.map((ty) => [ty, [...Array(N).keys()].filter((j) => seq[j] === ty).sort((x, y) => gateT(x) - gateT(y))]));
   const gp: Record<string, number> = Object.fromEntries(types.map((ty) => [ty, 0])), bp: Record<string, number> = Object.fromEntries(types.map((ty) => [ty, 0]));
-  const Sg = new Array<number>(N).fill(NaN), state = new Array<0 | 1 | 2 | 3>(N).fill(0); // 0 walking, 1 firing at the gate zone, 2 breached (base zone), 3 dead
+  const state = new Array<0 | 1 | 2 | 3>(N).fill(0); // 0 walking, 1 firing at the gate zone, 2 breached (base zone), 3 dead
   const nGate: Record<string, number> = {}, nBase: Record<string, number> = {}, liveBy: Record<string, number> = {};
   for (const ty of types) { nGate[ty] = 0; nBase[ty] = 0; liveBy[ty] = 0; }
   const guardsOn = !only || only === "guard", dronesOn = (!only || only === "drone") && (p.drones0 > 0 || m.droneMax > 0);
   let t = 0, head = 0, prog = 0, lastKill = 0, unserved = 0, live = 0, peakLive = 0, next = 0, fi = 0, S = 0, breached = 0, damage = 0;
+  // the gate: one hp pool; `stand` = attackers at the gate, in body order (spawn index); toGate = a type's fire at the gate goes to the gate this step
+  let pool = m.gateHp, gateBroken = !(m.gateHp > 0); const stand: number[] = [], toGate: Record<string, boolean> = {};
   // guards on posts (lowest index = the front, pickPerson nearest), each with guardFallHp left; a downed one (bit 16 off) is back on its post after guardHealS
   const gf: Record<string, GuardFire> = Object.fromEntries(types.map((ty) => [ty, guardFireOf(m, ty)]));
   const posts: (Guard | null)[] = Array.from({ length: guardsOn ? p.guards : 0 }, () => ({ hp: m.guardFallHp, price: 0 }));
@@ -291,10 +343,10 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     peakLive = Math.max(peakLive, live);
     while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; nextShot[j] = fireT(j); shotSet[j] = t; shooters.push(j); } }
     for (const ty of types) {
-      const L = atGate[ty]!, brk = P[ty]!.brk;
-      while (gp[ty]! < L.length && gateT(L[gp[ty]!]!) <= t + 1e-9) { const j = L[gp[ty]!++]!; if (state[j] !== 3) Sg[j] = S; }
-      // the gate breaks for an attacker after brk seconds of gate time since it reached the gate (in gate order within a type)
-      while (bp[ty]! < gp[ty]! && S - Sg[L[bp[ty]!]!]! >= brk - 1e-9) { const j = L[bp[ty]!++]!; if (state[j] === 1) { state[j] = 2; nGate[ty]!--; nBase[ty]!++; breached++; } }
+      const L = atGate[ty]!;
+      while (gp[ty]! < L.length && gateT(L[gp[ty]!]!) <= t + 1e-9) { const j = L[gp[ty]!++]!; if (state[j] !== 3 && !gateBroken) { let k = stand.length; while (k > 0 && stand[k - 1]! > j) k--; stand.splice(k, 0, j); } }
+      // once the gate is broken every attacker at it goes in (in gate order within a type)
+      if (gateBroken) while (bp[ty]! < gp[ty]!) { const j = L[bp[ty]!++]!; if (state[j] === 1) { state[j] = 2; nGate[ty]!--; nBase[ty]!++; breached++; } }
     }
     if (dronesOn && m.droneEveryS > 0) { if (dA < m.droneMax) { if (t >= nextTrain - 1e-9) { dA++; nextTrain = t + m.droneEveryS; } } else nextTrain = t + m.droneEveryS; }
     if (guardsOn && m.guardHealS > 0) while (downAt.length > 0 && downAt[0]!.t <= t) { const d = downAt.shift()!; posts[d.i] = { hp: m.guardFallHp, price: 0 }; up++; }
@@ -316,13 +368,13 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     let onDrones = 0, onCmd = 0, gateFire = false;
     for (const ty of types) {
       const pd = m.peopleDps[ty] ?? 0, Q = P[ty]!;
-      sg[ty] = 0; sb[ty] = 0;
+      sg[ty] = 0; sb[ty] = 0; toGate[ty] = false;
       // gate zone: guards (at their posts by the gate, or out with the attackers) and drones in reach (chasing, or idle when the barracks ring is within reach of
       // the gate stand), split by count; else the commander; else the gate
       const g = nGate[ty]!, dG = chase || Q.dronesAtGate ? dA : 0;
       if (g > 0) {
         if (gT + dG > 0) { sg[ty] = gT / (gT + dG); onDrones += g * pd * (dG / (gT + dG)); }
-        else if (cmdUp) onCmd += g * pd; else gateFire = true;
+        else if (cmdUp) onCmd += g * pd; else { gateFire = true; toGate[ty] = true; }
       }
       // base zone: guards that follow attackers inside (sortie) or whose posts are in reach, and drones in reach (chasing, or idle with the ring in reach of the core),
       // split by count; else the commander if in reach; else the base
@@ -333,6 +385,13 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
       }
     }
     if (gateFire) S += dt;
+    // the gate pool: the first gateHitters bodies at the gate hit it, each when its type's fire goes to the gate
+    if (gateFire && !gateBroken) {
+      let n = 0, w = 0;
+      for (let k = 0; k < stand.length; k++) { const j = stand[k]!; if (state[j] !== 1) continue; stand[w++] = j; if (n < m.gateHitters) { n++; if (toGate[seq[j]!]) pool -= m.attackers[seq[j]!]!.dps * dt; } }
+      stand.length = w;
+      if (pool <= 1e-9) { gateBroken = true; stand.length = 0; }
+    }
     // shots on the guards (S7 fix D rules): every attacker in a zone fires on its own clock; a shot on the guards (its zone's guard share, 1 when no drone is
     // in reach) lands whole on the front guard. Steps with no guard standing are skipped: the shots fired then went elsewhere (the commander, the gate) and
     // reset the clock, so they are dropped when a guard is back, except the loaded first shot of an attacker that started firing this step.
@@ -363,12 +422,12 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
       // reach lead (S7 fix D): the guards cannot hit an attacker that outranges them until leadEnd; the rest of the plan serves it meanwhile (or it waits)
       const ty = seq[head]!, now = t + (dt - left), leadEnd = arrive(head) + gf[ty]!.serveDelay;
       if (guardsOn && pc.guards > 0 && now < leadEnd - 1e-9) {
-        const rl = rate(m, fit, skill, { ...pc, guards: 0 }, ty, t, only), span = Math.min(left, leadEnd - now);
+        const rl = rate(m, fit, skill, { ...pc, guards: 0 }, ty, t, only, wave.lane), span = Math.min(left, leadEnd - now);
         if (rl > 0 && (1 - prog) / rl <= span) { left -= (1 - prog) / rl; prog = 0; kill(head, t + (dt - left)); head++; continue; }
         if (rl > 0) prog += rl * span;
         left -= span; continue;
       }
-      const r = rate(m, fit, skill, pc, ty, t, only);
+      const r = rate(m, fit, skill, pc, ty, t, only, wave.lane);
       if (r <= 0) { unserved++; head++; continue; }
       const need = (1 - prog) / r;
       if (need <= left) { left -= need; prog = 0; kill(head, t + (dt - left)); head++; } else { prog += r * left; left = 0; }
@@ -399,7 +458,8 @@ export function towerOrder(m: LevelModel, fit: Fit, wave: Wave, q0: number): Pur
   const key = wave.counts.slice().sort((a, b) => b[1] * (m.attackers[b[0]]?.hp ?? 1) - a[1] * (m.attackers[a[0]]?.hp ?? 1))[0]?.[0] ?? "raider_humanoid";
   const tier = m.towers.map(() => 0), out: Purchase[] = [];
   let q = q0;
-  const pads = m.towers.filter((tp) => tp.lane === wave.lane && tp.waveReq <= wave.index);
+  // pads whose tower reaches the wave's path at the top tier, whatever lane they are tagged with (towerOn)
+  const rTop = Math.max(0, ...(m.inp.towerRange ?? [])), pads = m.towers.filter((tp) => tp.waveReq <= wave.index && towerReaches(m, tp, wave.lane, rTop));
   for (;;) {
     let best: { tp: TowerPad; ratio: number } | null = null;
     for (const tp of pads) {
@@ -470,11 +530,11 @@ export interface ScanRow {
   peakLive: number; /** attackers on the road before coverage, lambda x approach time (capped by the block) */ lWalk: number; /** lWalk + queue backlog (inferred: no carry from the previous wave) */ lPeak: number;
   /** seconds until 200 live (sheet B2): (200 - lWalk) / (lambda - K); Infinity when kills keep up */ tCap: number; guardsLost: number;
 }
-/** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers: nearest chord start; no tower: the whole lane). */
+/** Approach time (s) of attacker type `att` to the first coverage of the plan on the wave's lane (towers on its path: nearest chord start; no tower: the whole lane). */
 function approachS(m: LevelModel, p: Plan, wave: Wave, att: string): number {
   const a = m.attackers[att]!, ranges = m.inp.towerRange ?? [], lane = m.inp.laneLen[wave.lane] ?? 600;
   let start = lane;
-  m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0 || tp.lane !== wave.lane) return; const r = ranges[tier - 1] ?? 0, h2 = r * r - tp.d * tp.d; if (h2 > 0) start = Math.min(start, Math.max(0, tp.s0 - Math.sqrt(h2))); });
+  m.towers.forEach((tp, i) => { const tier = p.towers[i] ?? 0; if (tier === 0) return; const g = towerOn(m, tp, wave.lane, ranges[tier - 1] ?? 0); if (g.hi > g.lo) start = Math.min(start, Math.max(0, g.lo)); });
   return start / a.speed;
 }
 /** The class at its cap, for the live-count estimate when it cannot hold the wave. */
@@ -491,7 +551,7 @@ export function scanRow(m: LevelModel, fit: Fit, skill: number, wi: number, cls:
   const plan = need.feasible ? need.plan : fullPlan(m, fit, wave, cls), lambda = TPS / gapTicks;
   const o = runWave(m, fit, skill, plan, wave, cls), head = wave.counts[0]?.[0] ?? "raider_humanoid";
   let lWalk = 0; for (const [t, n] of wave.counts) lWalk = Math.max(lWalk, Math.min(n, lambda * approachS(m, plan, wave, t)));
-  const K = rate(m, fit, skill, plan, head, 0, cls), extra = Math.max(0, need.units - forced);
+  const K = rate(m, fit, skill, plan, head, 0, cls, wave.lane), extra = Math.max(0, need.units - forced);
   const cost = need.feasible && extra > 0 ? costOf(m, wave, cls, need.units, 0, fit) - costOf(m, wave, cls, Math.min(forced, need.units), 0, fit) : need.feasible ? 0 : Infinity;
   return { gapTicks, lambda, counts: wave.counts.reduce((s, [, n]) => s + n, 0), units: need.units, feasible: need.feasible, extra, cost, peakLive: o.peakLive, lWalk, lPeak: lWalk + o.peakLive,
     tCap: lambda > K ? Math.max(0, LIVE_CAP - lWalk) / (lambda - K) : Infinity, guardsLost: o.guardsLost };
