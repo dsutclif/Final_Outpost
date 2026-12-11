@@ -26,7 +26,7 @@ import { compile } from "../packages/sim/src/index.js";
 import { repin } from "../packages/rater/src/index.js";
 import { defendInput } from "../packages/bots/src/index.js";
 import { pairingTable } from "../packages/generator/src/pairing.js";
-import { defaultFit, emptyPlan, holds, levelModel, runWave, waveOf, type Fit, type LevelModel, type Plan } from "../packages/generator/src/windows.js";
+import { defaultFit, emptyPlan, holds, levelModel, rate, runWave, waveOf, type Fit, type LevelModel, type Plan } from "../packages/generator/src/windows.js";
 import type { ReplayRow, Snap } from "./rates-s7fit5-replay.js";
 
 const argv = process.argv.slice(2), arg = (k: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -137,3 +137,18 @@ if (!argv.includes("--nofit")) {
   for (const x of worst) log(`  ${x.r.id} ${x.r.profile} w${x.r.wave} ${x.r.planTxt} gate0 ${x.r.gate0} base0 ${x.r.base0}: sim gate ${x.r.simGate} base ${x.r.simBase} ${x.r.simLost ? "LOST" : "held"} | calc gate ${x.gate.toFixed(1)} base ${x.base.toFixed(1)} ${x.lost ? "LOST" : "held"} | err ${x.e.toFixed(3)}`);
 }
 writeFileSync(`${OUT}/summary-${AT}.txt`, lines.join("\n") + "\n");
+// --show <level>,<profile>,<wave>: the calculator's run of one row at the current set (decoys path, Wave.trace): outcome and kill times
+{
+  const sh = arg("show");
+  if (sh) { const [id, pr, wv] = sh.split(","); const r = rows.find((x) => x.id === id && x.profile === pr && x.wave === Number(wv))!;
+    const o = runWave(r.m, fitOf(CUR), skillOf(CUR, pr!), r.plan, { ...waveOf(r.m, r.wave), gate0: r.gate0, base0: r.base0, trace: true });
+    const { trace, ...rest } = o; console.log(`SHOW ${sh} plan ${r.planTxt} gate0 ${r.gate0} base0 ${r.base0}: ${JSON.stringify(rest)}`);
+    if (trace) { const k = trace.killT.map((t) => Math.round(t)); const hist: Record<number, number> = {}; for (const t of k) hist[Math.floor(t / 5) * 5] = (hist[Math.floor(t / 5) * 5] ?? 0) + 1; console.log(`  kills per 5 s (entry clock): ${JSON.stringify(hist)}; busyS ${trace.busyS.map((b) => b.toFixed(0)).join(",")}`); } }
+}
+{ // --show: the calculator's per-type rates for that row (commander alone, the plan) and the people-fire inputs
+  const sh = arg("show");
+  if (sh) { const [id, pr, wv] = sh.split(","); const r = rows.find((x) => x.id === id && x.profile === pr && x.wave === Number(wv))!, f = fitOf(CUR), sk = skillOf(CUR, pr!);
+    const w = waveOf(r.m, r.wave), cmd = { ...emptyPlan(r.m) };
+    for (const [ty, n] of w.counts) console.log(`  ${ty} x${n}: hp ${r.m.attackers[ty]!.hp} speed ${r.m.attackers[ty]!.speed.toFixed(1)}; kill rate commander alone ${rate(r.m, f, sk, cmd, ty, 0, undefined, w.lane).toFixed(3)}/s, plan (all towers busy) ${rate(r.m, f, sk, r.plan, ty, 0, undefined, w.lane, r.plan.towers.map((t) => t > 0)).toFixed(3)}/s; guardDps ${(r.m.guardDps[ty] ?? 0).toFixed(3)} peopleDps ${(r.m.peopleDps[ty] ?? 0).toFixed(3)}`);
+    console.log(`  guardFallHp ${r.m.guardFallHp} guardHealS ${r.m.guardHealS} cmdHp ${r.m.cmdHp} cmdDownS ${r.m.cmdDownS} traits ${r.m.traits}`); }
+}
