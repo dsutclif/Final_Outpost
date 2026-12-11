@@ -5,7 +5,8 @@ import { cpus } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTENT_VERSION, content } from "../packages/content/src/index.js";
-import { defendReport, postTuneGate, preTuneGate, tuneDefend, type DefendTuneReport } from "../packages/generator/src/defendTune.js";
+import { postTuneGate, preTuneGate, rateReport, tuneDefend, type RateReport } from "../packages/generator/src/defendTune.js";
+import { softCounterCheck } from "../packages/generator/src/counterCheck.js";
 import { ENGINE_VERSION } from "../packages/sim/src/index.js";
 import { computeReference, type HistoryEntry, type Measurement, type Metrics } from "../packages/rater/src/index.js";
 import { recipeKey, recipeOf, sequenceRange, type LevelRequest, type RecipeRegister } from "../packages/sequencer/src/index.js";
@@ -81,8 +82,8 @@ export interface LevelResult {
   denseWaves?: boolean;
   /** Defend slots: the pre-tune rating's D (D is the post-tune rating, rule A). */
   preTuneD?: number;
-  /** Defend slots: the generator's tune (rule 1 sizes per mode, holds, floors, levers, flags; packages/generator/src/defendTune.ts defendReport). */
-  defendTune?: DefendTuneReport;
+  /** Defend slots: the generator's tune (rate seeds, soft-counter checks, mix steps, mode rate scales; packages/generator/src/defendTune.ts rateReport). */
+  defendTune?: RateReport;
 }
 
 /** Every tuner measurement of a defend slot, one JSONL row each (outside the served pack). */
@@ -135,7 +136,7 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
   };
   // Denser defend waves (outpost-ops#93): a recipe they fail is searched again with today's wave sizing (Doug, 2026-11-17).
   // Rule A (panel 2026-12-04): one authority per quantity. For a defend slot the pre-tune check is a feasibility screen only (the search found a
-  // structurally valid candidate: verified, not trivial, not humanLost); the D gate rates the tuned level once, after tuneDefend (rule 1 resizes the
+  // structurally valid candidate: verified, not trivial, not humanLost); the D gate rates the tuned level once, after tuneDefend (the rate tuner sets the rates, the mix and the mode scales on the
   // waves, so the pre-tune D is the wrong object). Non-defend slots keep the D gate here.
   const failGap = register.settings.failGap;
   const defendSlot = req.family === "defend" || req.secondary === "defend";
@@ -154,22 +155,21 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
   }
   let m = pick.manifest;
   applyNightCadence(m, index);
-  // Defend slots (P1 guard, Doug 2026-12-04): the generator tunes the level it built, like every other slot. tuneDefend with defend rule 1
-  // (floor-first per mode, counter-pad rule, rule 4 goal, levers, Veteran trial flag) after the recipe search; a wave that cannot ship sends
+  // Defend slots (P1 guard, Doug 2026-12-04): the generator tunes the level it built, like every other slot. tuneDefend (rate, ramp and mix dials seeded by the calculator, S9a)
+  // (soft-counter check, counter-pad rule, rule 4 goal, mix steps, mode rate scales) after the recipe search; a wave that cannot ship sends
   // the slot to the pool (the recipe failed: registered and re-rolled like any other failed recipe).
-  let tune: DefendTuneReport | undefined;
+  let tune: RateReport | undefined;
   let post: ReturnType<typeof rateLevel> | undefined;
   if (defendSlot && Array.isArray(m.waves) && m.waves.length > 0) {
     const tagged = (s: string) => process.stderr.write(`[${req.id}] ${s}\n`);
     const tr = tuneDefend(m, content, {
-      rule1: true, modes: true, reshape: true, fingerprint: { engine: ENGINE_VERSION, content: CONTENT_VERSION, level: req.id, seed: String(m.seed) },
+      modes: true, reshape: true, soft: (x, k) => softCounterCheck(x, k, content), fingerprint: { engine: ENGINE_VERSION, content: CONTENT_VERSION, level: req.id, seed: String(m.seed) },
       log: (x) => appendFileSync(defendLogPath(outDir), JSON.stringify({ at: new Date().toISOString(), ...x }) + "\n"),
-      rule1Log: tagged,
     });
-    tune = defendReport(tr);
+    tune = rateReport(tr);
     if (tr.pool !== undefined) {
       tagged(`POOL: ${tr.pool}`);
-      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, authority: "rule 1 pool", req, closestD: pick.rating.D, attempts, rejects: { ...rejects, defendPool: 1 }, pool: tr.pool, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
+      process.stdout.write(`RESULT ${JSON.stringify({ index, id: req.id, family: req.family, secondary: req.secondary, failed: true, authority: "rates pool", req, closestD: pick.rating.D, attempts, rejects: { ...rejects, defendPool: 1 }, pool: tr.pool, tune, seconds: (Date.now() - t0) / 1000 })}\n`);
       return;
     }
     const params = { ...(tr.manifest["params"] as Record<string, number>) };
@@ -298,7 +298,7 @@ async function main(): Promise<void> {
     const req = r["req"] as LevelRequest;
     if (r["failed"]) {
       const d = r["closestD"] as number | null;
-      // which authority rejected (rule A): feasibility, the D gate (pre-tune for non-defend slots, post-tune for defend slots) or the rule 1 pool
+      // which authority rejected (rule A): feasibility, the D gate (pre-tune for non-defend slots, post-tune for defend slots) or the rates pool
       console.log(`  L${i}: recipe failed [${String(r["authority"] ?? "D gate (pre-tune)")}] (${d === null ? "nothing shipped" : `closest D=${d.toFixed(3)}, target ${req.target}`})${r["pool"] ? ` pool: ${String(r["pool"])}` : ""} ${JSON.stringify(r["rejects"] ?? {})}`);
       return { req, ok: false, closestD: d, seeds: r["attempts"] as number, rejects: r["rejects"] as Record<string, number> };
     }
