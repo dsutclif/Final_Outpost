@@ -7,9 +7,11 @@
 //    a stalled queue catches up several per tick (defense.ts:231, a while loop).
 //  - live cap: LIVE_HOSTILE_BUDGET 200 (defense.ts:199); a spawn WAITS in the queue (stall, not drop) while 200 hostiles are alive (defense.ts:231).
 //  - order: a wave spawns in BLOCKS by type, in manifest key order (compile.ts:571-572), not interleaved.
+//  - S8 rate waves (`rate`/`ramp`/`rampFrom`): spawn ticks from the sim's waveSpawnTicks, types in interleaveTypes order (compile.ts, schedule.ts); a
+//    stall at the live cap shifts the rest instead of bursting (defense.ts `waves.shift`). `Wave.offsets`/`Wave.order` carry them; other waves are unchanged.
 //  - unit caps: drones alive + docked < structures.json struct.barracks.troops.max (40), one per everyTicks (18) only while a wave is active
 //    (defense.ts:389-393); guards need an idle resident (pads.ts:68, common.ts:157); towers: the level's tower pads, three tiers each.
-import { LIVE_HOSTILE_BUDGET, padCost, TPS, type Compiled, type State } from "@fo/sim";
+import { interleaveTypes, LIVE_HOSTILE_BUDGET, padCost, TPS, waveSpawnTicks, type Compiled, type State } from "@fo/sim";
 import { DEFEND_FIT, type DefendInput } from "./defendModel.js";
 import { type PairingTable } from "./pairing.js";
 import { guardFireOf, hitFront, type Guard, type GuardFire } from "./replacement.js";
@@ -48,10 +50,10 @@ export interface Fit { eta: Record<DefenceClass, number>; presence: number; marg
 export const defaultFit = (): Fit => ({ eta: { tower: DEFEND_FIT.eta, guard: DEFEND_FIT.eta, drone: DEFEND_FIT.eta }, presence: DEFEND_FIT.presence, margin: DEFAULT_MARGIN, exposure: 1, decoys: true, towerDuty: true }); // towerDuty on (fit2 step 1): with the bot's own builds the busy mask gives the sim's crowd kill rates within 6% (L15w1, L10w1, L010w2, L021w2; S7-fix/FIT-REPORT.md)
 
 // ---------- B1/B2 closed forms (sections 1-2) ----------
-/** Spawn window of one wave in seconds: (N-1) * gapTicks / 30. */
-export const spawnWindow = (n: number, gapTicks: number): number => ((n - 1) * gapTicks) / TPS;
+/** Spawn window of one wave in seconds: (N-1) * gapTicks / 30; a rate wave (S8, `offsets` = its spawn ticks): the last offset / 30. */
+export const spawnWindow = (n: number, gapTicks: number, offsets?: number[]): number => (offsets ? (offsets[n - 1] ?? 0) / TPS : ((n - 1) * gapTicks) / TPS);
 /** Required kill rate (kills/s) so the last attacker is dead within the dwell D: max(N / (Ts + D), 1 / D). */
-export const kReq = (n: number, gapTicks: number, dwell: number): number => Math.max(n / (spawnWindow(n, gapTicks) + dwell), 1 / dwell);
+export const kReq = (n: number, gapTicks: number, dwell: number, offsets?: number[]): number => Math.max(n / (spawnWindow(n, gapTicks, offsets) + dwell), 1 / dwell);
 /** Union length of intervals [lo, hi] clipped to [0, cap]. */
 export function unionLength(iv: [number, number][], cap = Infinity): number {
   const s = iv.map(([a, b]) => [Math.max(0, a), Math.min(cap, b)] as [number, number]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
@@ -205,12 +207,34 @@ export interface Wave { /** counts in manifest (spawn block) order */ counts: [s
    * hp reset is buildSection, barriers.ts:16-17). */ gate0?: number | undefined;
   /** fit2: the base health at the wave start, carried from the earlier waves (`baseChain`); unset = whole (baseHp). The game never restores it: the only write is
    * hitBase, a decrement (defense.ts:536). */ base0?: number | undefined;
-  /** diagnostics (decoys path): return `Outcome.trace` with each kill time and each tower's busy seconds (fit.towerDuty) */ trace?: boolean }
-/** `pin`: types whose count stays at the manifest value when the rest scale (the exp-guards warlord arm pinned the 3 warlords and scaled the creatures). */
+  /** diagnostics (decoys path): return `Outcome.trace` with each kill time and each tower's busy seconds (fit.towerDuty) */ trace?: boolean;
+  /** S8 rate wave: spawn j's tick offset from the wave start (the sim's waveSpawnTicks), one per spawn; unset = j * gapTicks. */ offsets?: number[];
+  /** S8 rate wave: the spawn order of the types (interleaveTypes on `counts`); unset = blocks in `counts` order. */ order?: string[] }
+type ManifestWave = { counts: Record<string, number>; gap?: number; rate?: number; ramp?: number; rampFrom?: number; side?: string | string[]; shape?: string };
+/** S8: a manifest wave's peak arrival rate in spawns per second (`rate`, else 30 / gapTicks of its gap). */
+export const waveRate = (m: LevelModel, index: number): number => { const w = (m.cp.manifest.waves as ManifestWave[])[index]!; return w.rate ?? TPS / Math.max(1, Math.round((w.gap ?? 1.1) * TPS)); };
+/** `pin`: types whose count stays at the manifest value when the rest scale (the exp-guards warlord arm pinned the 3 warlords and scaled the creatures).
+ * A rate wave (S8) keeps its ramp; `gapTicks` given (a scan row) sets its peak rate to 30 / gapTicks, so the scan reads `rate` directly (row 1 = rate 30, the spawn cap). */
 export function waveOf(m: LevelModel, index: number, scale = 1, gapTicks?: number, pin: string[] = []): Wave {
-  const w = (m.cp.manifest.waves as { counts: Record<string, number>; gap?: number; side?: string | string[]; shape?: string }[])[index]!;
+  const w = (m.cp.manifest.waves as ManifestWave[])[index]!;
   const side = Array.isArray(w.side) ? w.side[0]! : w.side ?? "n";
-  return { counts: Object.entries(w.counts).map(([k, n]) => [short(k), pin.includes(short(k)) ? n : Math.max(0, Math.round(n * scale))] as [string, number]), gapTicks: gapTicks ?? Math.max(1, Math.round((w.gap ?? 1.1) * TPS)), lane: side, ...(w.shape !== undefined ? { shape: w.shape } : {}), index };
+  const counts = Object.entries(w.counts).map(([k, n]) => [short(k), pin.includes(short(k)) ? n : Math.max(0, Math.round(n * scale))] as [string, number]);
+  if (w.rate === undefined) return { counts, gapTicks: gapTicks ?? Math.max(1, Math.round((w.gap ?? 1.1) * TPS)), lane: side, ...(w.shape !== undefined ? { shape: w.shape } : {}), index };
+  const rate = gapTicks !== undefined ? TPS / gapTicks : w.rate, order = interleaveTypes(Object.fromEntries(counts));
+  const offsets = waveSpawnTicks({ n: order.length, gapTicks: 0, rate, ramp: w.ramp, rampFrom: w.rampFrom });
+  return { counts, gapTicks: gapTicks ?? Math.max(1, Math.round(TPS / w.rate)), lane: side, ...(w.shape !== undefined ? { shape: w.shape } : {}), index, offsets, order };
+}
+/** The spawn sequence of a wave (types, in spawn order) and spawn j's time from the wave start in seconds: the schedule the game plays (S8). */
+export function waveSeq(wave: Wave): { seq: string[]; at: (j: number) => number; spanS: number } {
+  const gap = wave.gapTicks / TPS;
+  if (!wave.offsets) {
+    const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
+    return { seq, at: (j) => j * gap, spanS: (seq.length - 1) * gap };
+  }
+  const seq = wave.order ?? [], offs = wave.offsets;
+  // a caller that edits `counts` after waveOf must rebuild the schedule (waveOf), never reuse a stale one
+  if (seq.length !== offs.length || seq.length !== wave.counts.reduce((s, [, n]) => s + n, 0)) throw new Error(`wave ${wave.index}: rate schedule (${offs.length}) does not match its counts`);
+  return { seq: [...seq], at: (j) => offs[j]! / TPS, spanS: (offs[offs.length - 1] ?? 0) / TPS };
 }
 /** What stands: tower pads at a tier (0 = not built), guards, drones docked at the wave start. */
 export interface Plan { towers: number[]; guards: number; drones0: number; commander: boolean; /** drones alive now (fix B tracks deaths under fire); unset = drones0 plus training */ dronesNow?: number }
@@ -273,18 +297,19 @@ export interface Outcome {
   /** fit2: the base health at the wave start (Wave.base0, else baseHp) and what is left at the end (0 when lost); `holds` compares damage with base0 */ base0?: number; baseLeft?: number;
   /** `Wave.trace` only: kill times (s, entry clock) and per tower index the seconds it was busy (towerDuty on; else 0) */ trace?: { killT: number[]; busyS: number[] };
 }
-/** Run one wave through the plan: arrivals in block order at one per gapTicks, a single FIFO queue served at the plan's rate on the head type. */
+/** Run one wave through the plan: arrivals in block order at one per gapTicks (a rate wave: on its schedule, interleaved; `waveSeq`), a single FIFO queue served
+ * at the plan's rate on the head type. */
 export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only?: DefenceClass, dt = 0.05, attrition = true): Outcome {
   if (fit.decoys) return runWaveDecoys(m, fit, skill, p, wave, only, dt, attrition);
-  const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
+  const S = waveSeq(wave), seq = S.seq;
   const gap = wave.gapTicks / TPS, N = seq.length, D: Record<string, number> = {};
   for (const [t] of wave.counts) D[t] = dwell(m, p, wave, t, only);
   let breached = 0, damage = 0, unserved = 0, peakLive = 0, t = 0, head = 0, prog = 0, lastKill = 0;
   const liveBy: Record<string, number> = {}; let gDmg = 0, pc = p, up = p.guards, downs = 0; const downAt: number[] = [];
   const guardsStand = (): number => Math.max(0, p.guards - Math.floor(gDmg / m.guardFallHp + 1e-9));
-  const arrive = (j: number) => j * gap, fin: number[] = new Array(N).fill(0);
+  const arrive = S.at, fin: number[] = new Array(N).fill(0);
   let next = 0, live = 0;
-  const horizon = N * gap + 4000;
+  const horizon = (wave.offsets ? S.spanS + gap : N * gap) + 4000;
   while (head < N && t < horizon) {
     while (next < N && arrive(next) <= t + 1e-9) { liveBy[seq[next]!] = (liveBy[seq[next]!] ?? 0) + 1; next++; live++; }
     peakLive = Math.max(peakLive, live);
@@ -314,7 +339,7 @@ export function runWave(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: W
   }
   const g0 = Math.max(0, wave.gate0 ?? m.gateHp);
   const b0 = Math.max(0, wave.base0 ?? m.baseHp), dmg = unserved > 0 ? Infinity : damage;
-  return { base0: b0, baseLeft: Math.max(0, b0 - dmg), breached, damage: dmg, unserved, peakLive, lastKillS: lastKill, spawnS: (N - 1) * gap, guardsLost: m.guardHealS > 0 ? 0 : p.guards - pc.guards, guardsLeft: pc.guards, guardDowns: downs, gateLeft: breached > 0 ? 0 : g0 };
+  return { base0: b0, baseLeft: Math.max(0, b0 - dmg), breached, damage: dmg, unserved, peakLive, lastKillS: lastKill, spawnS: S.spanS, guardsLost: m.guardHealS > 0 ? 0 : p.guards - pc.guards, guardsLeft: pc.guards, guardDowns: downs, gateLeft: breached > 0 ? 0 : g0 };
 }
 /** The sim's twelve ring directions (common.ts RING: cos/sin of 30k degrees in thousandths). */
 const RING_U: readonly [number, number][] = Array.from({ length: 12 }, (_, k) => [Math.round(Math.cos((k * Math.PI) / 6) * 1000) / 1000, Math.round(Math.sin((k * Math.PI) / 6) * 1000) / 1000]);
@@ -371,7 +396,7 @@ export function baseGeoOf(m: LevelModel, lane: string, types: string[], n: numbe
  * (replacements go round the ring); then their fire goes to the commander, who is at the base while any attacker is in the base zone (bot rule), and to the base
  * while he is stunned. Not modelled: the walk in from the gate (raiders shooting him at the gate on the way, about 10 shots a run, none can reach the base). */
 function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wave, only: DefenceClass | undefined, dt: number, attrition: boolean): Outcome {
-  const seq: string[] = []; for (const [t, n] of wave.counts) for (let i = 0; i < n; i++) seq.push(t);
+  const SQ = waveSeq(wave), seq = SQ.seq;
   const gap = wave.gapTicks / TPS, N = seq.length, types = wave.counts.map(([t]) => t);
   const P: Record<string, { walk: number; brk: number; fire: number; cmdAtBase: boolean; dronesAtGate: boolean; dronesAtBase: boolean; guardsAtBase: boolean; dronesChase: boolean; shoots: boolean }> = {};
   const G = m.geo, gc = G.gateCore[wave.lane] ?? Infinity, bg = G.barracksGate[wave.lane] ?? Infinity;
@@ -398,7 +423,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   // S7 drones step 5, arrival by lane speed (checked rule: every attacker walks the lane from the spawn line at its own speed; Level 10 lane 635: swarmling 10.2 s,
   // creature 14.4 s, raider 17.6 s to the gate, DRONES-REPORT Step 3): zone entry = spawn + laneLen / speed - walk, so gateT = spawn + laneLen / speed (the real
   // gate time), shifted so the first entry is 0 (a single-type wave is unchanged). The queue is served in entry order (`ord`); the gate keeps body order by spawn index.
-  const laneL = m.inp.laneLen[wave.lane] ?? 600, E = seq.map((ty, j) => j * gap + laneL / m.attackers[ty]!.speed - P[ty]!.walk);
+  const laneL = m.inp.laneLen[wave.lane] ?? 600, E = seq.map((ty, j) => SQ.at(j) + laneL / m.attackers[ty]!.speed - P[ty]!.walk);
   let e0 = Infinity; for (const e of E) e0 = Math.min(e0, e);
   const arrive = (j: number) => E[j]! - e0, gateT = (j: number) => arrive(j) + P[seq[j]!]!.walk, fireT = (j: number) => gateT(j) - P[seq[j]!]!.fire;
   const ord = [...Array(N).keys()].sort((x, y) => arrive(x) - arrive(y) || x - y);
@@ -439,14 +464,17 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
   const prey = ord.filter((j) => P[seq[j]!]!.dronesChase); let preyIn = 0, preyHead = 0, preyProg = 0;
   const killT: number[] | undefined = wave.trace ? [] : undefined, busyS: number[] | undefined = wave.trace ? m.towers.map(() => 0) : undefined;
   const kill = (j: number, at: number): void => { const ty = seq[j]!; if (state[j] === 1) nGate[ty]!--; else if (state[j] === 2) { nBase[ty]!--; freeSlot(j); } state[j] = 3; live--; liveBy[ty]!--; lastKill = Math.max(lastKill, at); killT?.push(at); };
-  const horizon = N * gap + 4000;
+  const horizon = (wave.offsets ? SQ.spanS + gap : N * gap) + 4000;
+  // S8: spawns made by time s from the wave start (a rate wave counts its schedule; t only grows, so one pointer)
+  let sp = 0;
+  const spawnedBy = wave.offsets ? (s: number): number => { while (sp < N && SQ.at(sp) <= s + 1e-9) sp++; return sp; } : (s: number): number => Math.floor(s / gap + 1e-9) + 1;
   while (head < N && t < horizon) {
     while (next < N && arrive(ord[next]!) <= t + 1e-9) { liveBy[seq[ord[next]!]!]!++; next++; live++; }
     peakLive = Math.max(peakLive, live);
     // S7 drones step 6, the live cap as the game counts it (checked: play.ts:482 `st.hostiles.length`, defense.ts:199/231): every hostile alive at the same instant,
     // road + zone. Spawn j is at j*gap - e0 on this clock; killed = arrived - still live. Replaces lWalk + peakLive (two peaks that, with arrival by lane speed,
     // no longer coincide: L010w1 at 15/s, 5 units: lWalk 105 + peakLive 106 = 211, but the zone peak comes at the wave tail when the road is empty).
-    peakAll = Math.max(peakAll, Math.min(N, Math.max(0, Math.floor((t + e0) / gap + 1e-9) + 1)) - next + live);
+    peakAll = Math.max(peakAll, Math.min(N, Math.max(0, spawnedBy(t + e0))) - next + live);
     while (fi < N && fireT(byFire[fi]!) <= t + 1e-9) { const j = byFire[fi++]!; if (state[j] === 0) { state[j] = 1; nGate[seq[j]!]!++; nextShot[j] = fireT(j); shotSet[j] = t; shooters.push(j); } }
     for (const ty of types) {
       const L = atGate[ty]!;
@@ -597,7 +625,7 @@ function runWaveDecoys(m: LevelModel, fit: Fit, skill: number, p: Plan, wave: Wa
     t += dt;
   }
   const lost = head < N, b0 = Math.max(0, wave.base0 ?? m.baseHp), dmg = unserved > 0 || lost ? Infinity : damage;
-  return { base0: b0, baseLeft: Math.max(0, b0 - dmg), breached, damage: dmg, unserved, peakLive, liveAll: peakAll, lastKillS: lastKill, spawnS: (N - 1) * gap,
+  return { base0: b0, baseLeft: Math.max(0, b0 - dmg), breached, damage: dmg, unserved, peakLive, liveAll: peakAll, lastKillS: lastKill, spawnS: SQ.spanS,
     guardsLost: guardsOn && m.guardHealS === 0 ? p.guards - up : 0, guardsLeft: guardsOn ? up : p.guards, guardDowns: downs, cmdDowns: cDowns, structS: S, dronesLost: dLost, gateLeft: gateBroken ? 0 : pool,
     ...(killT && busyS ? { trace: { killT, busyS } } : {}) };
 }
@@ -775,10 +803,10 @@ const simOnlyCell = (m: LevelModel, wi: number, cls: DefenceClass, skill: number
   const w = waveOf(m, wi);
   return { level: m.level, wave: wi, shape: w.shape ?? "-", lane: w.lane, cls, right: rightOf(w) === cls, skill, basis, rows: [], forced: 0, lambdaLow: null, lambdaHigh: null, highBy: "none", margin: null, flags: [SIM_ONLY_FLAG] };
 };
-/** The window of one class on one wave: scan gap ticks 1..60 with the counts fixed (or the duration fixed: counts x manifest gap / gap), then read lambda_low / lambda_high and the flags. `force` runs a sim-only class. */
+/** The window of one class on one wave: scan gap ticks 1..60 (a rate wave: its peak rate 30 / g, ramp kept; waveOf) with the counts fixed (or the duration fixed: counts x manifest gap / gap), then read lambda_low / lambda_high and the flags. `force` runs a sim-only class. */
 export function windowOf(m: LevelModel, fit: Fit, skill: number, wi: number, cls: DefenceClass, basis: "counts" | "duration" = "counts", force = false): WindowCell {
   if (SIM_ONLY.includes(cls) && !force) return simOnlyCell(m, wi, cls, skill, basis);
-  const w0 = waveOf(m, wi), g0 = Math.max(1, Math.round(((m.cp.manifest.waves as { gap?: number }[])[wi]!.gap ?? 1.1) * TPS)), forced = forcedUnits(m, fit, skill, wi, cls);
+  const w0 = waveOf(m, wi), g0 = (m.cp.manifest.waves as ManifestWave[])[wi]!.rate !== undefined ? TPS / waveRate(m, wi) : Math.max(1, Math.round(((m.cp.manifest.waves as { gap?: number }[])[wi]!.gap ?? 1.1) * TPS)), forced = forcedUnits(m, fit, skill, wi, cls);
   const rows = GAP_SCAN.map((g) => scanRow(m, fit, skill, wi, cls, g, forced, basis === "duration" ? g0 / g : 1));
   const ok = rows.filter((r) => r.feasible && r.lPeak < LIVE_CAP), right = rightOf(w0) === cls, flags: Flag[] = [];
   const hi = ok.length ? ok.reduce((a, r) => (r.lambda > a.lambda ? r : a)) : null, top = rows[0]!;

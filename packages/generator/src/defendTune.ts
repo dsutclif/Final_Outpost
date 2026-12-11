@@ -4,7 +4,7 @@ import { playBot, strategyProfile, onlyProfile, commanderOnlyProfile, withoutPro
 import { GAP_STRATEGIES, PROFILES, type BotProfile, type ModelStrategy } from "@fo/bots";
 import { TPS, combatTraits } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
-import { CHOICE_RULES, choiceMatters, cutToWave, holdFromShares, scaleGap, scaleWave, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
+import { CHOICE_RULES, choiceMatters, cutToWave, densityOf, holdFromShares, rateCap, scaleDensity, scaleWave, spawnSecondsOf, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
 
 // Defend counters B4 (outpost-ops#474/#470/#471, Doug 2026-11-29): the scripted tuning method for every defend level, no LLM
 // and no hand edit per level. It plays the whole level in order (waves 0..k-1 at their final size, wave k scaled, maxLive 1),
@@ -426,7 +426,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const probe = JSON.parse(JSON.stringify(m)) as Json; // probe history: earlier waves small enough for every only-X bot, so a wave sized to its counter does not zero the others later
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
-    const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
+    const d0 = densityOf(waves[k]!), cap0 = rateCap(m, k); // S8: a rate wave scales its rate (x g, capped), others their gap (/ g)
     const pin = pinOf(tpl);
     const nSpawn = Math.max(1, Object.values(scaleShaped(tpl, 1, c, pin)).reduce((a, x) => a + x, 0));
     const gMax = Math.max(1, MAX_SPAWNS / nSpawn);
@@ -438,7 +438,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const counter = o.counterSize !== false && scored ? COUNTER_OF[String(waves[k]!["shape"] ?? "")] : undefined;
     const setWave = (x: Json, g: number): Json => {
       (x["waves"] as Json[])[k]!["counts"] = scaleShaped(tpl, g, c, pin);
-      if (gap0 !== undefined) (x["waves"] as Json[])[k]!["gap"] = scaleGap(gap0, g);
+      scaleDensity((x["waves"] as Json[])[k]!, d0, g, cap0);
       return x;
     };
     const winsAt = (x: Json, s: string, g: number): boolean => {
@@ -470,10 +470,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       if (r.levers.length || r.pads?.opened.length || r.pads?.shifted) {
         // a lever or the counter-pad rule changed the level (wave times, pads, pile stock or this wave's composition): take it over in place
         // (the "denser" saturation lever also shortens this wave's gap)
-        (r.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; if (i === k) { waves[i]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[i]!["gap"] = w["gap"]; } });
+        (r.manifest["waves"] as Json[]).forEach((w, i) => { waves[i]!["t"] = w["t"]; if (i === k) { waves[i]!["counts"] = w["counts"]; copyDensity(w, waves[i]!); } });
         const ents = m["entities"] as Json[];
         ents.splice(0, ents.length, ...(r.manifest["entities"] as Json[]));
-        (probe["waves"] as Json[]).forEach((w, i) => { w["t"] = waves[i]!["t"]; if (i === k && waves[i]!["gap"] !== undefined) w["gap"] = waves[i]!["gap"]; });
+        (probe["waves"] as Json[]).forEach((w, i) => { w["t"] = waves[i]!["t"]; if (i === k) copyDensity(waves[i]!, w); });
         probe["entities"] = JSON.parse(JSON.stringify(ents));
       }
       const notes1 = [`rule 1: H_ctr ${r.H_ctr} H_other ${r.H_other} S_sep ${r.S_sep ?? "none"}; sizes ${Object.entries(r.sizes).map(([md, x]) => `${md} ${x}`).join(", ")}`, ...r.flags];
@@ -612,7 +612,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     }
     const counts = scaleShaped(tpl, final, c, pin);
     waves[k]!["counts"] = counts;
-    if (gap0 !== undefined && !opening) waves[k]!["gap"] = scaleGap(gap0, final); // the opening keeps its base gap (its floors were measured there)
+    if (!opening) scaleDensity(waves[k]!, d0, final, cap0); // the opening keeps its base gap (its floors were measured there)
     if (opening) setWaveModeSizes(m, k, opening.sizes, final);
     const minHold = Math.min(...ss.map((s) => holds[s]!.hold));
     setWave(probe, Math.max(lo0, Math.min(final, minHold / sep))); // one cliff x seed noise (the separation floor) under the weakest hold, so every only-X bot survives the history
@@ -637,10 +637,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   let modes: ModeCheck[] | undefined, dial: number | undefined, coreOut: Json | undefined;
   if (o.modes && !o.playFn && pool === undefined) {
     const lastT = lastOf(m);
-    const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, gap: w["gap"] === undefined ? undefined : Number(w["gap"]) }));
+    const base = waves.map((w) => ({ counts: { ...(w["counts"] as Record<string, number>) }, d: densityOf(w) }));
     const withDial = (f: number): Json => {
       const x = JSON.parse(JSON.stringify(m)) as Json;
-      base.forEach((b, k) => { const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(b.counts, f, c, pinOf(b.counts)); if (b.gap !== undefined) w["gap"] = scaleGap(b.gap, f); });
+      base.forEach((b, k) => { const w = (x["waves"] as Json[])[k]!; w["counts"] = scaleShaped(b.counts, f, c, pinOf(b.counts)); scaleDensity(w, b.d, f, rateCap(m, k)); });
       return x;
     };
     let dialNow = 1;
@@ -687,7 +687,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     dialNow = dial;
     if (search.censored === "lo") out[0]!.notes.push("DIAL: no level scale down to 1/16 meets every mode's row");
     const fx = withDial(dial);
-    (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; if (w["gap"] !== undefined) waves[k]!["gap"] = w["gap"]; out[k]!.counts = w["counts"]; out[k]!.final *= dial ?? 1; });
+    (fx["waves"] as Json[]).forEach((w, k) => { waves[k]!["counts"] = w["counts"]; copyDensity(w, waves[k]!); out[k]!.counts = w["counts"]; out[k]!.final *= dial ?? 1; });
     // same seeds, same run cap: the dial step's result is the mode check (the sim is deterministic per seed)
     modes = sameRuns && tried.has(dial) ? tried.get(dial)! : check(m, o.modeMinRuns ?? 5, o.modeMaxRuns ?? 30, "mode");
     }
@@ -853,6 +853,10 @@ function standInFloor(play: R1Play, x: Json, mode: ModeName, k: number, s: numbe
   return { size: s, wins: won, runs: n, seeds: seeds.length ? `lost ${seeds.join(",")}` : "none lost", ok: !over && won >= target && n === RULE1.floorSeeds, losses };
 }
 const spawnSeconds = (counts: Record<string, number>, gap: number): number => Object.values(counts).reduce((a, n) => a + n, 0) * gap;
+/** S8: copy a wave's density onto another wave: `rate` from a rate wave (never a `gap` beside it), else `gap` when set. */
+const copyDensity = (from: Json, to: Json): void => {
+  if (from["rate"] !== undefined) { to["rate"] = from["rate"]; delete to["gap"]; } else if (from["gap"] !== undefined) to["gap"] = from["gap"];
+};
 
 /** Lever (a), prep (panel 2026-12-04 item 7): the counter-pad shift. Wave k's counter pads for n counters open (the first hard-counter wave's at level
  * start) and wave k and every later wave start late enough that GOAL_GUARDS guards + n counters are affordable COUNTER_PAD_MARGIN_S before it.
@@ -950,14 +954,14 @@ export interface Rule1Opening {
 export function openingFloor(m0: Json, c: Content, play: R1Play, o: { cap: number; pin?: number; levers?: boolean; log?: (s: string) => void }): Rule1Opening {
   const m = r1clone(m0);
   const w = (m["waves"] as Json[])[0]!;
-  const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0);
+  const base = { ...(w["counts"] as Record<string, number>) }, dens = { ...w }; // S8: dens = the density at the start (rate or gap)
   const log = o.log ?? (() => {});
   const sized = (s: number, mode: ModeName): Json => {
     const x = applyModeOverlay(cutToWave(m, 0), mode);
     (x["waves"] as Json[])[0]!["counts"] = scaleShaped(base, s, c, o.pin);
     return x;
   };
-  const fits = (s: number): boolean => spawnSeconds(scaleShaped(base, s, c, o.pin), gap) <= RULE1.spawnSecondsMax;
+  const fits = (s: number): boolean => spawnSecondsOf(dens, scaleShaped(base, s, c, o.pin)) <= RULE1.spawnSecondsMax;
   const cands = [...new Set([...RULE1.ladder.filter((s) => s <= o.cap + 1e-9), ...(o.cap > 0 ? [o.cap] : [])])].filter(fits).sort((a, b) => b - a);
   const memo = new Map<string, FloorRun>();
   const floorAt = (mode: ModeName, s: number, full = false): FloorRun => {
@@ -1017,6 +1021,16 @@ export function leverDenser(m: Json, k: number, c: Content, spawnBound: number |
   const gap = Number(w["gap"] ?? 0);
   const top = Math.max(spawnBound, ...RULE1.ladderExtend);
   const n = Object.values(scaleShaped(w["counts"] as Record<string, number>, top, c, pin)).reduce((a, x) => a + x, 0);
+  if (w["rate"] !== undefined) {
+    // S8 rate wave: the lowest rate (to 1/1000) whose schedule, ramp included, fits the top size in the spawn bound; at most 1 / minGap and the mode cap
+    const r0 = Number(w["rate"]), counts = scaleShaped(w["counts"] as Record<string, number>, top, c, pin);
+    const hiQ = Math.floor(Math.min(rateCap(m, k), 1 / GEN.defendWaves.minGap) * 1000), fitsAt = (q: number) => spawnSecondsOf({ ...w, rate: q / 1000 }, counts) <= RULE1.spawnSecondsMax;
+    let lo = Math.round(r0 * 1000), hi = hiQ;
+    if (fitsAt(lo) || lo >= hi) return null;
+    if (fitsAt(hi)) { while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fitsAt(mid)) hi = mid; else lo = mid; } }
+    w["rate"] = hi / 1000;
+    return `denser: wave ${k} rate ${r0} -> ${hi / 1000} /s (size ${top}, ${n} attackers, ${fitsAt(hi) ? "fits" : "the closest to"} the ${RULE1.spawnSecondsMax} s spawn bound; peak live <= ${RULE1.peakLive})`;
+  }
   const g = Math.max(GEN.defendWaves.minGap, Math.floor((RULE1.spawnSecondsMax / Math.max(1, n)) * 1000) / 1000);
   if (!(g < gap - 1e-9)) return null;
   w["gap"] = g;
@@ -1083,7 +1097,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   // item 7: the first hard-counter wave's counter pads open at level start, before the ladder measures anything
   const first = firstCounterWave(m) === k;
   const openedEarly = first ? openFirstWavePads(m, k, lb.counter) : [];
-  const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0);
+  const base = { ...(w["counts"] as Record<string, number>) }, dens = { ...w }; // S8: dens = the density at the start (rate or gap)
   const log = o.log ?? (() => {});
   const sized = (s: number, mode?: ModeName): Json => {
     let x = cutToWave(m, k);
@@ -1092,7 +1106,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
     (x["waves"] as Json[])[k]!["counts"] = scaleShaped(base, s, c, o.pin);
     return x;
   };
-  const fits = (s: number): boolean => spawnSeconds(scaleShaped(base, s, c, o.pin), gap) <= RULE1.spawnSecondsMax;
+  const fits = (s: number): boolean => spawnSecondsOf(dens, scaleShaped(base, s, c, o.pin)) <= RULE1.spawnSecondsMax;
   // ladder: memoised wins per bot and size over the paired seeds, stopping as soon as the share is decided
   const memo = new Map<string, R1Run>();
   const run = (bot: string, s: number, sd: number): R1Run => {
@@ -1354,7 +1368,7 @@ export function counterPads(m: Json, c: Content, need: Record<number, number>, a
     for (const w of ws.slice(0, k)) {
       const cs = w["counts"] as Record<string, number>;
       const drop = Object.entries(cs).reduce((a, [h, x]) => a + x * Number(c.hostiles[h]?.drops?.["res.salvage"] ?? 0), 0);
-      income.push([Number(w["t"] ?? 0) + spawnSeconds(cs, Number(w["gap"] ?? 0)), drop]);
+      income.push([Number(w["t"] ?? 0) + spawnSecondsOf(w, cs), drop]);
     }
     income.sort((a, b) => a[0] - b[0]);
     let have = 0, afford = Infinity;

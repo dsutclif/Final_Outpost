@@ -1,8 +1,8 @@
-import type { Content } from "@fo/content";
+import { MAX_SPAWN_RATE, rateScaleOf, type Content } from "@fo/content";
 import { repin } from "@fo/rater";
 import { playBot, strategyProfile, type Strategy } from "@fo/bots";
 import { GAP_STRATEGIES, countsHp, type ModelStrategy } from "@fo/bots";
-import { TPS } from "@fo/sim";
+import { TPS, waveSpawnTicks } from "@fo/sim";
 
 // Defend counters plan, step 0 (outpost-ops#469, B2): the whole-level in-order probe and the choice-matters check.
 // The per-wave probe (simBreakFit: survive wave k + 90 s) did not predict the whole level, so this one plays the level in
@@ -29,7 +29,7 @@ export interface ProbeOptions {
   /** Seconds after the last wave's scheduled start before a run is stopped and counted lost (the bot's own cap is 120 s,
    *  which cut big waves off before they were cleared or lost). Default 900. */
   tailSeconds?: number;
-  /** Scale the wave's spawn gap by 1/m with its counts, so a scaled wave lasts as long and is m x denser (default true).
+  /** Scale the wave's spawn gap by 1/m with its counts (a rate wave: its rate x m, capped; S8), so a scaled wave lasts as long and is m x denser (default true).
    *  Counts alone (false) only make the wave longer: each wave spawns at its own fixed rate, and without a clock nothing
    *  breaks (B2 baseline 2026-11-28: Level 15's last wave held at 8x with full base health and no leaks). */
   density?: boolean;
@@ -95,6 +95,31 @@ export function scaleGap(gap: number, m: number): number {
   return Math.max(1 / TPS, Math.round((gap / m) * 1000) / 1000);
 }
 
+/** S8: a rate wave's `rate` at multiplier m: rate x m, to 1/1000, at most `cap` (30 = one spawn per tick, less when a mode's rateScale lifts it). */
+export function scaleRate(rate: number, m: number, cap = MAX_SPAWN_RATE): number {
+  return Math.min(Math.floor(cap * 1000) / 1000, Math.max(0.001, Math.round(rate * m * 1000) / 1000));
+}
+/** S8: the highest `rate` wave k may carry so rate x rateScale stays within 30 in every mode (checkManifest rejects more). */
+export function rateCap(level: Json, k: number): number {
+  const modes = Object.values((level["modes"] ?? {}) as Record<string, { rateScale?: number | number[] }>);
+  return MAX_SPAWN_RATE / Math.max(1, ...modes.map((o) => rateScaleOf(o, k)));
+}
+/** S8: a wave's density as the tuner reads it: `rate` on a rate wave, else `gap` (either may be absent). */
+export type Density = { rate?: number; gap?: number };
+export const densityOf = (w: Json): Density => (w["rate"] !== undefined ? { rate: Number(w["rate"]) } : w["gap"] !== undefined ? { gap: Number(w["gap"]) } : {});
+/** S8: write density `d` at multiplier m onto wave `w` (m x denser): a rate wave's `rate` x m (capped), else its `gap` / m. Never writes `gap` onto a rate wave
+ * (checkManifest rejects `rate` with `gap`). */
+export function scaleDensity(w: Json, d: Density, m: number, cap = MAX_SPAWN_RATE): void {
+  if (d.rate !== undefined) w["rate"] = scaleRate(d.rate, m, cap);
+  else if (d.gap !== undefined) w["gap"] = scaleGap(d.gap, m);
+}
+/** S8: seconds from a wave's first spawn to its last for these counts: a rate wave's schedule (the sim's waveSpawnTicks), else attackers x gap (the tuner's old bound). */
+export function spawnSecondsOf(w: Json, counts: Record<string, number>): number {
+  const n = Object.values(counts).reduce((a, x) => a + x, 0);
+  if (w["rate"] === undefined) return n * Number(w["gap"] ?? 0);
+  return (waveSpawnTicks({ n, gapTicks: 0, rate: Number(w["rate"]), ramp: w["ramp"], rampFrom: w["rampFrom"] }).at(-1) ?? 0) / TPS;
+}
+
 /** The level cut to waves 0..k, won when all k+1 waves are cleared with the base alive (star objectives dropped, so the run ends there). */
 export function cutToWave(m: Json, k: number): Json {
   const x = JSON.parse(JSON.stringify(m)) as Json;
@@ -124,7 +149,7 @@ export function wholeLevelProbe(manifest: unknown, c: Content, o: ProbeOptions =
   let biggestHp = 0;
   for (let k = 0; k < waves.length; k++) {
     const tpl = { ...(waves[k]!["counts"] as Record<string, number>) };
-    const gap0 = waves[k]!["gap"] === undefined ? undefined : Number(waves[k]!["gap"]);
+    const d0 = densityOf(waves[k]!), cap0 = rateCap(m, k); // S8: a rate wave scales its rate, others their gap
     const cut = cutToWave(m, k);
     const holds: Record<string, Hold> = {};
     let capped = 0;
@@ -132,7 +157,7 @@ export function wholeLevelProbe(manifest: unknown, c: Content, o: ProbeOptions =
       const shares = grid.map((g) => {
         const x = JSON.parse(JSON.stringify(cut)) as Json;
         x["waves"][k]["counts"] = scaleWave(tpl, g);
-        if (density && gap0 !== undefined) x["waves"][k]["gap"] = scaleGap(gap0, g);
+        if (density) scaleDensity(x["waves"][k], d0, g, cap0);
         let w = 0;
         for (let sd = 1; sd <= seeds; sd++) {
           const r = play(x, s, sd), won = typeof r === "boolean" ? r : r.won;
@@ -156,7 +181,7 @@ export function wholeLevelProbe(manifest: unknown, c: Content, o: ProbeOptions =
     if (Object.values(holds).every((h) => h.censored === "lo")) notes.push(`noHold: no strategy holds ${grid[0]!.toFixed(2)}x`);
     const counts = scaleWave(tpl, final);
     waves[k]!["counts"] = counts;
-    if (density && gap0 !== undefined) waves[k]!["gap"] = scaleGap(gap0, final);
+    if (density) scaleDensity(waves[k]!, d0, final, cap0);
     biggestHp = Math.max(biggestHp, countsHp(counts, c));
     if (capped) notes.push(`${capped} runs hit the ${tail} s cap (counted lost)`);
     const pw: ProbeWave = { k, holds, capped, final, counts, notes };

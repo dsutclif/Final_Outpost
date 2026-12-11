@@ -10,6 +10,7 @@ import {
   type Manifest,
 } from "@fo/content";
 import { FP, METER_MAX, TPS, fp, perTick, ratio, ticks, type Vec } from "./fixed.js";
+import { interleaveTypes, waveSpawnTicks } from "./schedule.js";
 import { combatTraits, isLegacyLevel, legacyContent } from "./legacyStats.js";
 
 // Compilation turns the human-unit content (seconds, world units, decimal
@@ -210,6 +211,8 @@ export interface CompiledWave {
   /** Attack sides; spawn k comes from sides[k % length]. */
   sides: ("n" | "e" | "s" | "w")[];
   gapTicks: number;
+  /** Rate waves only (manifest `rate`, S8): spawn k's tick offset from the wave start, built once by waveSpawnTicks. Absent = k * gapTicks. */
+  offsets?: number[];
   /** Boss-flag hostiles break off at this percent of their hp (manifest bossRetreat). */
   retreatPct?: number;
   /** Boss-flag hostiles hold this far from the nearest defender (manifest bossStandoff, fixed point). */
@@ -568,10 +571,15 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
     : null;
 
   const waves: CompiledWave[] = manifest.waves.map((w) => {
-    const types: string[] = [];
-    for (const [type, n] of Object.entries(w.counts)) for (let i = 0; i < n; i++) types.push(type);
+    // a rate wave (S8) interleaves its types; a wave without rate keeps its blocks by type, in key order
+    const types: string[] = w.rate !== undefined ? interleaveTypes(w.counts) : [];
+    if (w.rate === undefined) for (const [type, n] of Object.entries(w.counts)) for (let i = 0; i < n; i++) types.push(type);
     const sides: CompiledWave["sides"] = w.side === undefined ? ["n"] : Array.isArray(w.side) ? [...w.side] : [w.side];
     const cw: CompiledWave = { tick: ticks(w.t), types, sides, gapTicks: ticks(w.gap ?? param("defense.spawnGap")) };
+    if (w.rate !== undefined) {
+      cw.offsets = waveSpawnTicks({ n: types.length, gapTicks: cw.gapTicks, rate: w.rate, ramp: w.ramp, rampFrom: w.rampFrom });
+      for (let k = 1; k < cw.offsets.length; k++) if (cw.offsets[k]! <= cw.offsets[k - 1]!) throw new Error(`${manifest.id}: wave rate schedule puts two spawns in one tick`);
+    }
     if (w.bossRetreat !== undefined) cw.retreatPct = w.bossRetreat;
     if (w.bossStandoff !== undefined) cw.standoff = fp(w.bossStandoff);
     if (w.shape !== undefined) cw.shape = w.shape;
