@@ -3,6 +3,7 @@ import { afterHpLoss, isDown } from "./commander.js";
 import type { SimEvent } from "../events.js";
 import { FP, isqrt, mulDiv, within, type Vec } from "../fixed.js";
 import { below, between } from "../rng.js";
+import { spawnOffset } from "../schedule.js";
 import type { BarrierState, HostileState, ResidentState, State, TroopState } from "../state.js";
 import { attackGate, breakSection, firstCrossing, outsideLines, sectionMid } from "./barriers.js";
 import { engages, hitHostile, nearestHostile, shotEvent } from "./combat.js";
@@ -64,7 +65,8 @@ function stepApproach(st: State, cp: Compiled): void {
   if (D.approach <= 0) return;
   const A = st.approaching;
   if (A) for (const a of A) {
-    const left = a.due - st.tick, dx = a.to.x - a.pos.x, dy = a.to.y - a.pos.y, d = isqrt(dx * dx + dy * dy);
+    // a.due is the planned spawn tick; a stalled rate wave's shift moves it (always 0 on other waves)
+    const left = a.due + (W.shift ?? 0) - st.tick, dx = a.to.x - a.pos.x, dy = a.to.y - a.pos.y, d = isqrt(dx * dx + dy * dy);
     const sp = Math.max(cp.hostiles[a.type]!.speed, left > 0 ? ceilDiv(d, left) : d);
     if (d <= sp) a.pos = { ...a.to };
     else { a.pos.x += mulDiv(dx, sp, d); a.pos.y += mulDiv(dy, sp, d); }
@@ -81,7 +83,8 @@ function stepApproach(st: State, cp: Compiled): void {
   let maxLead = 0;
   for (const h of Object.values(cp.hostiles)) maxLead = Math.max(maxLead, leadTicks(cp, h.speed));
   for (let k = 0; k < n; k++) {
-    const due = wave ? t0 + k * wave.gapTicks : W.pending[k]!.tick;
+    const plan = wave ? t0 + spawnOffset(wave, k) : W.pending[k]!.tick;
+    const due = wave ? plan : plan + (W.shift ?? 0);
     if (due - maxLead > st.tick) break; // spawn ticks only grow down the list
     const type = wave ? wave.types[k]! : W.pending[k]!.type;
     const side = wave ? (drawn ? drawn.side : wave.sides[k % wave.sides.length]!) : W.pending[k]!.side;
@@ -91,7 +94,7 @@ function stepApproach(st: State, cp: Compiled): void {
     if (started.has(id)) continue;
     const to = laneMid(st, cp, side), out = lead * def.speed;
     const pos = side === "n" ? { x: to.x, y: to.y - out } : side === "s" ? { x: to.x, y: to.y + out } : side === "w" ? { x: to.x - out, y: to.y } : { x: to.x + out, y: to.y };
-    (st.approaching ??= []).push({ id, type, pos, hp: def.hp, hpMax: def.hp, side, target: "core", acc: 0, due, to });
+    (st.approaching ??= []).push({ id, type, pos, hp: def.hp, hpMax: def.hp, side, target: "core", acc: 0, due: plan, to });
   }
 }
 
@@ -210,7 +213,7 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     const drawnSide = cp.defense.sideRandom ? W.nextSide!.side : null;
     delete W.nextSide;
     wave.types.forEach((type, k) => {
-      const p: (typeof W.pending)[number] = { tick: st.tick + k * wave.gapTicks, type, side: drawnSide ?? wave.sides[k % wave.sides.length]! };
+      const p: (typeof W.pending)[number] = { tick: st.tick + spawnOffset(wave, k), type, side: drawnSide ?? wave.sides[k % wave.sides.length]! };
       if (M > 1) p.w = W.idx + 1;
       if (wave.retreatPct !== undefined && cp.hostiles[type]!.boss) p.retreatPct = wave.retreatPct;
       if (wave.standoff !== undefined && cp.hostiles[type]!.boss) p.standoff = wave.standoff;
@@ -228,7 +231,8 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     hint(st, out, wave.shape ? (`wave_${wave.shape}` as const) : "wave_incoming");
   }
   stepApproach(st, cp);
-  while (W.pending.length > 0 && st.tick >= W.pending[0]!.tick && st.hostiles.length < LIVE_HOSTILE_BUDGET) {
+  // A pending spawn is due at its tick plus the running rate wave's shift (absent, so 0, on every other wave).
+  while (W.pending.length > 0 && st.tick >= W.pending[0]!.tick + (W.shift ?? 0) && st.hostiles.length < LIVE_HOSTILE_BUDGET) {
     const { type, side, retreatPct, standoff, w } = W.pending.shift()!;
     const def = cp.hostiles[type]!;
     const h: HostileState = { id: st.nextHostileId++, type, pos: spawnPoint(st, cp, side), hp: def.hp, hpMax: def.hp, side, target: "core", acc: 0, shotCd: 0, windup: 0, lungeCd: 0 };
@@ -239,6 +243,10 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     st.hostiles.push(h);
     if (def.boss) out.push({ t: "boss_spawned", id: h.id, kind: type, at: { ...h.pos } });
   }
+  // S8 decision 5: on a rate wave (maxLive 1, so the queue is the last started wave's), a due spawn the live cap held slips the rest
+  // of the wave one tick, so they come at their scheduled spacing from the tick the cap frees. Other waves keep the catch-up burst.
+  if (W.pending.length > 0 && st.tick >= W.pending[0]!.tick + (W.shift ?? 0) && M <= 1 && cp.waves[W.idx - 1]?.offsets) W.shift = (W.shift ?? 0) + 1;
+  if (W.shift !== undefined && W.pending.length === 0) delete W.shift;
 
   const D = cp.defense;
   const busy = new Map<BarrierState, number>(); // bodies working each gate this tick (#91)
