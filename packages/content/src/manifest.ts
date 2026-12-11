@@ -255,7 +255,17 @@ export const Wave = z.object({
   // Defend counters (outpost-ops#474): the wave's shape, set by the generator and named by its incoming hint. swarm: a big
   // pack of swarmlings; raider: few tough raiders and creatures; long: a mixed wave that keeps coming at a wider gap.
   shape: z.enum(["swarm", "raider", "warlord", "long"]).optional(),
+  // Defend rates S8 (opt-in; absent = the gap schedule above, unchanged). Peak arrival rate in spawns per second, at most
+  // MAX_SPAWN_RATE (one spawn per tick). Spawn k comes at the first tick where the arrivals reach k; the types interleave by
+  // largest deficit. Not with `gap`. The sim expands it with waveSpawnTicks (packages/sim/src/schedule.ts).
+  rate: z.number().positive().max(30).optional(),
+  // Seconds from the first spawn to the peak rate; 0 or absent = flat. Needs `rate`.
+  ramp: z.number().nonnegative().optional(),
+  // The rate at the first spawn as a fraction of `rate` (default 0.25). Needs `rate`.
+  rampFrom: z.number().positive().max(1).optional(),
 });
+/** One spawn per tick at TPS 30: the most a wave `rate` may be, after any mode `rateScale`. */
+export const MAX_SPAWN_RATE = 30;
 export const LevelEvent = z.object({
   type: EventId,
   warnAt: z.number().nonnegative(),
@@ -345,6 +355,8 @@ const levelParams = z.record(z.string(), z.number()).superRefine((p, ctx) => {
 export const ModeOverlay = z.object({
   // Attacker size scale: one number for every wave, or one per wave index (missing = 1). Warlords are never scaled.
   waveScale: z.union([z.number().positive(), z.array(z.number().positive())]).optional(),
+  // Arrival rate scale for waves with `rate` (S8): one number for every wave, or one per wave index (missing = 1).
+  rateScale: z.union([z.number().positive(), z.array(z.number().positive())]).optional(),
   // How many colonists (idle people) the mode starts with.
   colonists: z.number().int().nonnegative().optional(),
   // Level params for this mode: same keys as the level `params`, checked against the content defaults.
@@ -568,6 +580,22 @@ export function checkManifest(m: Manifest, c: Content): void {
   for (const [k, p] of m.people.entries()) checkBinding(`person ${k}`, p);
   for (const w of m.waves) for (const h of Object.keys(w.counts)) if (!c.hostiles[h]) fail(`wave spawns unknown hostile ${h}`);
   for (const w of m.waves) if (w.bossRetreat !== undefined && !Object.keys(w.counts).some((h) => c.hostiles[h]?.boss)) fail(`bossRetreat needs a boss in its wave`);
+  m.waves.forEach((w, k) => {
+    if (w.rate === undefined) {
+      if (w.ramp !== undefined || w.rampFrom !== undefined) fail(`wave ${k}: ramp and rampFrom need rate`);
+      return;
+    }
+    if (w.gap !== undefined) fail(`wave ${k}: rate and gap cannot both be set`);
+    // the live-cap shift is one offset for the running wave, so rate waves never overlap
+    for (const mode of [undefined, ...MODE_NAMES]) {
+      const ml = (mode ? m.modes?.[mode]?.params?.["defense.maxLive"] : undefined) ?? m.params["defense.maxLive"];
+      if (ml !== undefined && ml > 1) fail(`wave ${k}: rate needs defense.maxLive 1${mode ? ` (modes.${mode})` : ""}`);
+    }
+    for (const mode of MODE_NAMES) {
+      const f = rateScaleOf(m.modes?.[mode], k);
+      if (w.rate * f > MAX_SPAWN_RATE) fail(`wave ${k}: rate ${w.rate} x modes.${mode}.rateScale ${f} is above ${MAX_SPAWN_RATE} spawns per second (one per tick)`);
+    }
+  });
   for (const w of m.waves) if (w.bossStandoff !== undefined && !Object.keys(w.counts).some((h) => c.hostiles[h]?.boss)) fail(`bossStandoff needs a boss in its wave`);
   for (const ev of m.events) {
     if (!c.events[ev.type]) fail(`unknown event ${ev.type}`);
@@ -641,12 +669,20 @@ export function checkManifest(m: Manifest, c: Content): void {
     if (!o) continue;
     for (const k of Object.keys(o.params ?? {})) if (!(k in c.defaults)) fail(`modes.${mode}: param ${k} has no content default`);
     if (Array.isArray(o.waveScale) && o.waveScale.length > m.waves.length) fail(`modes.${mode}: waveScale has ${o.waveScale.length} entries for ${m.waves.length} waves`);
+    if (Array.isArray(o.rateScale) && o.rateScale.length > m.waves.length) fail(`modes.${mode}: rateScale has ${o.rateScale.length} entries for ${m.waves.length} waves`);
   }
+}
+
+/** The `rate` multiplier of wave k in a mode overlay (absent = 1). */
+export function rateScaleOf(o: { rateScale?: number | number[] | undefined } | undefined, k: number): number {
+  const r = o?.rateScale;
+  return r === undefined ? 1 : typeof r === "number" ? r : r[k] ?? 1;
 }
 
 /** The one shared apply function: the level as played in `mode`. Pure; returns the level itself when it has no `modes`
  * (so a mode-less or story level is untouched), otherwise a copy without `modes` (so applying twice changes nothing).
  * waveScale multiplies each wave's attacker counts (rounded, at least 1); counts of a warlord (isWarlord) are never scaled.
+ * rateScale multiplies the `rate` of rate waves (capped at MAX_SPAWN_RATE).
  * colonists sets the number of idle people; params overlay the level params. */
 export function applyModeOverlay<L extends object>(level: L, mode: ModeKey, isWarlord: (hostile: string) => boolean = (h) => h === "hostile.boss_armoured"): L {
   const lv = level as unknown as { modes?: Modes; waves?: { counts: Record<string, number> }[]; people?: { role: string }[]; params?: Record<string, number> };
@@ -658,6 +694,11 @@ export function applyModeOverlay<L extends object>(level: L, mode: ModeKey, isWa
     if (o.waveScale !== undefined) (x.waves ?? []).forEach((w, k) => {
       const f = typeof o.waveScale === "number" ? o.waveScale : (o.waveScale as number[])[k] ?? 1;
       for (const [h, n] of Object.entries(w.counts)) if (!isWarlord(h)) w.counts[h] = Math.max(1, Math.round(n * f));
+    });
+    // rateScale multiplies the rate of the waves that have one. Validation rejects a product above the cap; this clamp is a last
+    // resort so a level never fails to load at play time.
+    if (o.rateScale !== undefined) ((x.waves ?? []) as { rate?: number }[]).forEach((w, k) => {
+      if (w.rate !== undefined) w.rate = Math.min(MAX_SPAWN_RATE, w.rate * rateScaleOf(o, k));
     });
     if (o.colonists !== undefined) {
       const people = x.people ?? [];

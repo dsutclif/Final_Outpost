@@ -355,6 +355,12 @@ export interface WavesState {
   lastStart?: number;
   /** Only with defense.sideMode 1 (random): the next wave's drawn side and the earliest tick it may start; set at the warning, cleared when the wave starts. */
   nextSide?: { idx: number; side: "n" | "e" | "s" | "w"; start: number };
+  /**
+   * Rate waves only (S8 decision 5): ticks the running wave's remaining spawns have slipped while the live cap held the next one.
+   * A pending spawn is due at its tick + shift, so after a stall the rest come at their scheduled spacing (no catch-up burst).
+   * Absent until a rate wave stalls; removed when its last spawn leaves the queue.
+   */
+  shift?: number;
 }
 
 export interface HazardState {

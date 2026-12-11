@@ -1,7 +1,7 @@
-import { TPS, type Compiled, type State } from "@fo/sim";
+import { TPS, interleaveTypes, type Compiled, type State } from "@fo/sim";
 import type { Content } from "@fo/content";
 import type { Manifest } from "@fo/content";
-import { DEFEND_FIT, defendInput, predictRho, type DefendInput } from "./defendModel.js";
+import { DEFEND_FIT, defendInput, meanSpacing, predictRho, rateOffsets, type DefendInput } from "./defendModel.js";
 import { STRATEGIES, type Strategy } from "./profiles.js";
 import type { Plan } from "./plan.js";
 import { warlordCard } from "./plan.js";
@@ -185,7 +185,16 @@ export function beliefWaves(trueWaves: DefendInput["waves"], idx: number, laneSi
     const t = idx === 0 ? trueWaves[0]!.t + k * S : seen[seen.length - 1]!.t + (k - idx + 1) * S;
     const mix = { ...counts };
     if (k === n - 1 && card && warlord && !mix[warlord]) mix[warlord] = 1;
-    out.push({ t: k === idx ? trueWaves[k]!.t : t, gap, side: k === idx && arrow ? arrow : lastSide, bodies: bodiesOf(mix) });
+    const side = k === idx && arrow ? arrow : lastSide, tk = k === idx ? trueWaves[k]!.t : t;
+    // S8: after a rate wave the player expects the next ones to stream the same way: its rate and ramp, the mix interleaved as the game does
+    const last = seen[seen.length - 1];
+    if (!prior && last?.rate !== undefined) {
+      const order = interleaveTypes(Object.fromEntries(Object.entries(mix).map(([h, v]) => [h, Math.round(v)]))), bodies = order.flatMap((h) => bodiesOf({ [h]: 1 }));
+      const sched = { rate: last.rate, ...(last.ramp !== undefined ? { ramp: last.ramp } : {}), ...(last.rampFrom !== undefined ? { rampFrom: last.rampFrom } : {}) }, at = rateOffsets(sched, bodies.length);
+      out.push({ t: tk, gap: meanSpacing(at, sched.rate), side, ...sched, at, bodies });
+      continue;
+    }
+    out.push({ t: tk, gap, side, bodies: bodiesOf(mix) });
   }
   return out;
 }

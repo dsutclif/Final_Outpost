@@ -1,5 +1,5 @@
 import type { Content, Manifest } from "@fo/content";
-import { combatTraits, padCost, type Compiled, type State } from "@fo/sim";
+import { combatTraits, interleaveTypes, LIVE_HOSTILE_BUDGET, padCost, waveSpawnTicks, type Compiled, type State } from "@fo/sim";
 
 // P9 attack-defence model, v0 (BACKLOG #16). A pure function of a defend manifest and the content tables:
 // a small per-lane simulation of defender damage per second against attackers in flight, reinvesting the
@@ -47,7 +47,9 @@ interface Buy { id: string; cost: number; dps: number; kind: "tower" | "guard"; 
 interface Body { hp0?: number; shot?: number; gun?: number; type?: string; hp: number; enter: number; speed: number; dmg: number; drop: number; contactAt: number; armour: number; troopArmour: number; guardArmour?: number }
 
 export interface DefendInput {
-  waves: { t: number; gap: number; side: string; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; guardArmour?: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number; /** its shot alone (damage per second at a gate or the base; no lunge), fight model */ gun?: number }[] }[];
+  /** S8 rate waves: `rate`/`ramp`/`rampFrom` as in the manifest, `at` = each body's spawn offset from the wave start in seconds (the sim's waveSpawnTicks / 30, bodies in
+   * interleaveTypes order) and `gap` = their mean spacing. Without `rate`, body k spawns at k * gap (the old expression). */
+  waves: { t: number; gap: number; side: string; rate?: number; ramp?: number; rampFrom?: number; at?: number[]; bodies: { hp: number; speed: number; dmg: number; drop: number; armour: number; troopArmour: number; guardArmour?: number; /** attacker type and its shots per second at people (fight model) */ type?: string; shot?: number; /** its shot alone (damage per second at a gate or the base; no lunge), fight model */ gun?: number }[] }[];
   /** Damage per hit of each defence class; the sim takes armour (and, for troops, troopArmour) off every hit (combat.ts hitHostile). */
   hit: { tower: number; guard: number; drone: number; player: number };
   /** Counter traits under test (sim compile.ts defense.traits): 1 = units ignore attackers they cannot hurt, 2 = guards pierce armour. */
@@ -118,6 +120,13 @@ const towerDps = (c: Content, tier: number): number => {
 };
 
 /** Read what the model needs from a manifest (the price list comes from its pads, not a level-wide counter). */
+/** S8: a rate wave's spawn offsets from its start in seconds for `n` spawns, through the sim's one schedule (waveSpawnTicks / 30). */
+export function rateOffsets(w: { rate: number; ramp?: number | undefined; rampFrom?: number | undefined }, n: number): number[] {
+  return waveSpawnTicks({ n, gapTicks: 0, rate: w.rate, ramp: w.ramp, rampFrom: w.rampFrom }).map((x) => x / 30);
+}
+/** S8: the mean spacing of a schedule in seconds (a single spawn: 1 / rate). */
+export const meanSpacing = (at: number[], rate: number): number => (at.length > 1 ? at[at.length - 1]! / (at.length - 1) : 1 / rate);
+
 export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput {
   const mm = m as unknown as Json;
   const ents: Json[] = mm["entities"] ?? [];
@@ -170,16 +179,21 @@ export function defendInput(m: Manifest, c: Content, coinRate = 0): DefendInput 
       buys.push({ id: String(e["id"]), cost, dps: gain, kind: "tower", tower: idx, tier, wave: Number(e["requires"]?.wave ?? 0), base });
     }
   }
-  const waves = ((mm["waves"] ?? []) as Json[]).map((w) => ({
-    t: Number(w["t"]), gap: Number(w["gap"] ?? 0.5), side: String(w["side"] ?? "n"),
-    bodies: Object.entries(w["counts"] as Record<string, number>).flatMap(([k, n]) => {
-      const h = c.hostiles[k] as Json;
-      const drop = Number(h["drops"]?.["res.salvage"] ?? 0);
-      const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
-      const gun = h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : undefined;
-      return Array.from({ length: n }, () => ({ hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), guardArmour: Number(h["guardArmour"] ?? 0), type: k, shot, ...(gun !== undefined ? { gun } : {}) }));
-    }),
-  }));
+  const bodyOf = (k: string) => {
+    const h = c.hostiles[k] as Json;
+    const drop = Number(h["drops"]?.["res.salvage"] ?? 0);
+    const shot = (h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : 0) + (h["lunge"] ? Number(h["damage"] ?? 1) / Math.max(0.05, Number(h["lunge"].cooldown ?? 2)) : 0);
+    const gun = h["shot"] ? Number(h["shot"].damage ?? 0) / Math.max(0.05, Number(h["shot"].interval ?? 1)) : undefined;
+    return { hp: Number(h["hp"]), speed: Number(h["speed"]), dmg: Number(h["damage"] ?? 1), drop, armour: Number(h["armour"] ?? 0), troopArmour: Number(h["troopArmour"] ?? 0), guardArmour: Number(h["guardArmour"] ?? 0), type: k, shot, ...(gun !== undefined ? { gun } : {}) };
+  };
+  const waves = ((mm["waves"] ?? []) as Json[]).map((w): DefendInput["waves"][number] => {
+    const counts = w["counts"] as Record<string, number>;
+    if (w["rate"] === undefined) return { t: Number(w["t"]), gap: Number(w["gap"] ?? 0.5), side: String(w["side"] ?? "n"), bodies: Object.entries(counts).flatMap(([k, n]) => Array.from({ length: n }, () => bodyOf(k))) };
+    // S8 rate wave: the game's spawn order and offsets (compile.ts builds the same table with the same two helpers)
+    const sched = { rate: Number(w["rate"]), ...(w["ramp"] !== undefined ? { ramp: Number(w["ramp"]) } : {}), ...(w["rampFrom"] !== undefined ? { rampFrom: Number(w["rampFrom"]) } : {}) };
+    const order = interleaveTypes(counts), at = rateOffsets(sched, order.length);
+    return { t: Number(w["t"]), gap: meanSpacing(at, sched.rate), side: String(w["side"] ?? "n"), ...sched, at, bodies: order.map(bodyOf) };
+  });
   const pr = D("player.rangedInterval", 0.6);
   return {
     waves, buys, guard,
@@ -317,7 +331,15 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
     if (dies) shared = f.defenceBought ?? hires + bought.size + (f.drone ? 1 : 0);
   }
   // the run ends 600 s after the last wave starts, longer when scaled-up waves are still spawning then (breaking-volume probes)
-  const spawnSpan = Math.max(0, ...inp.waves.map((w, i) => w.bodies.length * (o.volumes?.[i] ?? o.volume ?? 1) * w.gap));
+  // S8 rate waves: the schedule of `n` spawns at volume `vol`. The fight model scales the rate as the sim's volume probe does (defendProbe: rate x m, at most 30/s).
+  const rateAt = (w: DefendInput["waves"][number], n: number, vol: number): number[] => {
+    const r = fight ? Math.min(30, w.rate! * vol) : w.rate!;
+    return r === w.rate && n === w.at?.length ? w.at : rateOffsets({ rate: r, ramp: w.ramp, rampFrom: w.rampFrom }, n);
+  };
+  const spawnSpan = Math.max(0, ...inp.waves.map((w, i) => {
+    const vol = o.volumes?.[i] ?? o.volume ?? 1;
+    return w.rate === undefined ? w.bodies.length * vol * w.gap : (rateAt(w, Math.ceil(w.bodies.length * vol - 1e-9), vol).at(-1) ?? 0) + w.gap;
+  }));
   const horizon = (inp.waves.at(-1)?.t ?? 0) + 600 + spawnSpan + t;
   let lost = false;
   const liveWaves = new Set<number>();
@@ -335,7 +357,7 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
       let k = 0, carry = 0;
       // fight model: the sim's volume probe squeezes the spawn gap too (generator defendProbe scaleGap: gap / m, one tick at least)
       const gap = fight ? Math.max(1 / 30, w.gap / Math.max(vol, 1e-9)) : w.gap;
-      for (const b of w.bodies) {
+      if (w.rate === undefined) for (const b of w.bodies) {
         carry += vol % 1;
         const copies = Math.floor(vol) + (carry >= 1 - 1e-9 ? 1 : 0);
         if (carry >= 1 - 1e-9) carry -= 1;
@@ -344,9 +366,38 @@ export function predictRho(inp: DefendInput, fit: DefendFit, skill: number, dtOr
           hpTotal += b.hp;
           pending.push({ ...b, hp0: b.hp, at: t + k * gap, lane: w.side, w: waveIdx, enter: t + k * gap + walk, contactAt: t + k * gap + walk + fit.reach / b.speed });
         }
+      } else {
+        // S8 rate wave: the same copies (each body's copies next to it), spawned on the wave's schedule instead of k * gap
+        const bs: DefendInput["waves"][number]["bodies"] = [];
+        for (const b of w.bodies) {
+          carry += vol % 1;
+          const copies = Math.floor(vol) + (carry >= 1 - 1e-9 ? 1 : 0);
+          if (carry >= 1 - 1e-9) carry -= 1;
+          for (let c = 0; c < copies; c++) bs.push(b);
+        }
+        const at = rateAt(w, bs.length, vol);
+        bs.forEach((b, j) => {
+          const walk = Math.max(0, walkLen - fit.reach) / b.speed, a = t + at[j]!;
+          hpTotal += b.hp;
+          pending.push({ ...b, hp0: b.hp, at: a, lane: w.side, w: waveIdx, enter: a + walk, contactAt: a + walk + fit.reach / b.speed });
+        });
       }
     }
-    for (let i = pending.length - 1; i >= 0; i--) if (t >= pending[i]!.at) { live.push(pending[i]!); pending.splice(i, 1); }
+    let due = 0;
+    for (const p of pending) if (t >= p.at) due++;
+    if (live.length + due <= LIVE_HOSTILE_BUDGET) { for (let i = pending.length - 1; i >= 0; i--) if (t >= pending[i]!.at) { live.push(pending[i]!); pending.splice(i, 1); } }
+    else {
+      // S8: the live cap as the game counts it (defense.ts stepDefense: no spawn while LIVE_HOSTILE_BUDGET hostiles are alive). The earliest due spawn first; what
+      // the cap holds waits. A rate wave (one wave at a time) slips its rest by the held step, so it resumes at its scheduled spacing (the sim's `waves.shift`);
+      // any other wave keeps its due spawns and bursts them when room frees, as the game does. Once the cap binds, arrivals follow the kills.
+      const room = Math.max(0, LIVE_HOSTILE_BUDGET - live.length);
+      const ready = pending.map((p, i) => ({ p, i })).filter((x) => t >= x.p.at).sort((a, b) => a.p.at - b.p.at || a.i - b.i);
+      const go = new Set(ready.slice(0, room).map((x) => x.p));
+      for (const x of ready.slice(0, room)) live.push(x.p);
+      for (let i = pending.length - 1; i >= 0; i--) if (go.has(pending[i]!)) pending.splice(i, 1);
+      const held = new Set(ready.slice(room).map((x) => x.p.w).filter((wi) => inp.maxLive <= 1 && inp.waves[wi - 1]?.rate !== undefined));
+      for (const p of pending) if (held.has(p.w)) { p.at += dt; p.enter += dt; p.contactAt += dt; }
+    }
     if (fight) {
       if (droneAt >= 0 && inp.drone && troops < inp.drone.max) { troopClock += dt; while (troopClock >= inp.drone.every && troops < inp.drone.max) { troops++; troopClock -= inp.drone.every; } }
       while (back.length && back[0]! <= t) { back.shift(); guards++; guardDpsSum += gDpsOne; }

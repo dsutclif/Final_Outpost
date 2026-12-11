@@ -11,7 +11,7 @@
 //  - a replacement takes the lowest free post of its role (common.ts freePost), not necessarily the dead guard's.
 //  - drops per kill: creature 3, raider 4, swarmling 1, warlord 12, boss 36 (enemies.json:2-6); only the commander collects, by walking within 90 u (player.ts:202-209).
 import { padCost, TPS, type State } from "@fo/sim";
-import { needOf, priceAt, rightOf, runWave, towerOn, towerOrder, waveOf, type Fit, type LevelModel, type Wave } from "./windows.js";
+import { needOf, priceAt, rightOf, runWave, towerOn, towerOrder, waveOf, waveSeq, type Fit, type LevelModel, type Wave } from "./windows.js";
 
 type PadEnt = Parameters<typeof padCost>[2];
 
@@ -244,7 +244,8 @@ export function runLevel(cfg: RunCfg): LevelRun {
   // continuous fire drains a pool (the damage before the felling hit); discrete shots fell a guard at its hp
   const hp0 = shots ? hpFull : poolHp(hpFull, Math.max(1, ...m.pt.rows.filter((r) => r.unit === "guard" && r.absorbed.targeted).map((r) => r.absorbed.shotLanded)));
   const arr: { t: number; type: string; wave: number }[] = [];
-  waves.forEach((w, wi) => { let j = 0; for (const [ty, n] of w.counts) for (let i = 0; i < n; i++, j++) arr.push({ t: ws[wi]!.t + (j * w.gapTicks) / TPS, type: ty, wave: wi }); });
+  // S8: a rate wave arrives on its schedule, interleaved (waveSeq); other waves in blocks at j * gapTicks (unchanged)
+  waves.forEach((w, wi) => { if (w.offsets) { waveSeq(w).seq.forEach((ty, j) => arr.push({ t: ws[wi]!.t + w.offsets![j]! / TPS, type: ty, wave: wi })); return; } let j = 0; for (const [ty, n] of w.counts) for (let i = 0; i < n; i++, j++) arr.push({ t: ws[wi]!.t + (j * w.gapTicks) / TPS, type: ty, wave: wi }); });
   arr.sort((x, y) => x.t - y.t);
   const horizon = (ws[ws.length - 1]?.t ?? 0) + (cfg.tailS ?? 240), types = Object.keys(m.attackers);
   const gf: Record<string, GuardFire> = Object.fromEntries(types.map((ty) => [ty, guardFireOf(m, ty)]));
