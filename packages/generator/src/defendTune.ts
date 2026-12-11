@@ -4,7 +4,7 @@ import { playBot, strategyProfile, onlyProfile, commanderOnlyProfile, withoutPro
 import { GAP_STRATEGIES, PROFILES, type BotProfile, type ModelStrategy } from "@fo/bots";
 import { TPS, combatTraits } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
-import { CHOICE_RULES, choiceMatters, cutToWave, densityOf, holdFromShares, rateCap, scaleDensity, scaleGap, scaleWave, spawnSecondsOf, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
+import { CHOICE_RULES, choiceMatters, cutToWave, densityOf, holdFromShares, rateCap, scaleDensity, scaleWave, spawnSecondsOf, type ChoiceRules, type ChoiceVerdict, type Hold } from "./defendProbe.js";
 
 // Defend counters B4 (outpost-ops#474/#470/#471, Doug 2026-11-29): the scripted tuning method for every defend level, no LLM
 // and no hand edit per level. It plays the whole level in order (waves 0..k-1 at their final size, wave k scaled, maxLive 1),
@@ -954,7 +954,7 @@ export interface Rule1Opening {
 export function openingFloor(m0: Json, c: Content, play: R1Play, o: { cap: number; pin?: number; levers?: boolean; log?: (s: string) => void }): Rule1Opening {
   const m = r1clone(m0);
   const w = (m["waves"] as Json[])[0]!;
-  const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0), dens = { ...w }; // S8: dens = the density at the start (rate or gap)
+  const base = { ...(w["counts"] as Record<string, number>) }, dens = { ...w }; // S8: dens = the density at the start (rate or gap)
   const log = o.log ?? (() => {});
   const sized = (s: number, mode: ModeName): Json => {
     const x = applyModeOverlay(cutToWave(m, 0), mode);
@@ -1097,7 +1097,7 @@ export function floorFirst(m0: Json, k: number, c: Content, play: R1Play, o: { p
   // item 7: the first hard-counter wave's counter pads open at level start, before the ladder measures anything
   const first = firstCounterWave(m) === k;
   const openedEarly = first ? openFirstWavePads(m, k, lb.counter) : [];
-  const base = { ...(w["counts"] as Record<string, number>) }, gap = Number(w["gap"] ?? 0), dens = { ...w }; // S8: dens = the density at the start (rate or gap)
+  const base = { ...(w["counts"] as Record<string, number>) }, dens = { ...w }; // S8: dens = the density at the start (rate or gap)
   const log = o.log ?? (() => {});
   const sized = (s: number, mode?: ModeName): Json => {
     let x = cutToWave(m, k);
