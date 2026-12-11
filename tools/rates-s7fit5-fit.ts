@@ -81,10 +81,13 @@ for (const rr of replay) {
 }
 
 type P = { etaG: number; etaD: number; pres: number; avg: number; weak: number };
-const NAMES: (keyof P)[] = ["etaG", "etaD", "pres", "avg", "weak"];
+// --free <names> (fit5c): only these numbers move in the search (e.g. etaG,pres); the rest stay at the current set
+const NAMES: (keyof P)[] = (arg("free")?.split(",") as (keyof P)[] | undefined) ?? ["etaG", "etaD", "pres", "avg", "weak"];
 const CUR: P = { etaG: 0.608, etaD: 0.608, pres: 0.962, avg: 0.982, weak: 0.914 };
 const skillOf = (p: P, prof: string) => (prof === "good" ? 1 : prof === "average" ? p.avg : prof === "weak" ? p.weak : prof === "novice" ? 0.793 : 0.756);
-const fitOf = (p: P): Fit => { const f = defaultFit(); return { ...f, eta: { tower: f.eta.tower, guard: p.etaG, drone: p.etaD }, presence: p.pres }; };
+// --sortie (fit5c): Fit.sortieFront on
+const SORTIE = argv.includes("--sortie");
+const fitOf = (p: P): Fit => { const f = defaultFit(); return { ...f, eta: { tower: f.eta.tower, guard: p.etaG, drone: p.etaD }, presence: p.pres, ...(SORTIE ? { sortieFront: true } : {}) }; };
 interface Res { r: Row; leak: number; gate: number; base: number; lost: boolean; e: number; cmdDowns: number; structS: number }
 function evalRow(r: Row, p: P): Res {
   const o = runWave(r.m, fitOf(p), skillOf(p, r.profile), r.plan, { ...waveOf(r.m, r.wave), gate0: r.gate0, base0: r.base0 });
@@ -145,7 +148,11 @@ writeFileSync(`${OUT}/summary-${AT}${C === 1 ? "" : `-c${C}`}.txt`, lines.join("
   if (sh) { const [id, pr, wv] = sh.split(","); const r = rows.find((x) => x.id === id && x.profile === pr && x.wave === Number(wv))!;
     const o = runWave(r.m, fitOf(CUR), skillOf(CUR, pr!), r.plan, { ...waveOf(r.m, r.wave), gate0: r.gate0, base0: r.base0, trace: true });
     const { trace, ...rest } = o; console.log(`SHOW ${sh} plan ${r.planTxt} gate0 ${r.gate0} base0 ${r.base0}: ${JSON.stringify(rest)}`);
-    if (trace) { const k = trace.killT.map((t) => Math.round(t)); const hist: Record<number, number> = {}; for (const t of k) hist[Math.floor(t / 5) * 5] = (hist[Math.floor(t / 5) * 5] ?? 0) + 1; console.log(`  kills per 5 s (entry clock): ${JSON.stringify(hist)}; busyS ${trace.busyS.map((b) => b.toFixed(0)).join(",")}`); } }
+    if (trace) { const k = trace.killT.map((t) => Math.round(t)); const hist: Record<number, number> = {}; for (const t of k) hist[Math.floor(t / 5) * 5] = (hist[Math.floor(t / 5) * 5] ?? 0) + 1; console.log(`  kills per 5 s (entry clock): ${JSON.stringify(hist)}; busyS ${trace.busyS.map((b) => b.toFixed(0)).join(",")}`);
+      // fit5c: per type, entry -> kill times of the first few and the last of that type (boss timing check)
+      const byTy: Record<string, string[]> = {}; (trace.killTy ?? []).forEach((ty, i) => { (byTy[ty] ??= []).push(`${trace.killIn![i]!.toFixed(1)}->${trace.killT[i]!.toFixed(1)}`); });
+      for (const [ty, l] of Object.entries(byTy)) console.log(`  ${ty} killed ${l.length}: ${l.length > 8 ? [...l.slice(0, 6), "...", l[l.length - 1]].join(" ") : l.join(" ")}`);
+      console.log(`  guards fell at ${(trace.guardOut ?? []).map((x) => x.toFixed(1)).join(", ") || "-"}; gate broke ${trace.gateBreakS?.toFixed(1) ?? "-"}`); } }
 }
 { // --show: the calculator's per-type rates for that row (commander alone, the plan) and the people-fire inputs
   const sh = arg("show");

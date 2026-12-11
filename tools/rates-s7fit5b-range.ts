@@ -61,7 +61,7 @@ const tr = defendTrace(man, PROFILES[prof]!, 1, {
     rows.push(`${String(sec).padStart(3)} | hostiles ${st.hostiles.length} cmd dGate ${gateMid ? dist(st.player.pos, gateMid).toFixed(0) : "-"} | nearest to gate ${atGate} | ${parts.join(" | ")}`);
   },
 } as any);
-console.log(`${id} wave ${k} ${prof}: replay hash ${tr.hash}; wave ${(start / TPS).toFixed(1)}-${((end < 0 ? start : end) / TPS).toFixed(1)} s; attacked gate mid ${gateMid ? `(${(gateMid.x / FP).toFixed(1)}, ${(gateMid.y / FP).toFixed(1)})` : "-"}`);
+console.log(`${id} wave ${k} ${prof}: replay hash ${tr.hash}; wave ${(start / TPS).toFixed(1)}-${((end < 0 ? start : end) / TPS).toFixed(1)} s; attacked gate mid ${gateMid ? `(${((gateMid as unknown as { x: number }).x / FP).toFixed(1)}, ${((gateMid as unknown as { y: number }).y / FP).toFixed(1)})` : "-"}`);
 console.log(rows.join("\n"));
 if (standD.length) { const s = [...standD].sort((a, b) => a - b); console.log(`hostile shooters' distance to the gate midpoint: min ${s[0]!.toFixed(0)} median ${s[s.length >> 1]!.toFixed(0)} max ${s[s.length - 1]!.toFixed(0)} (n ${s.length})`); }
 for (const [sid, t] of towersSeen) console.log(`sim tower ${sid} ${t.type} t${t.tier} at (${(t.pos.x / FP).toFixed(1)}, ${(t.pos.y / FP).toFixed(1)}) range ${t.range}; busy ${((busyT.get(sid) ?? 0) / TPS).toFixed(1)} s, shots ${shotsT.get(sid) ?? 0}, closest hostile ${(minD.get(sid) ?? NaN).toFixed(1)}; to gate mid ${gateMid ? dist(t.pos, gateMid).toFixed(1) : "-"}`);
