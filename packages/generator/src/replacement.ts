@@ -190,7 +190,8 @@ export interface RunCfg {
 }
 export interface Purchase2 { n: number; kind: "guard" | "refill" | "tower" | "drone"; item: string; wave: number; qBefore: number; aBefore: number; price: number; asked: number; bought: number; needBy: number; afford: AffordFlag; shortfall: number }
 export interface WaveRun { wave: number; start: number; /** shared defence count at the wave start */ qStart: number; /** scrap collected (arrived after lag and haircut) up to the wave start */ collected: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[];
-  /** #523: the gate pool of the wave's lane at its start (carried: the game never repairs a gate, barriers.ts:38-52) and at its end (0 = broken), from windows.ts runWave on the plan standing at the wave start */ gateStart: number; gateEnd: number }
+  /** #523: the gate pool of the wave's lane at its start (carried: the game never repairs a gate, barriers.ts:38-52) and at its end (0 = broken), from windows.ts runWave on the plan standing at the wave start */ gateStart: number; gateEnd: number;
+  /** fit2: the base health at the wave start and end (carried: never restored, defense.ts:536), from the same wave run */ baseStart: number; baseEnd: number }
 export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
 const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
 
@@ -254,8 +255,9 @@ export function runLevel(cfg: RunCfg): LevelRun {
   const income: { t: number; v: number }[] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
   let bay = false, q = 0, a = 0, got = 0, scrap = cfg.bank0, next = 0, head = 0, prog = 0, incIdx = 0, wcur = -1, busyUntil = 0, nWant = 0, initLeft = cfg.g0, peak = 0;
   let pending = null as { t: number; done: () => void } | null;
-  const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, qStart: 0, collected: 0, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [], gateStart: 0, gateEnd: 0 }));
+  const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, qStart: 0, collected: 0, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [], gateStart: 0, gateEnd: 0, baseStart: 0, baseEnd: 0 }));
   const gatePool: Record<string, number> = {}; // #523: one pool per lane, carried from wave to wave (no repair)
+  let basePool = m.baseHp; // fit2: one base for the level, never restored (defense.ts:536)
   const live = (): number => posts.filter(Boolean).length, op = cfg.option, leg = cfg.chain[cfg.path].operational - cfg.chain[cfg.path].hired;
   const asap = cfg.path === "walkupAsap" || cfg.path === "gatedAsap";
   const sample = (t: number): void => { const g = live(); if (!gTimeline.length || gTimeline[gTimeline.length - 1]!.g !== g) gTimeline.push({ t, g }); peak = Math.max(peak, g); if (wcur >= 0) wr[wcur]!.gMin = Math.min(wr[wcur]!.gMin, g); };
@@ -274,7 +276,9 @@ export function runLevel(cfg: RunCfg): LevelRun {
     while (wcur + 1 < ws.length && ws[wcur + 1]!.t <= t + 1e-9) { if (wcur >= 0) wr[wcur]!.gEnd = live(); wcur++; const w = wr[wcur]!; w.gStart = live(); w.gMin = live(); w.scrapAtStart = scrap; w.qStart = q; w.collected = got;
       // #523: the wave meets its lane's gate as the earlier waves left it; its own pool at the end comes from the wave run on what stands now (towers, guards on posts, the bay)
       const wv = waves[wcur]!, g0 = gatePool[wv.lane] ?? m.gateHp;
-      w.gateStart = g0; w.gateEnd = runWave(bay ? m : { ...m, droneMax: 0 }, fit, skill, { towers: [...tiers], guards: live(), drones0: 0, commander: true }, { ...wv, gate0: g0 }).gateLeft; gatePool[wv.lane] = w.gateEnd;
+      const ow = runWave(bay ? m : { ...m, droneMax: 0 }, fit, skill, { towers: [...tiers], guards: live(), drones0: 0, commander: true }, { ...wv, gate0: g0, base0: basePool });
+      w.gateStart = g0; w.gateEnd = ow.gateLeft; gatePool[wv.lane] = w.gateEnd; w.baseStart = basePool; w.baseEnd = ow.baseLeft ?? basePool; if (fit.baseCarry === true) basePool = w.baseEnd;
+      if (w.baseEnd <= 0) w.flags.push("base-lost");
       if (g0 <= 0) w.flags.push("gate-open"); }
     while (incIdx < income.length && income[incIdx]!.t <= t) { scrap += income[incIdx]!.v; got += income[incIdx]!.v; if (wcur >= 0) wr[wcur]!.income += income[incIdx]!.v; incIdx++; }
     for (let i = walking.length - 1; i >= 0; i--) if (walking[i]!.t <= t) { const j = freePostIdx(posts); posts[j] = walking[i]!.g; walking.splice(i, 1); sample(t); }
