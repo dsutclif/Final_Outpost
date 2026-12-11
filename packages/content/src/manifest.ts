@@ -673,7 +673,8 @@ export function checkManifest(m: Manifest, c: Content): void {
   }
 }
 
-function rateScaleOf(o: { rateScale?: number | number[] | undefined } | undefined, k: number): number {
+/** The `rate` multiplier of wave k in a mode overlay (absent = 1). */
+export function rateScaleOf(o: { rateScale?: number | number[] | undefined } | undefined, k: number): number {
   const r = o?.rateScale;
   return r === undefined ? 1 : typeof r === "number" ? r : r[k] ?? 1;
 }
