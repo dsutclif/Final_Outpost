@@ -36,16 +36,21 @@ function full(m: LevelModel, fit: Fit, cls: DefenceClass | "commander", wi: numb
 // commander-only: the empty plan restricted to towers (none built), so only the commander serves; `drone` would let the barracks train from 0
 const onlyOf = (cls: DefenceClass | "commander"): DefenceClass => (cls === "commander" ? "tower" : cls);
 const PIN = (m: LevelModel) => Object.keys(m.attackers).filter((t) => t.startsWith("boss"));
+/** fit4 variant B: the earlier waves run the plan the bot would stand (a class arm buys each wave's cheapest holding plan over what stands; the commander arm buys
+ * nothing and keeps its empty plan). S7FIX_CHAIN=fixed = the old chain (the arm's full plan stands from wave 0). One chain feeds gate0 and base0. */
+const buysOf = (cls: DefenceClass | "commander"): boolean => cls !== "commander" && process.env.S7FIX_CHAIN !== "fixed";
+const chain0 = (m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "commander", p: Plan, wi: number): { gate0: number; base0: number } =>
+  ({ gate0: gateChain(m, fit, sk, onlyOf(cls), p, buysOf(cls))[wi]!, base0: baseChain(m, fit, sk, onlyOf(cls), p, buysOf(cls))[wi]! });
 /** Size-axis hold (x counts at the wave's gap). */
 const sizeH = (m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "commander", wi: number, gap?: number, pin: string[] = [], guards = 3): number => {
-  const g = gap ?? waveOf(m, wi).gapTicks;
-  return nMax(m, fit, sk, full(m, fit, cls, wi, g, guards), wi, g, onlyOf(cls), 256, pin);
+  const g = gap ?? waveOf(m, wi).gapTicks, p = full(m, fit, cls, wi, g, guards), { gate0, base0 } = chain0(m, fit, sk, cls, p, wi);
+  return nMax(m, fit, sk, p, wi, g, onlyOf(cls), 256, pin, gate0, base0);
 };
 /** Rate-axis hold (x counts and gap / x: same spawn duration, arrival rate x r; as S7 Part A); log bisection to 1%, top 64. */
 function rateH(m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "commander", wi: number, guards = 3): number {
   const g0 = waveOf(m, wi).gapTicks, p = full(m, fit, cls, wi, g0, guards);
   // counts x r, gap = round(g0 / r) (the sim's floor is 1 tick)
-  const gate0 = gateChain(m, fit, sk, onlyOf(cls), p)[wi], base0 = baseChain(m, fit, sk, onlyOf(cls), p)[wi]; // #523: the gate as the earlier waves (manifest size, same plan) leave it, as nMax
+  const { gate0, base0 } = chain0(m, fit, sk, cls, p, wi); // #523: the gate as the earlier waves (manifest size) leave it; fit4: with the plan the bot would stand
   const okc = (r: number) => { const gap = Math.max(1, Math.round(g0 / r)); return holds(m, runWave(m, fit, sk, p, { ...waveOf(m, wi, r, gap), gate0, base0 }, onlyOf(cls))); };
   if (!okc(0.05)) return 0;
   if (okc(64)) return Infinity;

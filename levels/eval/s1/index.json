@@ -5,8 +5,8 @@
   {
    "id": "s1-L006",
    "goal": "house_all",
-   "D": 0.1503,
-   "F": 0.7384,
+   "D": 0.1135,
+   "F": 0.7217,
    "botsPassed": [
     "good",
     "average",
@@ -35,8 +35,8 @@
   {
    "id": "s1-L008",
    "goal": "serve_premium",
-   "D": 0.1218,
-   "F": 0.8135,
+   "D": 0.1621,
+   "F": 0.8206,
    "botsPassed": [
     "good",
     "average",
@@ -66,24 +66,23 @@
   },
   {
    "id": "s1-L010",
-   "goal": "turret_level",
-   "D": 0.5997,
-   "F": 0.0691,
+   "goal": "boss",
+   "D": 1,
+   "F": 0.2957,
    "botsPassed": [
     "good",
-    "average",
-    "weak",
+    "novice",
     "floor"
    ],
-   "ok": true,
+   "ok": false,
    "waves": 4,
    "file": "s1-L010.json"
   },
   {
    "id": "s1-L011",
    "goal": "core_level",
-   "D": 0.1281,
-   "F": 0.8368,
+   "D": 0.1661,
+   "F": 0.8954,
    "botsPassed": [
     "good",
     "average",
@@ -143,24 +142,24 @@
   },
   {
    "id": "s1-L015",
-   "goal": "turret_level",
+   "goal": "boss",
    "D": 1,
-   "F": 0.1067,
+   "F": 0.6607,
    "botsPassed": [
     "good",
     "average",
     "weak",
     "novice"
    ],
-   "ok": true,
+   "ok": false,
    "waves": 5,
    "file": "s1-L015.json"
   },
   {
    "id": "s1-L016",
    "goal": "build_count",
-   "D": 0.21,
-   "F": 0.735,
+   "D": 0.2445,
+   "F": 0.7362,
    "botsPassed": [
     "good",
     "average",
@@ -222,8 +221,8 @@
   {
    "id": "s1-L020",
    "goal": "clear_zones",
-   "D": 0.354,
-   "F": 0.6956,
+   "D": 0.2607,
+   "F": 0.6623,
    "botsPassed": [
     "good",
     "average",
@@ -237,17 +236,14 @@
   },
   {
    "id": "s1-L021",
-   "goal": "waves_survived",
-   "D": 0.8783,
-   "F": 0.0692,
+   "goal": "boss",
+   "D": 1,
+   "F": 0.2123,
    "botsPassed": [
     "good",
-    "average",
-    "weak",
-    "novice",
     "floor"
    ],
-   "ok": true,
+   "ok": false,
    "waves": 4,
    "file": "s1-L021.json"
   },
@@ -269,8 +265,8 @@
   {
    "id": "s1-L023",
    "goal": "rescue_all",
-   "D": 0.586,
-   "F": 0.7265,
+   "D": 0.5503,
+   "F": 0.8192,
    "botsPassed": [
     "good",
     "average",
@@ -285,8 +281,8 @@
   {
    "id": "s1-L024",
    "goal": "sell",
-   "D": 0.2126,
-   "F": 0.8983,
+   "D": 0.1067,
+   "F": 0.8854,
    "botsPassed": [
     "good",
     "average",
@@ -300,8 +296,8 @@
   {
    "id": "s1-L025",
    "goal": "hire",
-   "D": 0.4283,
-   "F": 0.9012,
+   "D": 0.4257,
+   "F": 0.895,
    "botsPassed": [
     "good",
     "average",
