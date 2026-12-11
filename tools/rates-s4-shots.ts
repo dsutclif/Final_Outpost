@@ -8,7 +8,8 @@ import { content } from "../packages/content/src/index.js";
 import { PROFILES, onlyProfile, playBot, strategyProfile, withoutProfile, type BotProfile } from "../packages/bots/src/index.js";
 import { repin } from "../packages/rater/src/index.js";
 import { cutToWave } from "../packages/generator/src/defendProbe.js";
-import { defendLevelRules, scaleShaped } from "../packages/generator/src/defendTune.js";
+import { defendLevelRules } from "../packages/generator/src/defendTune.js";
+import { scaleShaped } from "../packages/generator/src/counterCheck.js";
 import { TPS, commanderIsDown, compile, type State } from "../packages/sim/src/index.js";
 
 type Json = Record<string, any>;

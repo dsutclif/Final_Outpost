@@ -3,7 +3,7 @@
 import { content } from "../packages/content/src/index.js";
 import { playBot } from "../packages/bots/src/index.js";
 import { attackedSide, guardPost, TPS, FP } from "../packages/sim/src/index.js";
-import { scaleShaped } from "../packages/generator/src/defendTune.js";
+import { scaleShaped } from "../packages/generator/src/counterCheck.js";
 import { cutToWave } from "../packages/generator/src/defendProbe.js";
 import { FLOOR, TAIL, WARLORD, attackersOf, profileFor, type Json } from "./rates-s7-lib.js";
 

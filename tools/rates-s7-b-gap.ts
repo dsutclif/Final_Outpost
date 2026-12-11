@@ -4,7 +4,7 @@
 // the exp-guards harness' buildCell (cut to the wave, counts x s with the warlords pinned, only that wave's gap overridden). Traits 15 = the S4 cell (bit 16 off); 31 = the trunk default.
 // Per bot and seed: the cliff (largest s won), then H = the second-lowest seed cliff (>= 5 of 6 seeds win) and the median seed cliff (about the 50% crossing the exp-guards "3.36" is).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { RULE1 } from "../packages/generator/src/defendTune.js";
+import { MEASURE as RULE1 } from "../packages/generator/src/counterCheck.js";
 import { TPS } from "../packages/sim/src/index.js";
 import { SIZE_TOP, attackersOf, commit, loadLevel } from "./rates-s7-lib.js";
 import { cellLevel, cliffSearch, holdOf, medianOf, playRec, setTraits, type Cliff, type Rec } from "./rates-s7-b-lib.js";

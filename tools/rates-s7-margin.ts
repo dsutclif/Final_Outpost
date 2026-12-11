@@ -5,7 +5,7 @@
 // M in 1.15 / 1.20 / 1.25, direct runs at S_M = M x H_wrong (every wrong bot and the counter, seeds 1..6). Every run is a row in <out>/parts/margin-L<nnn>-w<k>-<axis>.jsonl
 // (resumable: a run already in the file is not played again) and the numbers go to <out>/parts/margin-L<nnn>-w<k>-<axis>.summary.json.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { RULE1 } from "../packages/generator/src/defendTune.js";
+import { MEASURE as RULE1 } from "../packages/generator/src/counterCheck.js";
 import { FLOOR, SIZE_TOP, attackersOf, commit, gapTicksOf, loadLevel, play1, sizedLevel, spawnSecondsOf, waveFacts, waveSetup, type Axis, type RunInfo } from "./rates-s7-lib.js";
 import { TPS } from "../packages/sim/src/index.js";
 

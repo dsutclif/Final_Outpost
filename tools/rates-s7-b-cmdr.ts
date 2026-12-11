@@ -4,7 +4,7 @@
 // (b) New runs, counts FIXED (the pre-registered P1 table's scan): the wave's own counts at a list of gaps (ticks), commander-only, seeds 1..6; the highest rate with >= 5 of 6 wins.
 // lambda_low only compares to the commander alone where the model forced no tower step from other waves on the lane (Levels 10 and 21 wave 1: forced 0).
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { RULE1 } from "../packages/generator/src/defendTune.js";
+import { MEASURE as RULE1 } from "../packages/generator/src/counterCheck.js";
 import { TPS } from "../packages/sim/src/index.js";
 import { attackersOf, commit, gapTicksOf, loadLevel, sizedLevel, waveSetup } from "./rates-s7-lib.js";
 import { cellLevel, playRec } from "./rates-s7-b-lib.js";

@@ -11,7 +11,6 @@ import { pairingTable } from "../src/pairing.js";
 import { defaultFit, emptyPlan, kReq, levelModel, runWave, spawnWindow, waveOf, waveSeq } from "../src/windows.js";
 import { densityOf, rateCap, scaleDensity, scaleRate, spawnSecondsOf } from "../src/defendProbe.js";
 import { GEN } from "../src/build.js";
-import { RULE1, leverDenser, scaleShaped } from "../src/defendTune.js";
 
 // S8 part B (outpost-ops#524): the calculators read a rate wave (arrival rate, ramp, interleave). Fixture: s1-L015 wave 1 (21 raiders) with its `gap` deleted and
 // `rate: 6, ramp: 5` set. Every expectation is the S8 decision (one schedule, the sim's waveSpawnTicks, read the same way everywhere), not a recorded output.
@@ -218,43 +217,5 @@ describe("defendProbe density helpers", () => {
     // the same product without the cap is what the validator rejects
     w.rate = 16;
     expect(() => checkManifest(Manifest.parse(m), content)).toThrow(/rateScale/);
-  });
-});
-
-describe("leverDenser on a rate wave", () => {
-  it("raises `rate` until the largest ladder size fits the spawn bound, writes no `gap`, stays valid", () => {
-    const m = fixture({ counts: { [RAIDER]: 5 }, rate: 0.3 });
-    const w = m.waves[1];
-    const note = leverDenser(m, 1, content, 20);
-    expect(note).toMatch(/denser: wave 1 rate 0\.3 ->/);
-    expect(w.rate).toBeGreaterThan(0.3);
-    expect(w.rate).toBeLessThanOrEqual(30);
-    expect("gap" in w).toBe(false);
-    expect(w.ramp).toBe(5);
-    // the written rate fits the bound at the top size, a thousandth lower does not (bisection to 1/1000)
-    const top = Math.max(20, ...RULE1.ladderExtend);
-    const counts = scaleShaped({ [RAIDER]: 5 }, top, content);
-    expect(spawnSecondsOf(w, counts)).toBeLessThanOrEqual(RULE1.spawnSecondsMax);
-    expect(spawnSecondsOf({ ...w, rate: w.rate - 0.001 }, counts)).toBeGreaterThan(RULE1.spawnSecondsMax);
-    expect(() => checkManifest(Manifest.parse(m), content)).not.toThrow();
-  });
-  it("stops at 1 / minGap when the top size cannot fit the bound (as a gap wave stops at minGap), and says so", () => {
-    const m = fixture({ counts: { [RAIDER]: 21 }, rate: 0.3 }); // 21 x 64 = 1344 attackers: 270 s even at the fastest allowed rate
-    const note = leverDenser(m, 1, content, 20);
-    expect(m.waves[1].rate).toBe(1 / GEN.defendWaves.minGap);
-    expect(note).toMatch(/the closest to the 120 s spawn bound/);
-    expect("gap" in m.waves[1]).toBe(false);
-  });
-  it("stays within the mode rate cap (rateScale 10 -> rate at most 3, below 1 / minGap)", () => {
-    const m = fixture({ counts: { [RAIDER]: 21 }, rate: 0.01, extra: { modes: { cadet: { rateScale: 10 } } } });
-    leverDenser(m, 1, content, 20);
-    expect(m.waves[1].rate).toBe(3);
-    expect("gap" in m.waves[1]).toBe(false);
-    expect(() => checkManifest(Manifest.parse(m), content)).not.toThrow();
-  });
-  it("returns null when the wave already fits (no change)", () => {
-    const m = fixture({ counts: { [RAIDER]: 21 }, rate: 20, ramp: undefined });
-    expect(leverDenser(m, 1, content, 20)).toBeNull();
-    expect(m.waves[1].rate).toBe(20);
   });
 });

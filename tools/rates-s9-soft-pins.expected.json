@@ -1,0 +1,75 @@
+{
+ "note": "recorded by tools/rates-s9-soft-pins.ts --record; ratio band = recorded ratio +/- 8% (holds bisect to 3%)",
+ "commit": "0beb5de5",
+ "margin": 1.25,
+ "rows": [
+  {
+   "id": "A",
+   "level": "010",
+   "wave": 1,
+   "pass": true,
+   "bestWrong": "drones_first",
+   "ratio": 6.583,
+   "untestable": false,
+   "holds": {
+    "turrets_first": {
+     "s": 13.454,
+     "rate": 19.22,
+     "censored": null
+    },
+    "without_turrets": {
+     "s": 1.542,
+     "rate": 2.203,
+     "censored": null
+    },
+    "guards_first": {
+     "s": 1.542,
+     "rate": 2.203,
+     "censored": null
+    },
+    "drones_first": {
+     "s": 2.044,
+     "rate": 2.92,
+     "censored": null
+    }
+   },
+   "runs": 125
+  },
+  {
+   "id": "B1",
+   "level": "010",
+   "wave": 2,
+   "pass": false,
+   "bestWrong": "without_drones",
+   "ratio": 0.723,
+   "untestable": false,
+   "holds": {
+    "drones_first": {
+     "s": 1.646,
+     "rate": 5.878,
+     "censored": null
+    },
+    "without_drones": {
+     "s": 2.278,
+     "rate": 8.134,
+     "censored": null
+    },
+    "guards_first": {
+     "s": 1.646,
+     "rate": 5.878,
+     "censored": null
+    },
+    "turrets_first": {
+     "s": 2.278,
+     "rate": 8.134,
+     "censored": null
+    }
+   },
+   "runs": 118
+  }
+ ],
+ "b2": {
+  "outcome": "pool",
+  "detail": "from S9/tuned-L010.json (tuner run at 0beb5de5): wave 2 pooled, ratio 0.72 after 3 mix steps toward hostile.swarmling (all-swarmling wave, counts unchanged)"
+ }
+}
