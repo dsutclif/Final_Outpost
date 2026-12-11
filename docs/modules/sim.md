@@ -15,6 +15,7 @@ Renderers, bots and tools read state and events. Only `step` writes state.
 - `state.ts`: the `State` type and its parts, for example `WavesState` with `quietUntil`.
 - `fixed.ts`: `FP`, `TPS`, `METER_MAX`, `fp`, `ticks`, `perTick`, `ratio`, `mulDiv`, `isqrt`, `dist`, `within`, `clampDir`.
 - `rng.ts`: `seedRng`, `nextU32`, `below`, `between`, `chance`. The state holds the generator as `state.rng`.
+- `schedule.ts`: `waveSpawnTicks`, `interleaveTypes`, `spawnOffset`. The one schedule of a wave's spawns (S8). Compile, `stepDefense`, `stepApproach`, bots and generator read it here.
 - `hash.ts`: `canonical` and `hashOf` give the state hash.
 - `events.ts`: `SimEvent`, `ACTION_EVENTS`, `REWARD_EVENTS`, `HintKey`. Events are the only channel to renderers.
 - `systems/`: one file per rule group, for example `combat.ts`, `defense.ts`, `barriers.ts`, `economy.ts`, `objectives.ts`.
@@ -44,6 +45,9 @@ Renderers, bots and tools read state and events. Only `step` writes state.
 - Dig locks (`digLocked`, `armDigLocks`) wait for story cues. A cue change can make a rockslide undiggable.
 - Attackers choose a wall gap from a per-side list in `systems/wallgrid.ts`. Keep results identical when you optimise it.
 - `WavesState.quietUntil` blocks the next wave start after a clear. Check it when a wave seems late.
+- A wave with `rate` (S8) spawns at most one per tick and interleaves its types. Without `rate` a wave keeps `k * gapTicks` and blocks by type, so old replays do not move.
+- On a rate wave the live cap shifts the rest of the wave: `WavesState.shift` grows by one on each tick the cap holds a due spawn. A pending spawn is due at its tick plus the shift. Walkers keep the planned tick in `due` and add the shift. Waves without `rate` keep the catch-up burst.
+- Rate waves need `defense.maxLive` 1 (validation), because the shift belongs to the one running wave.
 - A guard's post index and a resident's slot are the lowest index no live one holds (`freePost`, `lowestFree` in `systems/common.ts`), never a count: after a death a count lands on a live resident. With no gap the result is the old count.
 - A guard outside the wall (a walk-up hired before it was inside, a sortie guard coming home) walks to its post through a gate (`boxedGatedMove` in `systems/guards.ts`). A straight `boxedMove` slid it along the wall to a corner for good.
 

@@ -5,6 +5,7 @@ export type { Input } from "./systems/player.js";
 export { ACTION_EVENTS, REWARD_EVENTS, type SimEvent, type HintKey } from "./events.js";
 export type * from "./state.js";
 export { FP, TPS, METER_MAX, fp, ticks, perTick, mulDiv, isqrt, dist, within, clampDir, type Vec } from "./fixed.js";
+export { waveSpawnTicks, interleaveTypes, spawnOffset, RAMP_FROM_DEFAULT, type WaveSchedule } from "./schedule.js";
 export { canonical, hashOf } from "./hash.js";
 export { seedRng, nextU32, below, between, type Rng } from "./rng.js";
 export { safeRadius } from "./systems/core.js";
