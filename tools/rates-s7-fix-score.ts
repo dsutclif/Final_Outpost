@@ -8,7 +8,7 @@ import { compile, TPS } from "../packages/sim/src/index.js";
 import { repin } from "../packages/rater/src/index.js";
 import { defendInput } from "../packages/bots/src/index.js";
 import { pairingTable } from "../packages/generator/src/pairing.js";
-import { defaultFit, emptyPlan, gateChain, holds, levelModel, nMax, runWave, towerOrder, waveOf, windowOf, type DefenceClass, type Fit, type LevelModel, type Plan } from "../packages/generator/src/windows.js";
+import { baseChain, defaultFit, emptyPlan, gateChain, holds, levelModel, nMax, runWave, towerOrder, waveOf, windowOf, type DefenceClass, type Fit, type LevelModel, type Plan } from "../packages/generator/src/windows.js";
 import { OPTIONS, runLevel, type RunCfg } from "../packages/generator/src/replacement.js";
 import { fit as chainFit, parse as chainParse } from "./rates-s5-walk.js";
 
@@ -45,8 +45,8 @@ const sizeH = (m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "command
 function rateH(m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "commander", wi: number, guards = 3): number {
   const g0 = waveOf(m, wi).gapTicks, p = full(m, fit, cls, wi, g0, guards);
   // counts x r, gap = round(g0 / r) (the sim's floor is 1 tick)
-  const gate0 = gateChain(m, fit, sk, onlyOf(cls), p)[wi]; // #523: the gate as the earlier waves (manifest size, same plan) leave it, as nMax
-  const okc = (r: number) => { const gap = Math.max(1, Math.round(g0 / r)); return holds(m, runWave(m, fit, sk, p, { ...waveOf(m, wi, r, gap), gate0 }, onlyOf(cls))); };
+  const gate0 = gateChain(m, fit, sk, onlyOf(cls), p)[wi], base0 = baseChain(m, fit, sk, onlyOf(cls), p)[wi]; // #523: the gate as the earlier waves (manifest size, same plan) leave it, as nMax
+  const okc = (r: number) => { const gap = Math.max(1, Math.round(g0 / r)); return holds(m, runWave(m, fit, sk, p, { ...waveOf(m, wi, r, gap), gate0, base0 }, onlyOf(cls))); };
   if (!okc(0.05)) return 0;
   if (okc(64)) return Infinity;
   let lo = 0.05, hi = 64; for (let i = 0; i < 24; i++) { const mid = Math.sqrt(lo * hi); if (okc(mid)) lo = mid; else hi = mid; }
@@ -54,7 +54,7 @@ function rateH(m: LevelModel, fit: Fit, sk: number, cls: DefenceClass | "command
 }
 
 const out: Record<string, unknown> = {};
-const fit: Fit = { ...defaultFit(), decoys: process.env.S7FIX_DECOYS !== "0" }; // on by default since S7 drones step 4; S7FIX_DECOYS=0 = the old model
+const fit: Fit = { ...defaultFit(), decoys: process.env.S7FIX_DECOYS !== "0", ...(process.env.S7FIX_DUTY ? { towerDuty: process.env.S7FIX_DUTY !== "0" } : {}), ...(process.env.S7FIX_BASE ? { baseCarry: process.env.S7FIX_BASE !== "0" } : {}) }; // S7FIX_DUTY=0/1 overrides the tower duty default (fit2) // on by default since S7 drones step 4; S7FIX_DECOYS=0 = the old model
 out["fit"] = fit;
 
 if (only.has("P1")) {

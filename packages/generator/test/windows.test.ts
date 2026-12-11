@@ -5,7 +5,7 @@ import { repin } from "@fo/rater";
 import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
-import { defaultFit, emptyPlan, forcedUnits, gateChain, holds, kReq, levelModel, marginOf, nMax, needOf, rightOf, runWave, scanRow, skillBand, spawnWindow, towerOrder, unionLength, waveOf, windowOf, type LevelModel } from "../src/windows.js";
+import { baseChain, defaultFit, emptyPlan, forcedUnits, gateChain, holds, kReq, levelModel, marginOf, nMax, needOf, rightOf, runWave, scanRow, skillBand, spawnWindow, towerOrder, unionLength, waveOf, windowOf, type LevelModel } from "../src/windows.js";
 
 // Calculator B (defend rates plan S4, outpost-ops#519): hand-computed closed forms first, then Level 10 of the pack (the level the known-answer check uses).
 describe("closed forms (sheet section 2)", () => {
@@ -231,5 +231,23 @@ describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
       expect(runWave(m31, fit, 1, g3(m31), { ...w, counts: [["raider_humanoid", 1]] }, "guard").gateLeft).toBe(m31.gateHp); // one raider, three guards: the gate is never shot
     }
     expect(gateChain(m31, on, 1, "tower")[0]).toBe(m31.gateHp);
+  });
+  it("fit2 tower duty: on the towers-first bot's Level 10 wave 1 build (n1-n4 tier 1) at 10/s the towers are busy, nobody is left unserved while none is, and it holds as the sim does", () => {
+    const p = { ...emptyPlan(m31), commander: true }, at = (id: string) => m31.towers.findIndex((t) => t.ids.some((x) => x.endsWith(`_${id}`)));
+    for (const id of ["n1", "n2", "n3", "n4"]) p.towers[at(id)] = 1;
+    const w = { ...waveOf(m31, 1, 120 / waveOf(m31, 1).counts.reduce((a, [, n]) => a + n, 0), 3), trace: true }, o = runWave(m31, { ...on, towerDuty: true }, 0.982, p, w, "tower");
+    expect(o.unserved).toBe(0);
+    expect(holds(m31, o)).toBe(true); // sim (rates-s7-fix-towers.ts seed 1): won, 0 reached the core
+    for (const id of ["n1", "n2", "n3", "n4"]) expect(o.trace!.busyS[at(id)]! / o.lastKillS).toBeGreaterThan(0.5);
+    expect(defaultFit().towerDuty).toBe(true);
+  });
+  it("fit2 base carried across waves (never restored, defense.ts:536): a wave that starts with no base cannot hold; the chain starts whole and only falls with baseCarry", () => {
+    const w = { ...waveOf(m31, 1), counts: [["raider_humanoid", 1]] as [string, number][] };
+    expect(holds(m31, runWave(m31, on, 1, g3(m31), w, "guard"))).toBe(true);
+    expect(holds(m31, runWave(m31, on, 1, g3(m31), { ...w, base0: 0 }, "guard"))).toBe(false);
+    expect(baseChain(m31, on, 1, "tower").every((b) => b === m31.baseHp)).toBe(true); // default off
+    const c = baseChain(m31, { ...on, baseCarry: true }, 1, "tower");
+    expect(c[0]).toBe(m31.baseHp);
+    for (let i = 1; i < c.length; i++) expect(c[i]!).toBeLessThanOrEqual(c[i - 1]!);
   });
 });
