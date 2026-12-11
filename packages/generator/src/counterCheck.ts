@@ -122,7 +122,7 @@ export function convergeHold(win: (g: number) => boolean, g0: number, gMin: numb
 
 /** Check constants: H = the largest axis value a bot wins on `wins` of `seeds` seeds, bisected to `stop`; pass at ratio >= margin. */
 export const SOFT = { margin: 1.25, seeds: 6, wins: 5, stop: 1.03, sMin: 1 / 16 } as const;
-/** "rate": counts fixed, the wave's arrival rate x s (plan section 4). "s7": the S7 axis as tools/rates-s7-lib.ts sizedLevel measured it (counts x s and the gap / s, or rate x s). */
+/** "s7" (default; rates-s9 2026-12-11): the S7 axis Doug's 1.25 and the Level 10 w2 0.63 were measured on: counts x s and rate x s (gap / s, same duration). "rate": counts fixed, rate x s; a diagnostic only. Measurement axes: the shipped dial never changes counts. */
 export type SoftAxis = "rate" | "s7";
 
 /** The wave's arrival rate (spawns/s): its `rate`, else 1 / gap, else the content spawn gap. */
@@ -184,7 +184,7 @@ export function softCounterCheck(m: Json, k: number, c: Content, o: SoftOptions 
   if (!w0) return null;
   const shape = shapeOf(w0), bots = softBots(shape);
   if (!bots) return null;
-  const axis = o.axis ?? "rate", tail = o.tail ?? 900;
+  const axis = o.axis ?? "s7", tail = o.tail ?? 900;
   const base = { counts: { ...(w0["counts"] as Record<string, number>) }, rate: baseRateOf(w0, c) };
   const x0 = checkLevel(m, k, bots.counter);
   const lastT = Math.max(0, ...(x0["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
