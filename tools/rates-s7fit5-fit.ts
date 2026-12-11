@@ -34,6 +34,8 @@ const AT = (arg("at") ?? "contact") as "contact" | "start" | "end";
 const OUT = arg("out") ?? "C:/Users/dougl/fo-tune-data/defend-rates/S7-fix/fit5";
 const PLANS = arg("plans") ?? `${OUT}/plans.json`;
 const LAMBDA = 1;
+// --c <hp> (fit5b, scrum 2026-12-11): the leak term is ln((C + calc) / (C + sim))^2; C = 1 is the phase 1 objective, C = 5 stops 3-5 hp leaks from dominating.
+const C = Number(arg("c") ?? 1);
 const FITTED = ["good", "average", "weak"];
 mkdirSync(OUT, { recursive: true });
 
@@ -87,7 +89,7 @@ interface Res { r: Row; leak: number; gate: number; base: number; lost: boolean;
 function evalRow(r: Row, p: P): Res {
   const o = runWave(r.m, fitOf(p), skillOf(p, r.profile), r.plan, { ...waveOf(r.m, r.wave), gate0: r.gate0, base0: r.base0 });
   const gate = Math.max(0, r.gate0 - o.gateLeft), base = Math.min(Number.isFinite(o.damage) ? o.damage : r.base0, r.base0), leak = gate + base, lost = !holds(r.m, o);
-  const e = Math.log((1 + leak) / (1 + r.simLeak)) ** 2 + LAMBDA * (lost !== r.simLost ? 1 : 0);
+  const e = Math.log((C + leak) / (C + r.simLeak)) ** 2 + LAMBDA * (lost !== r.simLost ? 1 : 0);
   return { r, leak, gate, base, lost, e, cmdDowns: o.cmdDowns ?? 0, structS: o.structS ?? 0 };
 }
 const inFit = (r: Row, hold?: string) => FITTED.includes(r.profile) && r.id !== hold;
@@ -110,7 +112,7 @@ function search(start: P, hold?: string): { p: P; s: number } {
 const fmtP = (p: P) => `eta.guard ${p.etaG.toFixed(3)} eta.drone ${p.etaD.toFixed(3)} presence ${p.pres.toFixed(3)} skill average ${p.avg.toFixed(3)} weak ${p.weak.toFixed(3)} (good 1)`;
 function table(p: P): string {
   const head = "level\tprofile\twave\tlane\tplan\tgate0\tbase0\tgateChk\tsimGate\tcalcGate\tsimBase\tcalcBase\tsimLeak\tcalcLeak\tsimLost\tcalcLost\tlogRatio\terr\tcmdDowns\tstructS\tfitted";
-  return [head, ...rows.map((r) => { const x = evalRow(r, p); return [r.id, r.profile, r.wave, r.lane, r.planTxt, r.gate0, r.base0, r.gateChk, r.simGate, x.gate.toFixed(1), r.simBase, x.base.toFixed(1), r.simLeak, x.leak.toFixed(1), r.simLost ? "LOST" : "held", x.lost ? "LOST" : "held", Math.log((1 + x.leak) / (1 + r.simLeak)).toFixed(2), x.e.toFixed(3), x.cmdDowns, x.structS.toFixed(1), inFit(r) ? "y" : "info"].join("\t"); })].join("\n");
+  return [head, ...rows.map((r) => { const x = evalRow(r, p); return [r.id, r.profile, r.wave, r.lane, r.planTxt, r.gate0, r.base0, r.gateChk, r.simGate, x.gate.toFixed(1), r.simBase, x.base.toFixed(1), r.simLeak, x.leak.toFixed(1), r.simLost ? "LOST" : "held", x.lost ? "LOST" : "held", Math.log((C + x.leak) / (C + r.simLeak)).toFixed(2), x.e.toFixed(3), x.cmdDowns, x.structS.toFixed(1), inFit(r) ? "y" : "info"].join("\t"); })].join("\n");
 }
 const lostAgree = (p: P) => { const rs = rows.filter((r) => inFit(r)); return `${rs.filter((r) => evalRow(r, p).lost === r.simLost).length}/${rs.length}`; };
 
@@ -118,14 +120,14 @@ const t0 = Date.now();
 const base = score(CUR);
 const lines: string[] = [];
 const log = (s: string) => { lines.push(s); console.log(s); };
-log(`fit5 phase 1, plan at ${AT}; rows ${rows.length} (fitted ${rows.filter((r) => inFit(r)).length}, info ${rows.filter((r) => !inFit(r)).length}); replay rows skipped (hash mismatch) ${skipped}; max pad-map distance ${Math.max(...rows.map((r) => r.padErr)).toFixed(1)}; gate pool check ${rows.filter((r) => r.gateChk === "ok").length}/${rows.length} ok`);
+log(`fit5 phase 1, plan at ${AT}, leak constant C ${C}; rows ${rows.length} (fitted ${rows.filter((r) => inFit(r)).length}, info ${rows.filter((r) => !inFit(r)).length}); replay rows skipped (hash mismatch) ${skipped}; max pad-map distance ${Math.max(...rows.map((r) => r.padErr)).toFixed(1)}; gate pool check ${rows.filter((r) => r.gateChk === "ok").length}/${rows.length} ok`);
 log(`droneMax per level: ${[...cache.values()].map((m) => `${m.level} ${m.droneMax} every ${m.droneEveryS}s gateHp ${m.gateHp}`).join("; ")}`);
 log(`BASELINE (current set) ${fmtP(CUR)}: score ${base.toFixed(4)}, lost agreement ${lostAgree(CUR)}`);
-writeFileSync(`${OUT}/residuals-baseline-${AT}.tsv`, table(CUR));
+writeFileSync(`${OUT}/residuals-baseline-${AT}${C === 1 ? "" : `-c${C}`}.tsv`, table(CUR));
 if (!argv.includes("--nofit")) {
   const { p, s } = search(CUR);
   log(`PROPOSED ${fmtP(p)}: score ${s.toFixed(4)}, lost agreement ${lostAgree(p)}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-  writeFileSync(`${OUT}/residuals-proposed-${AT}.tsv`, table(p));
+  writeFileSync(`${OUT}/residuals-proposed-${AT}${C === 1 ? "" : `-c${C}`}.tsv`, table(p));
   // sensitivity: each number alone moved +-0.1 from the proposal
   for (const k of NAMES) log(`  d score / ${k}: -0.1 -> ${score({ ...p, [k]: Math.max(lo[k], p[k] - 0.1) }).toFixed(4)}, +0.1 -> ${score({ ...p, [k]: Math.min(hi[k], p[k] + 0.1) }).toFixed(4)}`);
   // leave one level out
@@ -136,7 +138,7 @@ if (!argv.includes("--nofit")) {
   log(`WORST fitted waves under the proposal (err = logRatio^2 + lost mismatch):`);
   for (const x of worst) log(`  ${x.r.id} ${x.r.profile} w${x.r.wave} ${x.r.planTxt} gate0 ${x.r.gate0} base0 ${x.r.base0}: sim gate ${x.r.simGate} base ${x.r.simBase} ${x.r.simLost ? "LOST" : "held"} | calc gate ${x.gate.toFixed(1)} base ${x.base.toFixed(1)} ${x.lost ? "LOST" : "held"} | err ${x.e.toFixed(3)}`);
 }
-writeFileSync(`${OUT}/summary-${AT}.txt`, lines.join("\n") + "\n");
+writeFileSync(`${OUT}/summary-${AT}${C === 1 ? "" : `-c${C}`}.txt`, lines.join("\n") + "\n");
 // --show <level>,<profile>,<wave>: the calculator's run of one row at the current set (decoys path, Wave.trace): outcome and kill times
 {
   const sh = arg("show");
