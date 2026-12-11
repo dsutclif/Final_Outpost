@@ -6,7 +6,7 @@ import { content } from "../packages/content/src/index.js";
 import { repin } from "../packages/rater/src/index.js";
 import { playBot, strategyProfile, onlyProfile, commanderOnlyProfile, withoutProfile, FULL_BOT, PROFILES, type BotProfile } from "../packages/bots/src/index.js";
 import { TPS } from "../packages/sim/src/index.js";
-import { RULE1, ladderBots, scaleShaped, shapeOfCounts, firstCounterWave, type R1Run } from "../packages/generator/src/defendTune.js";
+import { MEASURE as RULE1, ladderBots, scaleShaped, shapeOfCounts, firstCounterWave, type R1Run } from "../packages/generator/src/counterCheck.js";
 import { cutToWave, scaleGap } from "../packages/generator/src/defendProbe.js";
 
 export type Json = Record<string, any>;

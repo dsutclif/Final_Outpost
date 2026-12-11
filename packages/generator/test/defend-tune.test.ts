@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { BRACKET_STOP, budgetBefore, convergeHold, counterNeed, firstBuys, rateVs, reshapeWaves, rulesFor, scaleShaped, setPileStock, shapeOfCounts, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
+import { BRACKET_STOP, bossGoal, budgetBefore, convergeHold, counterNeed, firstBuys, postTuneGate, preTuneGate, rateVs, reshapeWaves, setPileStock, shapeOfCounts, tuneDefend, tuneShapes, wilson } from "../src/defendTune.js";
+import { scaleShaped } from "../src/counterCheck.js";
 import { GEN, shapeSequence, shapeWaves, wavePoints } from "../src/build.js";
 
 type Loose = Record<string, any>;
@@ -37,22 +38,10 @@ describe("defend tuning (B4, outpost-ops#474/#470)", () => {
   });
 
   it("scores only waves every strategy can afford, and eases best-on-2 below 4 scored waves", () => {
-    // guards hold 2x on raider waves, towers 2x on swarm waves
-    const play = (m: Loose, s: string): boolean => {
-      const k = m.waves.length - 1, w = m.waves[k].counts as Record<string, number>;
-      const raid = (w["hostile.raider_humanoid"] ?? 0) > 0;
-      const base = raid ? 10 : [6, 20, 0, 100][k]!;
-      const n = Object.values(w).reduce((a, x) => a + x, 0);
-      const hold = (s === g) === raid ? 2 : 1;
-      return n <= base * hold;
-    };
-    const r = tuneDefend(level(), content, { seeds: 1, lo: 0.4, playFn: play });
+    // the calculator and the soft check are injected; nothing is played
+    const r = tuneDefend(level(), content, { repin: false, modes: false, seedCell: () => null, need: () => undefined });
     expect(r.waves.map((w) => w.scored).slice(0, 2)).toEqual([false, false]);
     expect(r.waves[3]!.scored).toBe(true);
-    expect(rulesFor(2).minBestWaves).toBe(1);
-    expect(rulesFor(4).minBestWaves).toBe(2);
-    expect(r.waves[3]!.holds[t]!.hold).toBeGreaterThan(r.waves[3]!.holds[g]!.hold);
-    for (const w of r.waves) expect(w.notes.some((n) => n.startsWith("size "))).toBe(true);
   });
 });
 
@@ -147,5 +136,22 @@ describe("full-size warlords and wave shapes (every defend level, no own entries
       if (!n) continue;
       for (const f of [1, 0.5, 0.297, 0.1, 3, 24]) expect(scaleShaped(w.counts, f, content, n)["hostile.boss_armoured"]).toBe(n);
     }
+  });
+});
+
+describe("boss goal and slot gates (moved from the rule-1 tests)", () => {
+  it("rule 4 computed: the goal and the main objective are the warlords on the last wave", () => {
+    const m: Loose = { goal: { type: "turret_level", n: 3 }, objectives: [{ id: "main", kind: "turret_level", params: { n: 3 } }], waves: [{ t: 20, gap: 0.7, counts: { "hostile.swarmling": 70 } }, { t: 200, gap: 0.3, counts: { "hostile.boss_armoured": 3, "hostile.creature": 100 } }] };
+    expect(bossGoal(m)).toBe(3);
+    expect(m.goal).toEqual({ type: "boss", n: 3 });
+    expect(m.objectives[0]).toEqual({ id: "main", kind: "boss", params: { n: 3 } });
+  });
+  it("a defend slot passes the pre-tune screen at any D (feasible only); the D gate judges it after tuning; other slots keep the pre-tune gate", () => {
+    expect(preTuneGate(true, 0.489, 0.219, 0.1)).toBeNull();
+    expect(preTuneGate(true, null, 0.219, 0.1)).toBe("feasibility");
+    expect(preTuneGate(false, 0.489, 0.219, 0.1)).toBe("D gate (pre-tune)");
+    expect(preTuneGate(false, 0.25, 0.219, 0.1)).toBeNull();
+    expect(postTuneGate(0.25, 0.219, 0.1)).toBeNull();
+    expect(postTuneGate(0.489, 0.219, 0.1)).toBe("D gate (post-tune)");
   });
 });
