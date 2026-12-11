@@ -5,7 +5,7 @@ import { repin } from "@fo/rater";
 import { content } from "@fo/content";
 import { defendInput } from "../src/defendModel.js";
 import { pairingTable } from "../src/pairing.js";
-import { defaultFit, emptyPlan, forcedUnits, holds, kReq, levelModel, marginOf, nMax, needOf, rightOf, runWave, scanRow, skillBand, spawnWindow, towerOrder, unionLength, waveOf, windowOf, type LevelModel } from "../src/windows.js";
+import { defaultFit, emptyPlan, forcedUnits, gateChain, holds, kReq, levelModel, marginOf, nMax, needOf, rightOf, runWave, scanRow, skillBand, spawnWindow, towerOrder, unionLength, waveOf, windowOf, type LevelModel } from "../src/windows.js";
 
 // Calculator B (defend rates plan S4, outpost-ops#519): hand-computed closed forms first, then Level 10 of the pack (the level the known-answer check uses).
 describe("closed forms (sheet section 2)", () => {
@@ -223,5 +223,13 @@ describe("fix B path (Fit.decoys): the guard shot rules of S7 fix D", () => {
     expect([cadet, pilot, cap].map((x) => Math.round(x * 100) / 100)).toEqual([0.56, 0.65, 0.68]); // Cadet 0.58 before drones step 5 (arrival by lane speed: the swarmlings and creatures reach the commander 3-7 s before the raiders instead of waiting behind them in manifest order)
     expect(cadet / 1.25).toBeLessThan(0.63);
     expect(cap * 1.25).toBeGreaterThan(0.63);
+  });
+  it("#523 gate carried across waves (no repair, barriers.ts:38-52): a wave that starts with a broken gate ends with it broken, a whole one is the default, and the chain starts whole", () => {
+    const p = { ...emptyPlan(m31), commander: false }, w = waveOf(m31, 1, 1, 3);
+    for (const fit of [on, off]) {
+      expect(runWave(m31, fit, 1, p, { ...w, gate0: 0 }, "tower").gateLeft).toBe(0);
+      expect(runWave(m31, fit, 1, g3(m31), { ...w, counts: [["raider_humanoid", 1]] }, "guard").gateLeft).toBe(m31.gateHp); // one raider, three guards: the gate is never shot
+    }
+    expect(gateChain(m31, on, 1, "tower")[0]).toBe(m31.gateHp);
   });
 });
