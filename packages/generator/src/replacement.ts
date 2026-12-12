@@ -167,6 +167,8 @@ export const busyFlag = (tripSeconds: number, windowSeconds: number): boolean =>
  * from the gate (r = 0.82), but the calculator holds no commander position to say which start applies. The old 2 x 90 / 155 = 1.161 s was an assumed round trip of 90 u. With killsPerTrip 48
  * no commander-busy flag moves anywhere from 1.161 s to 4.64 s (sweep, P3 configs of Levels 10, 15, 21). */
 export const PICKUP_TRIP_S = 1.32;
+/** S9b: a wave's clear reward in scrap (manifest `waves[i].reward`, content manifest.ts; compiled to CompiledWave.reward); 0 when unset. Income only: the game never counts it for salvage goals or stars. */
+export const rewardOf = (m: LevelModel, wi: number): number => Math.max(0, Math.floor((m.cp.manifest.waves as { reward?: number }[])[wi]?.reward ?? 0));
 /** Scrap dropped per kill (enemies.json:2-6, checked there). Keys are the short hostile ids of windows.ts. */
 export const DROPS: Record<string, number> = { creature: 3, raider_humanoid: 4, swarmling: 1, boss_armoured: 12, boss: 36 };
 export interface RunCfg {
@@ -192,7 +194,9 @@ export interface Purchase2 { n: number; kind: "guard" | "refill" | "tower" | "dr
 export interface WaveRun { wave: number; start: number; /** shared defence count at the wave start */ qStart: number; /** scrap collected (arrived after lag and haircut) up to the wave start */ collected: number; gStart: number; gMin: number; gEnd: number; deaths: number[]; refillsHired: number; scrapAtStart: number; spentRefills: number; income: number; kills: number; busyS: number; windowS: number; flags: string[];
   /** #523: the gate pool of the wave's lane at its start (carried: the game never repairs a gate, barriers.ts:38-52) and at its end (0 = broken), from windows.ts runWave on the plan standing at the wave start */ gateStart: number; gateEnd: number;
   /** fit2: the base health at the wave start and end (carried: never restored, defense.ts:536), from the same wave run */ baseStart: number; baseEnd: number }
-export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
+export interface LevelRun { option: string; waves: WaveRun[]; ledger: Purchase2[]; settlers: Settler[]; gTimeline: { t: number; g: number }[]; kills: { t: number; type: string; wave: number }[];
+  /** S9b: wave-clear rewards (manifest `waves[i].reward`), one per rewarded wave that clears inside the run: `t` = the clear (the wave's last kill), `v` = the scrap dropped. Empty when no wave has one. */
+  rewards: { t: number; wave: number; v: number }[]; peak: number; spentRefillsTotal: number; buildCostTotal: number; qEnd: number; aEnd: number; nextTower: number; nextMedic: number }
 const kpsOf = (m: LevelModel, unit: string, att: string): number => m.pt.rows.find((r) => r.unit === unit && r.attacker === m.attackers[att]?.id)?.killsPerSec ?? 0;
 
 /** Seconds from the wave's spawn to its first attacker being inside the coverage of what stands. Towers: any tower whose range meets the path, whatever lane its pad is
@@ -247,13 +251,14 @@ export function runLevel(cfg: RunCfg): LevelRun {
   // S8: a rate wave arrives on its schedule, interleaved (waveSeq); other waves in blocks at j * gapTicks (unchanged)
   waves.forEach((w, wi) => { if (w.offsets) { waveSeq(w).seq.forEach((ty, j) => arr.push({ t: ws[wi]!.t + w.offsets![j]! / TPS, type: ty, wave: wi })); return; } let j = 0; for (const [ty, n] of w.counts) for (let i = 0; i < n; i++, j++) arr.push({ t: ws[wi]!.t + (j * w.gapTicks) / TPS, type: ty, wave: wi }); });
   arr.sort((x, y) => x.t - y.t);
+  const waveSize = waves.map((_, wi) => arr.filter((x) => x.wave === wi).length);
   const horizon = (ws[ws.length - 1]?.t ?? 0) + (cfg.tailS ?? 240), types = Object.keys(m.attackers);
   const gf: Record<string, GuardFire> = Object.fromEntries(types.map((ty) => [ty, guardFireOf(m, ty)]));
   // discrete fire: the next shot time of each live attacker (arrival + fireDelay, then every period); `alive` = arrived and not killed (rate-0 types stay alive)
   const nextShot: number[] = arr.map((x) => x.t + (gf[x.type]?.fireDelay ?? 0)), alive: number[] = [];
   const posts: (Guard | null)[] = [], tiers = m.towers.map(() => 0), liveBy: Record<string, number> = {};
   const ledger: Purchase2[] = [], settlers: Settler[] = [], gTimeline: { t: number; g: number }[] = [], kills: { t: number; type: string; wave: number }[] = [];
-  const income: { t: number; v: number }[] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
+  const income: { t: number; v: number }[] = [], rewards: LevelRun["rewards"] = [], hireQ: { s: Settler; dead: number }[] = [], walking: { t: number; g: Guard }[] = [];
   let bay = false, q = 0, a = 0, got = 0, scrap = cfg.bank0, next = 0, head = 0, prog = 0, incIdx = 0, wcur = -1, busyUntil = 0, nWant = 0, initLeft = cfg.g0, peak = 0;
   let pending = null as { t: number; done: () => void } | null;
   const wr: WaveRun[] = waves.map((_, i) => ({ wave: i, start: ws[i]!.t, qStart: 0, collected: 0, gStart: 0, gMin: 0, gEnd: 0, deaths: [], refillsHired: 0, scrapAtStart: 0, spentRefills: 0, income: 0, kills: 0, busyS: 0, windowS: 0, flags: [], gateStart: 0, gateEnd: 0, baseStart: 0, baseEnd: 0 }));
@@ -311,6 +316,10 @@ export function runLevel(cfg: RunCfg): LevelRun {
       if (need > left) { prog += r * left; left = 0; break; }
       left -= need; prog = 0; alive.splice(alive.indexOf(head), 1); head++; liveBy[x.type]!--; kills.push({ t: t + dt - left, type: x.type, wave: x.wave }); wr[x.wave]!.kills++;
       income.push({ t: t + dt - left + cfg.lagS, v: (DROPS[x.type] ?? 0) * (cfg.pickShare ?? 1) });
+      // S9b: the game drops the wave's reward the tick its last attacker dies (defense.ts dropReward after wave_cleared) as the same pickups as kill drops (salvage drop records,
+      // picked by pickDrops), so it arrives the same way: clear + lagS, x pickShare. A wave never cleared (something alive at the end) pays nothing, as in the game.
+      const rw = rewardOf(m, x.wave);
+      if (rw > 0 && wr[x.wave]!.kills === waveSize[x.wave]) { const tc = t + dt - left; rewards.push({ t: tc, wave: x.wave, v: rw }); income.push({ t: tc + cfg.lagS, v: rw * (cfg.pickShare ?? 1) }); }
     }
     if (t >= busyUntil && !pending) {
       // jit: ask at (next wave start after the death) - (trip + pay + leg), so the replacement is on its post at that start; none after the last wave start
@@ -352,7 +361,7 @@ export function runLevel(cfg: RunCfg): LevelRun {
     if (i > 0 && wr[i - 1]!.gStart > w.gStart && guardNeed[i]! >= (guardNeed[i - 1] ?? 0)) w.flags.push("shrinks");
   });
   const medic = m.cp.entityById["medic_hire"] ? padPrice(m, "medic_hire", q, a) : 0, tw = m.towers.find((t) => t.ids[0])?.ids[0];
-  return { option: JSON.stringify(op), waves: wr, ledger, settlers, gTimeline, kills, peak, spentRefillsTotal: ledger.filter((p) => p.kind === "refill").reduce((s, p) => s + p.price, 0),
+  return { option: JSON.stringify(op), waves: wr, ledger, settlers, gTimeline, kills, rewards, peak, spentRefillsTotal: ledger.filter((p) => p.kind === "refill").reduce((s, p) => s + p.price, 0),
     buildCostTotal: ledger.filter((p) => p.kind !== "refill").reduce((s, p) => s + p.price, 0), qEnd: q, aEnd: a, nextTower: tw ? priceAt(m, tw, q) : 0, nextMedic: medic };
 }
 
@@ -361,12 +370,13 @@ export function runLevel(cfg: RunCfg): LevelRun {
 export function scrapAt(run: LevelRun, cfg: Pick<RunCfg, "bank0" | "lagS" | "pickShare">, t: number, skip: (p: Purchase2) => boolean = () => false): number {
   let s = cfg.bank0;
   for (const k of run.kills) if (k.t + cfg.lagS <= t + 1e-9) s += (DROPS[k.type] ?? 0) * (cfg.pickShare ?? 1);
+  for (const r of run.rewards ?? []) if (r.t + cfg.lagS <= t + 1e-9) s += r.v * (cfg.pickShare ?? 1);
   for (const p of run.ledger) if (p.asked <= t + 1e-9 && !skip(p)) s -= p.price;
   return s;
 }
 /** The first time `budget(t)` covers `cost` (scan over the moments income arrives or a purchase is asked); Infinity when it never does inside the run. */
 export function timeToCover(run: LevelRun, cfg: Pick<RunCfg, "bank0" | "lagS" | "pickShare">, skip: (p: Purchase2) => boolean, cost: number, from = 0): number {
-  const ts = [from, ...run.kills.map((k) => k.t + cfg.lagS), ...run.ledger.map((p) => p.asked)].filter((t) => t >= from).sort((x, y) => x - y);
+  const ts = [from, ...run.kills.map((k) => k.t + cfg.lagS), ...(run.rewards ?? []).map((r) => r.t + cfg.lagS), ...run.ledger.map((p) => p.asked)].filter((t) => t >= from).sort((x, y) => x - y);
   for (const t of ts) if (scrapAt(run, cfg, t, skip) >= cost - 1e-9) return t;
   return Infinity;
 }

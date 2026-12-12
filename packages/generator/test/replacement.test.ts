@@ -207,3 +207,24 @@ describe("S7 audit row 21: the pickup trip seconds (Level 10)", () => {
     expect(a.waves.some((w, i) => Math.ceil(a.kills.filter((k) => k.wave === i).length / 48) > 0)).toBe(true);
   });
 });
+
+describe("S9b: wave-clear reward is income like the game's (Level 10)", () => {
+  const m = L10(), fit = defaultFit(), chain = chainTimes(chainIn());
+  const withReward = (n: number): LevelModel => ({ ...m, cp: { ...m.cp, manifest: { ...m.cp.manifest, waves: (m.cp.manifest.waves as object[]).map((w, i) => (i === 0 ? { ...w, reward: n } : w)) } } as typeof m.cp });
+  const cfg = (mm: LevelModel) => ({ m: mm, fit, skill: 0.982, option: OPTIONS[0]!.o, g0: 3, bank0: 10, path: "walkupInside" as const, chain, padDistU: 100, settlerInsideTicks: 462, admitTicks: 1, lagS: 2, pickShare: 0.8, build: false, g0: 0 }); // nothing to buy: the fight cannot move, only the income
+  it("no reward: no reward rows; reward 14: one row at wave 1's last kill, arriving clear + lag x pickShare, in the run and in scrapAt", () => {
+    const a = runLevel(cfg(m)), b = runLevel(cfg(withReward(14)));
+    expect(a.rewards).toEqual([]);
+    expect(b.rewards.length).toBe(1);
+    const last = Math.max(...b.kills.filter((k) => k.wave === 0).map((k) => k.t));
+    expect(b.rewards[0]!.wave).toBe(0);
+    expect(b.rewards[0]!.t).toBeCloseTo(last, 9);
+    expect(b.rewards[0]!.v).toBe(14);
+    expect(b.kills).toEqual(a.kills);
+    expect(b.ledger).toEqual([]);
+    expect(b.waves[1]!.collected - a.waves[1]!.collected).toBeCloseTo(14 * 0.8, 9);
+    const c = cfg(withReward(14)), t = b.rewards[0]!.t + c.lagS;
+    expect(scrapAt(b, c, t) - scrapAt(a, cfg(m), t)).toBeCloseTo(14 * 0.8, 9);
+    expect(scrapAt(b, c, t - 0.01) - scrapAt(a, cfg(m), t - 0.01)).toBeCloseTo(0, 9);
+  });
+});
