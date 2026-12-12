@@ -54,7 +54,7 @@ export type SimEvent =
   | { t: "died"; kind: string; id: number; at: Vec; by?: "player" | "resident" | "structure" | "troop" }
   | { t: "troop_spawned"; id: number; at: Vec; home: string }
   | { t: "drop"; res: string; at: Vec }
-  | { t: "picked"; res: string; at: Vec; by?: number }
+  | { t: "picked"; res: string; at: Vec; by?: number; reward?: true }
   | { t: "wave_started"; idx: number }
   | { t: "wave_warning"; idx: number; side: "n" | "e" | "s" | "w"; inTicks: number }
   | { t: "boss_spawned"; id: number; kind: string; at: Vec }

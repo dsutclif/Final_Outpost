@@ -67,7 +67,7 @@ export function stepStats(st: State, cp: Compiled, out: readonly SimEvent[]): vo
           if (e.by) { const k = (s.killsBy ??= {}); k[e.by] = (k[e.by] ?? 0) + 1; }
         } else if (cp.animals[e.kind]) s.preyKilled++;
         break;
-      case "picked": if (e.res === "res.salvage") s.salvage++; break;
+      case "picked": if (e.res === "res.salvage" && !e.reward) s.salvage++; break; // S9b: reward scrap is income only
       case "crate_delivered":
         s.crates++;
         if (e.item) s.itemsFetched = (s.itemsFetched ?? 0) + 1;

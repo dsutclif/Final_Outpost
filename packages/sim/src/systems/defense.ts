@@ -7,7 +7,7 @@ import { spawnOffset } from "../schedule.js";
 import type { BarrierState, HostileState, ResidentState, State, TroopState } from "../state.js";
 import { attackGate, breakSection, firstCrossing, outsideLines, sectionMid } from "./barriers.js";
 import { engages, hitHostile, nearestHostile, shotEvent } from "./combat.js";
-import { blockedAt, hint, ringPoint, stepDown, walkAround } from "./common.js";
+import { blockedAt, hint, reachable, ringPoint, stepDown, walkAround } from "./common.js";
 import { openMids } from "./wallgrid.js";
 import { dropTow } from "./lasso.js";
 import { hitGuard, leashedMove, nearestGuard, segDist, wallDist } from "./guards.js";
@@ -221,6 +221,8 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     });
     W.idx++;
     W.active = true;
+    // S9b: a rewarded wave remembers the sides it attacks from, so its reward falls along the routes it walked
+    if (wave.reward) (W.rewardSides ??= []).push({ idx: W.idx, sides: drawnSide ? [drawnSide] : [...new Set(wave.sides)] });
     if (M > 1) {
       (W.live ??= []).push(W.idx);
       W.lastStart = st.tick;
@@ -358,14 +360,65 @@ export function stepDefense(st: State, cp: Compiled, out: SimEvent[]): void {
     const still = new Set<number>();
     for (const p of W.pending) if (p.w !== undefined) still.add(p.w);
     for (const h of st.hostiles) if (h.w !== undefined) still.add(h.w);
-    for (const idx of W.live) if (!still.has(idx)) out.push({ t: "wave_cleared", idx });
+    for (const idx of W.live) if (!still.has(idx)) { out.push({ t: "wave_cleared", idx }); dropReward(st, cp, idx, out); }
     W.live = W.live.filter((idx) => still.has(idx));
     if (W.active && W.live.length === 0) { W.active = false; W.quietUntil = st.tick + cp.defense.waveQuietTicks; }
   } else if (W.active && W.pending.length === 0 && st.hostiles.length === 0) {
     W.active = false;
     W.quietUntil = st.tick + cp.defense.waveQuietTicks;
     out.push({ t: "wave_cleared", idx: W.idx });
+    dropReward(st, cp, W.idx, out);
   }
+}
+
+/** S9b: scrap is scrap (the salvage the attackers drop), and the reward is paid in it. */
+const REWARD_RES = "res.salvage";
+
+/**
+ * The route a wave walked from one side, cut to the part the commander can reach: from where its lane enters his walk box
+ * (the lane's middle on the spawn line, pulled inside the box) to the outer face of its gate (barrierStop out from the gate's
+ * middle, where the attackers stood), or the core on a level with no gate on that side.
+ */
+export function rewardRoute(st: State, cp: Compiled, side: Side): { from: Vec; to: Vec } {
+  const wb = cp.player.walkBox, r = cp.player.radius;
+  const inBox = (q: Vec): Vec => ({ x: Math.max(wb.x0 + r, Math.min(wb.x1 - r, q.x)), y: Math.max(wb.y0 + r, Math.min(wb.y1 - r, q.y)) });
+  const from = inBox(laneMid(st, cp, side));
+  const g = attackGate(st, side);
+  if (!g) return { from, to: inBox(st.core.pos) };
+  const s = g.line.sections[g.idx]!, m = sectionMid(s);
+  const tx = s.b.x - s.a.x, ty = s.b.y - s.a.y, len = isqrt(tx * tx + ty * ty);
+  if (len === 0) return { from, to: inBox(m) };
+  let nx = -ty, ny = tx;
+  if (nx * (m.x - st.core.pos.x) + ny * (m.y - st.core.pos.y) < 0) { nx = -nx; ny = -ny; }
+  const k = cp.defense.barrierStop;
+  return { from, to: inBox({ x: m.x + mulDiv(nx, k, len), y: m.y + mulDiv(ny, k, len) }) };
+}
+
+/**
+ * S9b (Doug 2026-12-11: "scrap should fall all along the trail at once after the wave is beaten, like when the commander used to
+ * drop all the scrap on his back"): the moment a wave with a reward is beaten, the whole amount lands at once as scrap pickups
+ * spread evenly along its route(s), each with the drop scatter (drops.scatterX/Y, seeded), placed where he can reach it (#32).
+ * It is income only: the drops carry `reward`, so picking them up counts toward no salvage goal. No reward = nothing happens.
+ */
+function dropReward(st: State, cp: Compiled, idx: number, out: SimEvent[]): void {
+  const n = cp.waves[idx - 1]?.reward ?? 0;
+  if (n <= 0) return;
+  const W = st.waves, i = W.rewardSides?.findIndex((x) => x.idx === idx) ?? -1;
+  const sides = i >= 0 ? W.rewardSides![i]!.sides : [cp.waves[idx - 1]!.sides[0]!];
+  if (i >= 0) W.rewardSides!.splice(i, 1);
+  if (W.rewardSides?.length === 0) delete W.rewardSides;
+  const sx = cp.drops.scatterX, sy = cp.drops.scatterY;
+  sides.forEach((side, j) => {
+    const m = Math.floor(n / sides.length) + (j < n % sides.length ? 1 : 0);
+    const { from, to } = rewardRoute(st, cp, side);
+    for (let k = 0; k < m; k++) {
+      // the k-th of m even steps along the route, middle of each step, so none lands on the gate itself
+      const at = { x: from.x + mulDiv(to.x - from.x, 2 * k + 1, 2 * m), y: from.y + mulDiv(to.y - from.y, 2 * k + 1, 2 * m) };
+      const pos = reachable(st, cp, { x: at.x + between(st.rng, -sx, sx + 1), y: at.y + between(st.rng, -sy, sy + 1) });
+      st.drops.push({ id: st.nextDropId++, res: REWARD_RES, pos, reward: true });
+      out.push({ t: "drop", res: REWARD_RES, at: { ...pos } });
+    }
+  });
 }
 
 function nearestTroop(st: State, p: Vec, r: number): TroopState | null {
