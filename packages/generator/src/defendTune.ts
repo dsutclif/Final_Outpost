@@ -6,7 +6,7 @@ import { GEN, shapeWaves, type WaveShape } from "./build.js";
 import { spawnSecondsOf } from "./defendProbe.js";
 import { COUNTER } from "./windows.js";
 import { BRACKET_STOP, COUNTER_OF, WARLORD, baseRateOf, convergeHold, firstCounterWave, ladderBots, shapeOfCounts, type SearchResult, type SoftCounter } from "./counterCheck.js";
-import { RATE_MAX, calcNeed, calcOf, calcSeedCell, dropOf, mixPreference, mixStep, modeScaleSeed, seedRate, type Calc, type MixStep, type ModeName, type RateSeed, type SeedCell } from "./rateSeed.js";
+import { RATE_MAX, calcNeed, calcSpend, calcOf, calcSeedCell, dropOf, mixPreference, mixStep, modeScaleSeed, seedRate, type Calc, type MixStep, type ModeName, type RateSeed, type SeedCell } from "./rateSeed.js";
 export { BRACKET_STOP, convergeHold, shapeOfCounts, type SearchResult } from "./counterCheck.js";
 export type { ModeName } from "./rateSeed.js";
 
@@ -333,6 +333,21 @@ function smallestFit(fits: (g: number) => boolean, lo: number, hi: number): numb
   return b;
 }
 
+/** S9c reward lever (plan section 6): the reward on wave k-1 is the shortfall between what the right counter costs through wave k (spend(k)) and the scrap the level
+ * has paid out before wave k (start, piles, every earlier wave's drops, budgetBefore; plus earlier rewards), rounded up, 0 where that covers it. A reward already on
+ * a wave counts as income and stays. Returns the scrap to add per wave (the last wave never gets one). */
+export function rewardShortfalls(m: Json, c: Content, spend: (k: number) => number): number[] {
+  const ws = m["waves"] as Json[];
+  const add = ws.map(() => 0);
+  let paid = 0;
+  for (let k = 1; k < ws.length; k++) {
+    paid += Number(ws[k - 1]!["reward"] ?? 0);
+    const short = Math.ceil(spend(k) - (budgetBefore(m, k, c) + paid) - 1e-9);
+    if (short > 0) { add[k - 1] = short; paid += short; }
+  }
+  return add;
+}
+
 /** A mode's version of the level: its `modes` overlay (rateScale; counts are the same in every mode). */
 export function modeManifest(m: Json, mode: ModeName): Json { return applyModeOverlay(m, mode); }
 
@@ -360,6 +375,8 @@ export interface TuneOptions {
   seedCell?: (m: Json, k: number, mode: ModeName) => SeedCell | null;
   /** Counter units wave k's right counter needs (pad lever; default: windows.ts needOf, most over the modes). */
   need?: (m: Json, k: number) => number | undefined;
+  /** S9c reward lever: scrap the right-counter purchases of waves 0..k cost (default: rateSeed.calcSpend). */
+  spend?: (m: Json, k: number) => number;
   /** The soft-counter check (sims, counterCheck.softCounterCheck). Absent: not run (no hold bound, no mix, no pool). */
   soft?: (m: Json, k: number) => SoftCounter | null;
   /** The type the mix dial moves share toward (default: the pairing table, rateSeed.mixPreference). */
@@ -396,8 +413,9 @@ export interface TuneResult {
   id: string; waves: RateWave[]; manifest: Json; warnings: string[]; gate?: PileGate;
   /** The tower-pad preparation lever: the calculator's need per hard-counter wave, the rows as applied before the search, and the check at the final rates. */
   pads: { need: Record<number, number>; applied: CounterPadRow[]; final: CounterPadRow[]; /** S9b: pad lever rows that moved something at the final rates, per round. */ rounds?: CounterPadRow[][] };
-  /** S9b warlord-wave levers applied during the searches: prep seconds added to the warlord wave's start, stock added per pile, and why (one line per step). */
-  prep?: { seconds: number; stock: number; steps: string[] };
+  /** S9b warlord-wave levers applied during the searches: prep seconds added to the warlord wave's start, stock added per pile, and why (one line per step).
+   * S9c: `rewards` = the scrap the reward lever added per wave (index = the wave whose clear pays it), absent when the lever never fired. */
+  prep?: { seconds: number; stock: number; steps: string[]; rewards?: number[] };
   /** S9b: the peak-live bound the final searches used (FLAT_PEAK_LIVE when pre-mortem 3 applied). */
   peakLiveMax?: number;
   /** Pilot: the level-wide scale f over the seeded rates. Cadet / Captain: modes.<mode>.rateScale. */
@@ -518,7 +536,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         if (d.waveOfDeath >= 0) deaths[d.waveOfDeath] = (deaths[d.waveOfDeath] ?? 0) + 1;
         if (d.goalUnmet) goalUnmet++;
         const e = wk >= 0 ? d.econ[wk] : undefined;
-        if (e && e.earned >= 0 && e.earned + (d.econ[0]?.bank ?? 0) < guardNeed) guardsUnaffordable++;
+        // earned leaves reward pickups out (they count toward no salvage goal), so the rewards paid before the warlord wave are added
+        if (e && e.earned >= 0 && e.earned + (d.econ[0]?.bank ?? 0) + waves.slice(0, wk).reduce((a, w) => a + Number(w["reward"] ?? 0), 0) < guardNeed) guardsUnaffordable++;
         if (wk >= 0 && d.waveOfDeath === wk && d.guardsAtWarlord < GOAL_GUARDS) {
           // price of the missing guards after the defence buys made before the warlord wave (+pads.defenceGrowth each; inferred from the shared defence count)
           const nDef = (d.buys ?? []).filter((b) => Number.parseInt(b, 10) < wk && /:(tower|drone|guard)$/.test(b)).length;
@@ -543,7 +562,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   // S9b warlord-wave levers (prep time, pile stock; never the warlord) and the pad lever at the final rates
   const piles = (m["entities"] as Json[]).filter((e) => e["type"] === PILE);
   const pileDef = Number(c.nodes[PILE]?.stock ?? 0);
-  const prep = { seconds: 0, stock: 0, steps: [] as string[] };
+  const prep: NonNullable<TuneResult["prep"]> = { seconds: 0, stock: 0, steps: [] };
   const padRounds: CounterPadRow[][] = [];
   /** Bumps whenever a lever or the peak bound changes what a row measures; rows cached from an older version are re-checked. */
   let version = 0;
@@ -571,12 +590,27 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     prep.steps.push(`${at}: ${dw}/${r.runs} runs lost on the warlord wave (${wl.poor} short of the missing guards' price, ${wl.time} not) -> ${which === "stock" ? `pile stock +${STOCK_STEP} (total +${prep.stock} per pile)` : `prep +${PREP_STEP_S} s (total +${prep.seconds} s)`}`);
     return true;
   };
+  // S9c: stand-ins that lose on income (the INCOME condition) get the wave reward before their rate goes down; computed once, from the calculator
+  let rewarded = false;
+  const rewardLever = (r: ModeCheck, at: string): boolean => {
+    if (rewarded || r.rowPass || r.guardsUnaffordable === 0) return false;
+    rewarded = true;
+    const spendNow = o.spend ?? ((_x: Json, k: number) => calcSpend(calcOf(m, c), k));
+    const add = rewardShortfalls(m, c, (k) => spendNow(m, k));
+    const why = `${at}: INCOME ${r.guardsUnaffordable}/${r.runs} runs short of two guards before the warlord wave`;
+    if (!add.some((x) => x > 0)) { prep.steps.push(`${why} -> no reward: income covers the right counter before every wave`); return false; }
+    add.forEach((x, i) => { if (x > 0) waves[i]!["reward"] = Number(waves[i]!["reward"] ?? 0) + x; });
+    prep.rewards = add;
+    version++;
+    prep.steps.push(`${why} -> reward ${add.map((x, i) => (x > 0 ? `wave ${i} +${x}` : "")).filter(Boolean).join(", ")}`);
+    return true;
+  };
   const tried = new Map<string, { r: ModeCheck; v: number }>();
-  // one search point: the row, with warlord lever steps until it passes or the levers are spent ("prep never makes a level harder" is assumed, not checked)
+  // one search point: the row, with warlord lever steps, then the reward lever, until it passes or the levers are spent ("prep never makes a level harder" is assumed, not checked)
   const measure = (mode: ModeName, v: number, build: () => Json): boolean => {
     multNow = v;
     let r = check(build(), mode);
-    while (!r.rowPass && warlordLever(r, `${mode} x${r3(v)}`)) r = check(build(), mode);
+    while (!r.rowPass && (warlordLever(r, `${mode} x${r3(v)}`) || rewardLever(r, `${mode} x${r3(v)}`))) r = check(build(), mode);
     tried.set(`${mode}:${v}`, { r, v: version });
     return r.rowPass;
   };
@@ -645,7 +679,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     }
     for (const md of ["pilot", "cadet", "captain"] as ModeName[]) if (scale[md]?.censored === "lo") warnings.push(md === "pilot" ? `PILOT: no rate scale down to ${r3(scale.pilot!.min)} meets the Pilot row` : `${md.toUpperCase()}: no rateScale down to ${r3(scale[md]!.min)} meets the ${md} row`);
     if (scale.pilot?.censored === "hi") calls.push("Pilot passes with every wave at its cap (the per-wave caps bound the level, not the row)");
-    if (prep.steps.length) calls.push(`warlord levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile (${prep.steps.length} steps)`);
+    if (prep.steps.length) calls.push(`levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile, reward ${prep.rewards?.reduce((a, b) => a + b, 0) ?? 0} (${prep.steps.length} steps)`);
     // the mode check at the final values: the same seeds and run caps as the search step (deterministic per seed); re-checked when a lever moved since
     modes = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => {
       const t = tried.get(`${md}:${md === "pilot" ? f : findKey(tried, md, scale[md]!.value)}`);

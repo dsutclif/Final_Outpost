@@ -2,8 +2,9 @@ import { MAX_SPAWN_RATE, type Content } from "@fo/content";
 import { defendInput } from "@fo/bots";
 import { compile } from "@fo/sim";
 import { pairingTable, type PairingTable } from "./pairing.js";
-import { COUNTER, defaultFit, levelModel, needOf, skillBand, waveOf, windowOf, type DefenceClass, type Fit, type LevelModel } from "./windows.js";
+import { COUNTER, defaultFit, levelModel, needOf, priceAt, skillBand, waveOf, windowOf, type DefenceClass, type Fit, type LevelModel } from "./windows.js";
 import { WARLORD } from "./counterCheck.js";
+import { buildWants } from "./replacement.js";
 
 // S9a (outpost-ops#525): the calculator seeds for the tuner's rate dial, the pad lever's need, and the mix dial's preference.
 // Pure seed rules first (unit-tested with fixed windows), then thin wrappers over windows.ts / pairing.ts (read only here).
@@ -122,4 +123,10 @@ export function calcNeed(calc: Calc, k: number): number | undefined {
   if (!cls) return undefined;
   const ns = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => needOf(calc.m, calc.fit, modeSkill(md), waveOf(calc.m, k), cls)).filter((n) => n.feasible).map((n) => n.units);
   return ns.length ? Math.max(...ns) : undefined;
+}
+/** Scrap the right-counter purchases of waves 0..k cost (replacement.ts buildWants, each priced at the shared defence count it is bought at, the sim's padCost),
+ * the most over the three modes' skills (a reward is in the file, shared by every mode). Guard refills are not counted (their number needs a fought run). */
+export function calcSpend(calc: Calc, k: number): number {
+  return Math.max(...(["cadet", "pilot", "captain"] as ModeName[]).map((md) => buildWants(calc.m, calc.fit, modeSkill(md)).wants
+    .filter((w) => w.wave <= k).reduce((sum, w, q) => sum + priceAt(calc.m, w.padId, q), 0)));
 }
