@@ -67,3 +67,22 @@ export function checkManifest(m: { id: string; family?: string }, refSeeds: numb
   const human = humanRung(m);
   return { id: m.id, family: m.family ?? "-", feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds: (Date.now() - t0) / 1000 };
 }
+
+/** The pass/fail call for one replayed level, shared by `pnpm levels:check` and its test (outpost-ops#100). */
+export function rowVerdict(r: Row, strictStars = false): { ok: boolean; reasons: string[] } {
+  const h = r.human;
+  const starFail = h.miss !== "" && (h.recorded !== null || strictStars);
+  const reasons = [
+    ...(r.feasible ? [] : [`infeasible (reference bot ${r.refMinMargin < 0 ? "does not win every seed" : `margin ${r.refMinMargin.toFixed(2)} under 0.2`})`]),
+    ...(r.stalls.length ? [`stalls ${r.stalls.join(",")}`] : []),
+    ...(starFail ? [`human stars: ${h.miss}`] : []),
+    ...(r.loopBad.length ? [`loop ${r.loopBad.join(",")}`] : []),
+  ];
+  return { ok: reasons.length === 0, reasons };
+}
+
+/** The shipped packs listed in levels/packs/index.json, as folders under levels/packs. */
+export function shippedPacks(levelsDir: string): string[] {
+  const idx = JSON.parse(readFileSync(join(levelsDir, "packs", "index.json"), "utf8")) as { packs: string[] };
+  return idx.packs.map((p) => join(levelsDir, "packs", p));
+}

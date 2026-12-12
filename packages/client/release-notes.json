@@ -1,1 +1,1 @@
-{"notes":["Behind the scenes: the home screen loading test now matches the video the game really loads, and nothing changes in play."]}
+{"notes":["Behind the scenes: one command now replays every shipped level pack and flags any level that stalls or cannot be won, and nothing changes in play.","Behind the scenes: the home screen loading test now matches the video the game really loads, and nothing changes in play."]}

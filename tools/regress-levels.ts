@@ -5,12 +5,12 @@ import { cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LADDER } from "../packages/bots/src/index.js";
-import { HS, checkManifest, type Row } from "./check-level.js";
+import { HS, checkManifest, rowVerdict, shippedPacks, type Row } from "./check-level.js";
 import { marsGreenhouse } from "../packages/skins/src/index.js";
 import { lintStory, type StoryManifest } from "./story-lint.js";
 import { QUICK_LABEL, pickLevels, planRun } from "./regress-quick.js";
 
-// pnpm levels:check [--pack levels/packs/s1 | levels/story] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
+// pnpm levels:check [--pack levels/packs/s1 | levels/story | --all (every pack in levels/packs/index.json)] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
 //                    [--quick [--levels id,id]]  fast look while tuning (3/1 seeds, only named or git-changed levels, no cache); never a ship check
 //
 // Bot regression over a shipped pack: every level replayed by the whole ladder (10 seeds for the
@@ -128,8 +128,7 @@ async function main(): Promise<void> {
   let bad = 0, starBad = 0;
   for (const r of rows) {
     const h = r.human;
-    const starFail = h.miss !== "" && (h.recorded !== null || strictStars);
-    const ok = r.feasible && r.stalls.length === 0 && !starFail && r.loopBad.length === 0;
+    const ok = rowVerdict(r, strictStars).ok;
     if (!ok) bad++;
     if (h.miss !== "") starBad++;
     const hs = ` human=${h.mean.toFixed(1)}${h.recorded !== null ? `(rec ${h.recorded.toFixed(1)})` : ""} [${h.earned.map((e) => `${e.kind} ${e.n}/${HS.seeds}`).join(", ")}]${h.miss ? ` MISS ${h.miss}` : ""}`;
@@ -154,6 +153,21 @@ async function main(): Promise<void> {
   if (bad > 0 || missing > 0) process.exitCode = 1;
 }
 
+// --all: every pack in levels/packs/index.json, one after the other, each with its own cache; fails when any pack fails (outpost-ops#100)
+async function allPacks(): Promise<void> {
+  const viteNode = join(root, "node_modules", "vite-node", "vite-node.mjs");
+  const forwarded = argv.filter((a, i) => a !== "--all" && !(argv[i - 1] === "--pack") && a !== "--pack");
+  let failed = 0;
+  for (const dir of shippedPacks(join(root, "levels"))) {
+    console.log(`\n=== ${basename(dir)} ===`);
+    const code = await new Promise<number>((ok) => spawn(process.execPath, [viteNode, fileURLToPath(import.meta.url), "--", ...forwarded, "--pack", dir], { cwd: root, stdio: "inherit" }).on("close", (c) => ok(c ?? 1)));
+    if (code !== 0) failed++;
+  }
+  console.log(`\nall shipped packs: ${failed} failing pack(s)`);
+  if (failed > 0) process.exitCode = 1;
+}
+
 if (argv.includes("--worker")) {
   for (const f of arg("--files")!.split(",")) process.stdout.write(`ROW ${JSON.stringify(checkLevel(f, Number(arg("--seeds")), Number(arg("--others"))))}\n`);
-} else void main();
+} else if (argv.includes("--all")) void allPacks();
+else void main();
