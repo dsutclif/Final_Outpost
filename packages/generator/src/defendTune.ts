@@ -5,7 +5,7 @@ import { TPS, combatTraits } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
 import { spawnSecondsOf } from "./defendProbe.js";
 import { COUNTER } from "./windows.js";
-import { BRACKET_STOP, COUNTER_OF, WARLORD, baseRateOf, convergeHold, firstCounterWave, ladderBots, shapeOfCounts, type SoftCounter } from "./counterCheck.js";
+import { BRACKET_STOP, COUNTER_OF, WARLORD, baseRateOf, convergeHold, firstCounterWave, ladderBots, shapeOfCounts, type SearchResult, type SoftCounter } from "./counterCheck.js";
 import { RATE_MAX, calcNeed, calcOf, calcSeedCell, dropOf, mixPreference, mixStep, modeScaleSeed, seedRate, type Calc, type MixStep, type ModeName, type RateSeed, type SeedCell } from "./rateSeed.js";
 export { BRACKET_STOP, convergeHold, shapeOfCounts, type SearchResult } from "./counterCheck.js";
 export type { ModeName } from "./rateSeed.js";
@@ -169,6 +169,9 @@ export interface ModeCheck {
   peakLive: number; capSeconds: number;
   /** S9: star rows (null: not gated), live-cap seconds within CAP_SECONDS, peak live within peakLiveMax; rowPass = all of them and the clear row. */
   starPass: boolean | null; capOk: boolean; peakOk: boolean; rowPass: boolean;
+  /** S9b: runs lost on the warlord wave with fewer than GOAL_GUARDS guards standing when it came: `poor` = the bank at that wave's start was below the
+   * missing guards at their grown price (pile stock is the lever), `time` = it was not (prep time is the lever). Optional: fixtures may leave it out. */
+  warlordLoss?: { poor: number; time: number };
 }
 
 /** A fingerprint mismatch: the record was measured on other code or content (stale). Keys missing on either side do not count. */
@@ -303,6 +306,17 @@ export const MIX_FRAC = 0.1;
 export const SCALE_MIN = 1 / 16;
 /** Smallest rate written (spawns/s; the file needs a positive rate). */
 const RATE_FLOOR = 0.05;
+/** S9b warlord-wave levers (plan 5: prep time and pile stock only; the warlord is never weakened): the warlord wave (and any after it) starts
+ * PREP_STEP_S later per step, up to PREP_MAX_S; each salvage pile gains STOCK_STEP per step, up to STOCK_MAX_ADD over the gate's stock. */
+export const PREP_STEP_S = 15;
+export const PREP_MAX_S = 60;
+export const STOCK_STEP = 4;
+export const STOCK_MAX_ADD = 16;
+/** Pre-mortem 3 (S9-plan): when a mode's clear rate is flat in rate (the search is bounded by the live cap, not the row), the target is the largest rate with peak live under this. */
+export const FLAT_PEAK_LIVE = 150;
+/** S9b: the pad lever re-runs at the final rates (then the searches re-run) at most this many rounds; each round repeats counterPads until no pad opens and no wave moves. */
+export const PAD_ROUNDS = 3;
+const PAD_REPEATS = 6;
 
 /** A mode's version of the level: its `modes` overlay (rateScale; counts are the same in every mode). */
 export function modeManifest(m: Json, mode: ModeName): Json { return applyModeOverlay(m, mode); }
@@ -366,7 +380,11 @@ export interface ScaleSearch { value: number; seed: number; max: number; censore
 export interface TuneResult {
   id: string; waves: RateWave[]; manifest: Json; warnings: string[]; gate?: PileGate;
   /** The tower-pad preparation lever: the calculator's need per hard-counter wave, the rows as applied before the search, and the check at the final rates. */
-  pads: { need: Record<number, number>; applied: CounterPadRow[]; final: CounterPadRow[] };
+  pads: { need: Record<number, number>; applied: CounterPadRow[]; final: CounterPadRow[]; /** S9b: pad lever rows that moved something at the final rates, per round. */ rounds?: CounterPadRow[][] };
+  /** S9b warlord-wave levers applied during the searches: prep seconds added to the warlord wave's start, stock added per pile, and why (one line per step). */
+  prep?: { seconds: number; stock: number; steps: string[] };
+  /** S9b: the peak-live bound the final searches used (FLAT_PEAK_LIVE when pre-mortem 3 applied). */
+  peakLiveMax?: number;
   /** Pilot: the level-wide scale f over the seeded rates. Cadet / Captain: modes.<mode>.rateScale. */
   scale: Partial<Record<ModeName, ScaleSearch>>;
   modes?: ModeCheck[];
@@ -381,7 +399,8 @@ const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const floor4 = (x: number): number => Math.floor(x * 10000) / 10000;
 
 export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): TuneResult {
-  const tail = o.tailSeconds ?? 900, peakMax = o.peakLiveMax ?? 200, starRows = o.starRows !== false;
+  const tail = o.tailSeconds ?? 900, starRows = o.starRows !== false;
+  let peakMax = o.peakLiveMax ?? 200;
   const m = JSON.parse(JSON.stringify(o.repin === false ? manifest : repin(manifest))) as Json;
   const growth = o.growth ?? Number(m["params"]?.["pads.defenceGrowth"] ?? c.defaults?.["pads.defenceGrowth"] ?? 1);
   m["params"] = { ...((m["params"] as Json | undefined) ?? {}), "defense.maxLive": 1, "pads.defenceGrowth": growth };
@@ -454,17 +473,20 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   setPilot(m, 1);
   calls.push("seed: geometric middle of the right counter's window, bounded by H(counter) / 1.25; Captain's window read at the middle of its skill band");
   // 4. mode rows
-  const lastT = Math.max(0, ...waves.map((w) => Number(w["t"] ?? 0)));
+  // the run's tick limit follows the file (prep time moves the last wave)
+  const lastTOf = (x: Json): number => Math.max(0, ...(x["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)));
   const wk = waves.findIndex((w) => ((w["counts"] as Record<string, number>)[WARLORD] ?? 0) > 0);
   const guardNeed = wk >= 0 ? 2 * counterNeed(m, wk, "guards_first") : 0;
+  // S9b: a guard's base price (the cheapest defender hire) for the warlord-loss split
+  const guardBase = (m["entities"] as Json[]).filter((e) => e["type"] === "pad.hire" && e["role"]?.["role"] === "role.defender").map(salvage).sort((a, b) => a - b)[0] ?? 0;
   let phaseNow = "", multNow = 1;
   const standIn = o.standIn ?? ((x: Json, mode: ModeName, sd: number): StandInRun => {
-    const y = playBot(modeManifest(x, mode), PROFILES[MODE_GRID[mode].bot]!, sd, { maxTicks: Math.round((lastT + tail) * TPS), content: c });
+    const y = playBot(modeManifest(x, mode), PROFILES[MODE_GRID[mode].bot]!, sd, { maxTicks: Math.round((lastTOf(x) + tail) * TPS), content: c });
     return { won: y.won, stars: y.stars, scorable: y.objectives.length > 0, ...(y.defend ? { d: y.defend } : {}) };
   });
   const check = (x: Json, mode: ModeName): ModeCheck => {
     const g = MODE_GRID[mode];
-    let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0, goalUnmet = 0, guardsUnaffordable = 0;
+    let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0, goalUnmet = 0, guardsUnaffordable = 0, poor = 0, time = 0;
     const deaths: number[] = [];
     const r = rateVs((sd) => {
       const t = Date.now();
@@ -482,6 +504,14 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         if (d.goalUnmet) goalUnmet++;
         const e = wk >= 0 ? d.econ[wk] : undefined;
         if (e && e.earned >= 0 && e.earned + (d.econ[0]?.bank ?? 0) < guardNeed) guardsUnaffordable++;
+        if (wk >= 0 && d.waveOfDeath === wk && d.guardsAtWarlord < GOAL_GUARDS) {
+          // price of the missing guards after the defence buys made before the warlord wave (+pads.defenceGrowth each; inferred from the shared defence count)
+          const nDef = (d.buys ?? []).filter((b) => Number.parseInt(b, 10) < wk && /:(tower|drone|guard)$/.test(b)).length;
+          const missing = GOAL_GUARDS - Math.max(0, d.guardsAtWarlord);
+          let price = 0;
+          for (let i = 0; i < missing; i++) price += guardBase * Math.pow(growth, nDef + i);
+          if ((e?.bank ?? -1) < price) poor++; else time++;
+        }
         peak = Math.max(peak, d.peakLive); capS += d.capSeconds;
       }
       return y.won;
@@ -491,20 +521,60 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const capOk = capS / r.n <= CAP_SECONDS[mode] + 1e-9, peakOk = peak <= peakMax;
     return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars, starPass, capOk, peakOk,
       rowPass: r.pass && starPass !== false && capOk && peakOk,
-      warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, guardsUnaffordable, peakLive: peak, capSeconds: capS / r.n };
+      warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, guardsUnaffordable, peakLive: peak, capSeconds: capS / r.n, warlordLoss: { poor, time } };
   };
   const scale: TuneResult["scale"] = {};
   let modes: ModeCheck[] | undefined;
-  if (o.modes) {
+  // S9b warlord-wave levers (prep time, pile stock; never the warlord) and the pad lever at the final rates
+  const piles = (m["entities"] as Json[]).filter((e) => e["type"] === PILE);
+  const pileDef = Number(c.nodes[PILE]?.stock ?? 0);
+  const prep = { seconds: 0, stock: 0, steps: [] as string[] };
+  const padRounds: CounterPadRow[][] = [];
+  /** Bumps whenever a lever or the peak bound changes what a row measures; rows cached from an older version are re-checked. */
+  let version = 0;
+  // A mode check lost mostly on the warlord wave: one lever step. Pile stock first when most such runs were short of the missing guards' price, else prep time first.
+  const warlordLever = (r: ModeCheck, at: string): boolean => {
+    if (wk < 0 || r.rowPass) return false;
+    const dw = r.deaths[wk] ?? 0, lost = r.runs - r.wins;
+    if (dw === 0 || 2 * dw < lost) return false;
+    const wl = r.warlordLoss ?? { poor: 0, time: 0 };
+    const stock = (): boolean => {
+      if (piles.length === 0 || prep.stock + STOCK_STEP > STOCK_MAX_ADD) return false;
+      for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + STOCK_STEP;
+      prep.stock += STOCK_STEP;
+      return true;
+    };
+    const delay = (): boolean => {
+      if (prep.seconds + PREP_STEP_S > PREP_MAX_S) return false;
+      for (const w of waves.slice(wk)) w["t"] = Number(w["t"] ?? 0) + PREP_STEP_S;
+      prep.seconds += PREP_STEP_S;
+      return true;
+    };
+    const which = wl.poor > wl.time ? (stock() ? "stock" : delay() ? "prep" : null) : (delay() ? "prep" : stock() ? "stock" : null);
+    if (!which) return false;
+    version++;
+    prep.steps.push(`${at}: ${dw}/${r.runs} runs lost on the warlord wave (${wl.poor} short of the missing guards' price, ${wl.time} not) -> ${which === "stock" ? `pile stock +${STOCK_STEP} (total +${prep.stock} per pile)` : `prep +${PREP_STEP_S} s (total +${prep.seconds} s)`}`);
+    return true;
+  };
+  const tried = new Map<string, { r: ModeCheck; v: number }>();
+  // one search point: the row, with warlord lever steps until it passes or the levers are spent ("prep never makes a level harder" is assumed, not checked)
+  const measure = (mode: ModeName, v: number, build: () => Json): boolean => {
+    multNow = v;
+    let r = check(build(), mode);
+    while (!r.rowPass && warlordLever(r, `${mode} x${r3(v)}`)) r = check(build(), mode);
+    tried.set(`${mode}:${v}`, { r, v: version });
+    return r.rowPass;
+  };
+  let f = 1;
+  const sps: Partial<Record<ModeName, SearchResult>> = {};
+  const search = (): void => {
     // Pilot: the largest level-wide f over the seeds whose Pilot run meets the Pilot row ("higher rate = harder"; the per-wave caps bound it)
-    const tried = new Map<string, ModeCheck>();
     const fMax = Math.max(1, ...out.map((w) => w.cap / w.seed.r0));
     phaseNow = "pilot";
-    const sp = convergeHold((f) => { multNow = f; const r = check(setPilot(JSON.parse(JSON.stringify(m)) as Json, f), "pilot"); tried.set(`pilot:${f}`, r); return r.rowPass; }, 1, SCALE_MIN, fMax, BRACKET_STOP);
-    const f = sp.censored === "lo" ? SCALE_MIN : sp.lastWin;
-    if (sp.censored === "lo") warnings.push(`PILOT: no rate scale down to ${SCALE_MIN} meets the Pilot row`);
-    if (sp.censored === "hi") calls.push("Pilot passes with every wave at its cap (the per-wave caps bound the level, not the row)");
+    const sp = convergeHold((x) => measure("pilot", x, () => setPilot(JSON.parse(JSON.stringify(m)) as Json, x)), f, SCALE_MIN, fMax, BRACKET_STOP);
+    f = sp.censored === "lo" ? SCALE_MIN : sp.lastWin;
     setPilot(m, f);
+    sps.pilot = sp;
     scale.pilot = { value: f, seed: 1, max: fMax, censored: sp.censored, points: sp.points };
     // Cadet and Captain: one rateScale each, searched on their own against their rows (plan 3.4)
     const ms = (m["modes"] ??= {}) as Record<string, Json>;
@@ -514,14 +584,55 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       const sMax = Math.max(SCALE_MIN, Math.min(RATE_MAX / Math.max(...rates), ...out.map((w, k) => w.cap / rates[k]!)));
       phaseNow = mode;
       const at = (s: number): Json => { (ms[mode] ??= {})["rateScale"] = floor4(s); return m; };
-      const sr = convergeHold((s) => { multNow = s; const r = check(at(s), mode); tried.set(`${mode}:${s}`, r); return r.rowPass; }, Math.min(sMax, s0), SCALE_MIN, sMax, BRACKET_STOP);
+      const sr = convergeHold((s) => measure(mode, s, () => at(s)), Math.min(sMax, scale[mode]?.value ?? s0), SCALE_MIN, sMax, BRACKET_STOP);
       const v = sr.censored === "lo" ? SCALE_MIN : sr.lastWin;
-      if (sr.censored === "lo") warnings.push(`${mode.toUpperCase()}: no rateScale down to ${SCALE_MIN} meets the ${mode} row`);
       at(v);
+      sps[mode] = sr;
       scale[mode] = { value: floor4(v), seed: s0, max: sMax, censored: sr.censored, points: sr.points };
     }
-    // the mode check at the final values: the same seeds and run caps as the search step (deterministic per seed)
-    modes = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => tried.get(`${md}:${md === "pilot" ? f : findKey(tried, md, scale[md]!.value)}`) ?? ((phaseNow = "mode"), check(m, md)));
+  };
+  // re-run the searches while a lever moved during the last one (earlier points were measured on the older file), at most 3 times
+  const searchAll = (): void => { for (let i = 0; i < 3; i++) { const v0 = version; search(); if (version === v0) break; } };
+  // pre-mortem 3: a mode whose search is bounded by the live cap, not its row (every failing point above the found value passes clear and stars and fails
+  // only on the live-cap seconds or peak live; or the search is censored high at peak live >= FLAT_PEAK_LIVE) has a clear rate flat in rate
+  const flat = (md: ModeName): boolean => {
+    const sp = sps[md], val = md === "pilot" ? f : scale[md]?.value ?? 0;
+    if (!sp) return false;
+    const rowAt = (x: number): ModeCheck | undefined => tried.get(`${md}:${x}`)?.r;
+    if (sp.censored === "hi") return (rowAt(sp.lastWin)?.peakLive ?? 0) >= FLAT_PEAK_LIVE;
+    const above = sp.points.filter(([x, ok]) => !ok && x > val).map(([x]) => rowAt(x));
+    return above.length > 0 && above.every((r) => !!r && r.pass && r.starPass !== false && !(r.capOk && r.peakOk));
+  };
+  if (o.modes) {
+    searchAll();
+    const flatModes = (["cadet", "pilot", "captain"] as ModeName[]).filter(flat);
+    if (flatModes.length && peakMax > FLAT_PEAK_LIVE) {
+      peakMax = FLAT_PEAK_LIVE;
+      version++;
+      calls.push(`pre-mortem 3: clear rate flat in rate (${flatModes.join(", ")}: the search was bounded by the live cap, not the row); every mode's target is the largest rate with peak live <= ${FLAT_PEAK_LIVE}`);
+      searchAll();
+    }
+    // the pad lever at the final rates until stable (open pads earlier first, then delay the wave), then the searches again
+    for (let round = 1; round <= PAD_ROUNDS; round++) {
+      const moved: CounterPadRow[] = [];
+      for (let i = 0; i < PAD_REPEATS; i++) { const rows = counterPads(m, c, need, true).filter((r) => r.shifted > 0 || r.opened.length > 0); if (!rows.length) break; moved.push(...rows); }
+      if (!moved.length) break;
+      padRounds.push(moved);
+      version++;
+      calls.push(`pad lever at the final rates, round ${round}: ${moved.map((r) => `wave ${r.k} ${r.opened.length ? `opened ${r.opened.join("/")}` : ""}${r.shifted ? ` +${r.shifted} s` : ""}`).join("; ")}; searches re-run`);
+      searchAll();
+    }
+    for (const md of ["pilot", "cadet", "captain"] as ModeName[]) if (scale[md]?.censored === "lo") warnings.push(md === "pilot" ? `PILOT: no rate scale down to ${SCALE_MIN} meets the Pilot row` : `${md.toUpperCase()}: no rateScale down to ${SCALE_MIN} meets the ${md} row`);
+    if (scale.pilot?.censored === "hi") calls.push("Pilot passes with every wave at its cap (the per-wave caps bound the level, not the row)");
+    if (prep.steps.length) calls.push(`warlord levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile (${prep.steps.length} steps)`);
+    // the mode check at the final values: the same seeds and run caps as the search step (deterministic per seed); re-checked when a lever moved since
+    modes = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => {
+      const t = tried.get(`${md}:${md === "pilot" ? f : findKey(tried, md, scale[md]!.value)}`);
+      if (t && t.v === version) return t.r;
+      phaseNow = "mode";
+      multNow = md === "pilot" ? f : scale[md]!.value;
+      return check(m, md);
+    });
     for (const x of modes) {
       if (!x.rowPass) warnings.push(`MODE ${x.mode}: row not met (clear ${x.wins}/${x.runs}${x.starPass === false ? ", stars" : ""}${x.capOk ? "" : ", live cap"}${x.peakOk ? "" : ", peak live"})`);
       if (x.guardsUnaffordable > 0) warnings.push(`INCOME: mode ${x.mode} (${x.bot}): ${x.guardsUnaffordable}/${x.runs} runs earned less salvage before the warlord wave than two guards cost (${guardNeed.toFixed(0)})`);
@@ -545,12 +656,14 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   // 6. the pad lever re-checked at the final rates; rule 4
   const final = counterPads(m, c, need, false);
   for (const r of final) if (!r.ok) warnings.push(`wave ${r.k}: COUNTER-PADS at final rates: afford at ${r.afford} s, wave at ${r.t} s`);
+  // S9b: the same check on the Cadet and Captain overlays (their rateScale moves the income clock); reported, not applied (the file carries one set of pads and starts)
+  if (o.modes) for (const md of ["cadet", "captain"] as ModeName[]) for (const r of counterPads(modeManifest(m, md), c, need, false)) if (!r.ok) warnings.push(`wave ${r.k}: COUNTER-PADS (${md}) at final rates: afford at ${Number.isFinite(r.afford) ? r.afford.toFixed(1) : "never"} s, wave at ${r.t} s`);
   bossGoal(m);
   for (const w of out) o.onWave?.(w);
-  return { id: String(m["id"] ?? ""), waves: out, manifest: m, warnings, ...(gate ? { gate } : {}), pads: { need, applied, final }, scale, ...(modes ? { modes } : {}), ...(pool ? { pool } : {}), levelRules, calls };
+  return { id: String(m["id"] ?? ""), waves: out, manifest: m, warnings, ...(gate ? { gate } : {}), pads: { need, applied, final, ...(padRounds.length ? { rounds: padRounds } : {}) }, ...(o.modes ? { prep, peakLiveMax: peakMax } : {}), scale, ...(modes ? { modes } : {}), ...(pool ? { pool } : {}), levelRules, calls };
 }
 /** The tried key for a mode's final (floored) scale: the search value whose floor equals it. */
-function findKey(tried: Map<string, ModeCheck>, mode: string, v: number): number {
+function findKey(tried: Map<string, unknown>, mode: string, v: number): number {
   for (const key of tried.keys()) { const [md, s] = key.split(":"); if (md === mode && floor4(Number(s)) === v) return Number(s); }
   return -1;
 }
@@ -562,9 +675,11 @@ export interface RateReport {
   waves: { k: number; shape: string; scored: boolean; seed: string; calc: number | null; holdBound: number | null; cap: number; rate: number; rateBy: Partial<Record<ModeName, number>>;
     soft: { axis: string; holds: Record<string, string>; bestWrong: string; ratio: number | null; pass: boolean; untestable: boolean; runs: number } | null;
     mix: MixStep[]; choice: RateWave["choice"]; pool: string | null; notes: string[] }[];
-  pads: CounterPadRow[]; padsFinal: CounterPadRow[];
+  pads: CounterPadRow[]; padsFinal: CounterPadRow[]; padRounds: CounterPadRow[][];
+  /** S9b: warlord levers (prep seconds, stock per pile, steps), the peak-live bound used, and the final wave starts. */
+  prep: TuneResult["prep"] | null; peakLiveMax: number | null; starts: number[];
   scale: TuneResult["scale"];
-  modes: { mode: ModeName; bot: string; wins: number; runs: number; ci95: [number, number]; star2: number; star3: number; starPass: boolean | null; capOk: boolean; peakOk: boolean; peakLive: number; pass: boolean }[];
+  modes: { mode: ModeName; bot: string; wins: number; runs: number; ci95: [number, number]; star2: number; star3: number; starPass: boolean | null; capOk: boolean; peakOk: boolean; peakLive: number; pass: boolean; deaths: number[]; goalUnmet: number; warlordLoss: ModeCheck["warlordLoss"] | null }[];
 }
 export function rateReport(r: TuneResult): RateReport {
   const ci = (k: number, n: number): [number, number] => wilson(k, n, 1.96).map((x) => Math.round(x * 1000) / 1000) as [number, number];
@@ -576,8 +691,9 @@ export function rateReport(r: TuneResult): RateReport {
       soft: w.soft ? { axis: w.soft.axis, holds: Object.fromEntries(Object.entries(w.soft.holds).map(([b, h]) => [b, `${h.censored === "hi" ? ">=" : h.censored === "lo" ? "<" : ""}${h.rate.toFixed(2)}/s`])),
         bestWrong: w.soft.bestWrong, ratio: w.soft.ratio, pass: w.soft.pass, untestable: w.soft.untestable, runs: w.soft.runs } : null,
       mix: w.mix, choice: w.choice, pool: w.pool ?? null, notes: w.notes })),
-    pads: r.pads.applied, padsFinal: r.pads.final, scale: r.scale,
-    modes: (r.modes ?? []).map((x) => ({ mode: x.mode, bot: x.bot, wins: x.wins, runs: x.runs, ci95: ci(x.wins, x.runs), star2: x.stars.two, star3: x.stars.three, starPass: x.starPass, capOk: x.capOk, peakOk: x.peakOk, peakLive: x.peakLive, pass: x.rowPass })),
+    pads: r.pads.applied, padsFinal: r.pads.final, padRounds: r.pads.rounds ?? [], prep: r.prep ?? null, peakLiveMax: r.peakLiveMax ?? null,
+    starts: (r.manifest["waves"] as Json[]).map((w) => Number(w["t"] ?? 0)), scale: r.scale,
+    modes: (r.modes ?? []).map((x) => ({ mode: x.mode, bot: x.bot, wins: x.wins, runs: x.runs, ci95: ci(x.wins, x.runs), star2: x.stars.two, star3: x.stars.three, starPass: x.starPass, capOk: x.capOk, peakOk: x.peakOk, peakLive: x.peakLive, pass: x.rowPass, deaths: x.deaths, goalUnmet: x.goalUnmet, warlordLoss: x.warlordLoss ?? null })),
   };
 }
 

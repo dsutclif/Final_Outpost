@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, MODE_GRID, counterPads, modeManifest, tuneDefend, type StandInRun } from "../src/defendTune.js";
+import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, counterPads, modeManifest, tuneDefend, type StandInRun } from "../src/defendTune.js";
 import { dropOf, mixStep, modeScaleSeed, seedRate, type SeedCell } from "../src/rateSeed.js";
 import type { SoftCounter } from "../src/counterCheck.js";
 
@@ -216,5 +216,61 @@ describe("counterPads with the calculator's need", () => {
     expect(r.pads.applied[0]!.need).toBe(4);
     expect(r.pads.final[0]!.k).toBe(1);
     expect(COUNTER_PAD_MARGIN_S).toBe(15);
+  });
+});
+
+describe("S9b-tune: warlord levers (prep time, pile stock), pre-mortem 3, the pad lever at the final rates", () => {
+  const cell = (_m: Loose, _k: number, _mode: string): SeedCell => ({ lambdaLow: 2, lambdaHigh: 8, flags: [] });
+  const opts = { ...base, modes: true, seedCell: cell, soft: (_m: Loose, k: number) => soft(k, 2), modeMinRuns: 2, modeMaxRuns: 2 };
+  const rec = (o: Loose): any => ({ peakLive: 10, capSeconds: 0, waveOfDeath: -1, goalUnmet: false, guardsAtWarlord: 2, econ: [], buys: [], ...o });
+  const lostOnWarlord = (bank: number): StandInRun => ({ won: false, stars: 0, scorable: true, d: rec({ waveOfDeath: 3, guardsAtWarlord: 0, econ: [{ earned: 0, spent: 0, bank: 0 }, null, null, { earned: 50, spent: 20, bank }], buys: ["0:tower", "1:tower"] }) });
+  it("prep time: losses on the warlord wave with the bank above the guards' price delay the warlord wave in 15 s steps; counts never change", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x) => (Number(x["waves"][3].t) >= 350 ? { ...win(3), d: rec({}) } : lostOnWarlord(100)) });
+    expect(PREP_STEP_S).toBe(15);
+    expect(r.prep).toMatchObject({ seconds: 30, stock: 0 });
+    expect(r.manifest["waves"][3].t).toBe(350);
+    expect(r.manifest["waves"][3].counts).toEqual({ [WARLORD]: 3, "hostile.creature": 100 });
+    expect(r.modes!.every((x) => x.rowPass)).toBe(true);
+    expect(r.modes!.every((x) => x.warlordLoss!.poor === 0)).toBe(true);
+  });
+  it("pile stock: losses on the warlord wave with the bank below the missing guards' price raise each pile's stock first", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x) => (Number(x["entities"][0].stock) >= 88 ? { ...win(3), d: rec({}) } : lostOnWarlord(2)) });
+    expect(r.prep).toMatchObject({ seconds: 0, stock: 8 });
+    expect(r.manifest["entities"][0].stock).toBe(88);
+    expect(r.manifest["waves"][3].t).toBe(320);
+  });
+  it("the levers stop at their caps (prep 60 s, stock +16) and the row stays failed", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: () => lostOnWarlord(100) });
+    expect(r.prep).toMatchObject({ seconds: PREP_MAX_S, stock: STOCK_MAX_ADD });
+    expect(r.manifest["waves"][3].t).toBe(320 + PREP_MAX_S);
+    expect(r.modes!.some((x) => !x.rowPass)).toBe(true);
+  });
+  it("pre-mortem 3: a search bounded by peak live (clear flat in rate) moves every mode's target to peak live <= 150", () => {
+    const byPeak = (x: Loose, mode: string): StandInRun => {
+      const top = Math.max(...(modeManifest(x, mode as any)["waves"] as Loose[]).map((w) => Number(w["rate"])));
+      return { ...win(3), d: rec({ peakLive: Math.round(40 * top) }) };
+    };
+    const r = tuneDefend(level(), content, { ...opts, standIn: byPeak });
+    expect(FLAT_PEAK_LIVE).toBe(150);
+    expect(r.peakLiveMax).toBe(150);
+    expect(r.calls.some((c) => c.startsWith("pre-mortem 3"))).toBe(true);
+    expect(r.modes!.every((x) => x.rowPass && x.peakLive <= 150)).toBe(true);
+    const never = tuneDefend(level(), content, { ...opts, standIn: (_x) => ({ ...win(3), d: rec({}) }) });
+    expect(never.peakLiveMax).toBe(200); // peak never near the cap: not flat
+  });
+  it("the pad lever re-runs at the final rates until stable: a late counter wave is delayed and the final check is ok", () => {
+    const m = level();
+    m.entities[0].stock = 0;
+    m.waves[1].counts = { [RAIDER]: 5 }; // wave 2 needs the opening wave's drops: at low rates they arrive after wave 2 would start
+    const r = tuneDefend(m, content, { ...opts, need: (_m, k) => (k === 2 ? 1 : undefined), standIn: (x, mode) => {
+      const top = Math.max(...(modeManifest(x, mode as any)["waves"] as Loose[]).map((w) => Number(w["rate"])));
+      return top <= 0.3 ? { ...win(3), d: rec({}) } : { won: false, stars: 0, scorable: true };
+    } });
+    expect(PAD_ROUNDS).toBe(3);
+    expect(r.pads.applied[0]).toMatchObject({ k: 2, shifted: 0, ok: true }); // at the seed rates the pads were in time
+    expect(r.pads.rounds![0]![0]).toMatchObject({ k: 2 });
+    expect(r.pads.rounds![0]![0]!.shifted).toBeGreaterThan(0);
+    expect(r.manifest["waves"][2].t).toBeGreaterThan(200);
+    expect(r.pads.final.every((x) => x.ok)).toBe(true);
   });
 });
