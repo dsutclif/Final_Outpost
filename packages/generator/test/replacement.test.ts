@@ -10,7 +10,7 @@ import { PICKUP_TRIP_S, affordRow, affordSteps, scrapAt, timeToCover, busyFlag, 
 
 // Calculator C (defend rates plan S5, outpost-ops#520): hand-computed values first, then Level 10 of the pack.
 const L10 = (): LevelModel => {
-  const m0 = repin(JSON.parse(readFileSync("levels/packs/s1/s1-L010.json", "utf8"))) as any, cp = compile(m0);
+  const m0 = repin(JSON.parse(readFileSync("packages/generator/test/fixtures/merge17-s1-L010.json", "utf8"))) as any, cp = compile(m0);
   return levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: "s1-L010" }), "s1-L010");
 };
 const chainIn = (o: Partial<ChainIn> = {}): ChainIn => ({ padDistU: 100, price: 7, settlerInsideTicks: 462, admitTicks: 1, asapLegTicks: () => 335, insideLegTicks: 79, spareLegTicks: 92, ...o });
