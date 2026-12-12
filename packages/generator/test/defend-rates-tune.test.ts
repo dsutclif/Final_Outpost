@@ -434,6 +434,17 @@ describe("S9e: lever give-back at the final rates", () => {
     expect(stockOf(s.manifest)).toBe(84);
     expect(s.modes!.every((x) => x.rowPass)).toBe(true);
   });
+  it("keeps the prep without which a mode newly has under 95% of runs with two guards at the warlord", () => {
+    const guards = (n: number): StandInRun => ({ ...win(3), d: { peakLive: 10, capSeconds: 0, waveOfDeath: -1, goalUnmet: false, guardsAtWarlord: n, econ: [], buys: [] } as any });
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (tOf(x) >= 350 || top(x, mode) >= 6 ? guards(tOf(x) >= 335 ? 2 : 1) : lost(100)) });
+    expect(r.prep).toMatchObject({ seconds: 15, stock: 0 });
+    expect(tOf(r.manifest)).toBe(335);
+    expect(r.warnings.filter((w) => w.includes("2+ guards"))).toEqual([]);
+    expect(gives(r).filter((x) => x.includes("guards at the warlord"))).toHaveLength(1);
+    // a warning the levered file already had does not hold a step
+    const s = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (tOf(x) >= 350 || top(x, mode) >= 6 ? guards(1) : lost(100)) });
+    expect(s.prep).toMatchObject({ seconds: 0, stock: 0 });
+  });
   it("the gate-held lever's stock goes back too", () => {
     const gateLost: StandInRun = { won: true, stars: 2, scorable: true, gateBreakWave: 1 };
     const r = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (top(x, mode) >= 6 || stockOf(x) >= 88 ? win(3) : gateLost) });

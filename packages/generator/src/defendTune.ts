@@ -716,14 +716,17 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     return above.length > 0 && above.every((r) => !!r && r.pass && r.starPass !== false && !(r.capOk && r.peakOk));
   };
   // S9e give-back: the levers fire on search probes, often far below the final rates. At the final rates step them back, newest first, one step at a time,
-  // while every mode row still passes and no counter-pad row turns late. A step that is needed stays and closes its dial (pile stock, or the starts from
+  // while every mode row still passes, no counter-pad row turns late and no mode newly gets the warlord guard-readiness warning. A step that is needed stays and closes its dial (pile stock, or the starts from
   // that wave); older steps on other dials are still tried. A level with a failing row keeps everything. The rates are not searched again.
   const latePads = (): string[] => (["cadet", "pilot", "captain"] as ModeName[]).flatMap((md) =>
     counterPads(md === "pilot" ? m : modeManifest(m, md), c, need, false).filter((r) => !r.ok).map((r) => `${md} wave ${r.k}`));
+  // under 95% of the runs that reached the warlord had two guards then
+  const shortGuards = (r: ModeCheck): boolean => wk >= 0 && r.warlord.reached > 0 && r.warlord.guards2 < 0.95 * r.warlord.reached;
   const giveBack = (start: ModeCheck[]): ModeCheck[] => {
     let rows = start;
     if (!moves.length || !rows.every((r) => r.rowPass)) return rows;
     const late = new Set(latePads()), needed = new Set<string>();
+    const short = new Set(rows.filter(shortGuards).map((r) => r.mode));
     for (const mv of [...moves].reverse()) {
       const dial = mv.stock ? "stock" : `starts from wave ${mv.from}`;
       if (needed.has(dial)) continue;
@@ -739,6 +742,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
         const r = check(m, md);
         next.push(r);
         if (!r.rowPass) why = `${md} row fails (${r.wins}/${r.runs})`;
+        else if (shortGuards(r) && !short.has(md)) why = `${md} has 2+ guards at the warlord in only ${r.warlord.guards2}/${r.warlord.reached} runs`;
       }
       if (why) {
         move(mv, 1);
@@ -786,7 +790,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       if (!x.rowPass) warnings.push(`MODE ${x.mode}: row not met (clear ${x.wins}/${x.runs}${x.starPass === false ? ", stars" : ""}${x.capOk ? "" : ", live cap"}${x.peakOk ? "" : ", peak live"})`);
       if (x.guardsUnaffordable > 0) warnings.push(`INCOME: mode ${x.mode} (${x.bot}): ${x.guardsUnaffordable}/${x.runs} runs earned less salvage before the warlord wave than two guards cost (${guardNeed.toFixed(0)})`);
       if (x.goalUnmet > 0) warnings.push(`GOAL-UNMET: mode ${x.mode} (${x.bot}): ${x.goalUnmet}/${x.runs} runs cleared every wave with the base standing but never finished the goal`);
-      if (wk >= 0 && x.warlord.reached > 0 && x.warlord.guards2 < 0.95 * x.warlord.reached) warnings.push(`mode ${x.mode} (${x.bot}): 2+ guards in only ${x.warlord.guards2}/${x.warlord.reached} runs that reached the warlord`);
+      if (shortGuards(x)) warnings.push(`mode ${x.mode} (${x.bot}): 2+ guards in only ${x.warlord.guards2}/${x.warlord.reached} runs that reached the warlord`);
     }
     calls.push("mode rows: higher rate = harder; a failed star row lowers the rate like a failed clear row");
   }
