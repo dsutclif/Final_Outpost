@@ -263,6 +263,10 @@ export const Wave = z.object({
   ramp: z.number().nonnegative().optional(),
   // The rate at the first spawn as a fraction of `rate` (default 0.25). Needs `rate`.
   rampFrom: z.number().positive().max(1).optional(),
+  // Defend rates S9b (opt-in; absent = no reward, unchanged). Scrap paid out when this wave is beaten: the whole amount falls at
+  // once as scrap pickups spread along the route the wave walked (its lane, from the map edge to its gate), like the old pack
+  // spill, and the commander collects it like any loot. Income only: it counts toward no star and no goal card (Doug 2026-12-11).
+  reward: z.number().int().positive().optional(),
 });
 /** One spawn per tick at TPS 30: the most a wave `rate` may be, after any mode `rateScale`. */
 export const MAX_SPAWN_RATE = 30;

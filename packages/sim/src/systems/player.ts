@@ -205,7 +205,7 @@ export function pickDrops(st: State, cp: Compiled, out: SimEvent[]): void {
     if (!within(p.pos, d.pos, cp.drops.pickupRange) || !canTake(cp, p.stack, d.res)) continue;
     st.drops.splice(st.drops.indexOf(d), 1);
     p.stack.push(d.res);
-    out.push({ t: "picked", res: d.res, at: { ...d.pos } });
+    out.push(d.reward ? { t: "picked", res: d.res, at: { ...d.pos }, reward: true } : { t: "picked", res: d.res, at: { ...d.pos } });
   }
 }
 

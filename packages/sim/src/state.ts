@@ -314,6 +314,8 @@ export interface DropState {
   id: number;
   res: string;
   pos: Vec;
+  /** S9b: wave-completion reward scrap. Income only: picking it up counts toward no salvage goal. Absent on every other drop. */
+  reward?: true;
 }
 
 export interface ConverterState {
@@ -355,6 +357,8 @@ export interface WavesState {
   lastStart?: number;
   /** Only with defense.sideMode 1 (random): the next wave's drawn side and the earliest tick it may start; set at the warning, cleared when the wave starts. */
   nextSide?: { idx: number; side: "n" | "e" | "s" | "w"; start: number };
+  /** S9b, only on waves with a reward: the sides each started, not yet beaten, wave attacks from (its reward falls along those routes). */
+  rewardSides?: { idx: number; sides: ("n" | "e" | "s" | "w")[] }[];
   /**
    * Rate waves only (S8 decision 5): ticks the running wave's remaining spawns have slipped while the live cap held the next one.
    * A pending spawn is due at its tick + shift, so after a stall the rest come at their scheduled spacing (no catch-up burst).

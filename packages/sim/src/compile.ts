@@ -219,6 +219,8 @@ export interface CompiledWave {
   standoff?: number;
   /** The wave's shape (manifest shape), named by its incoming hint. */
   shape?: "swarm" | "raider" | "warlord" | "long";
+  /** S9b: scrap scattered along the wave's route when it is beaten (manifest reward); absent = none. */
+  reward?: number;
 }
 
 export interface CompiledEvent {
@@ -583,6 +585,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
     if (w.bossRetreat !== undefined) cw.retreatPct = w.bossRetreat;
     if (w.bossStandoff !== undefined) cw.standoff = fp(w.bossStandoff);
     if (w.shape !== undefined) cw.shape = w.shape;
+    if (w.reward !== undefined) cw.reward = w.reward;
     return cw;
   });
   const objectives: CompiledObjective[] = manifest.objectives && manifest.objectives.length > 0

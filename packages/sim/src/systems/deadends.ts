@@ -10,7 +10,7 @@ const worth = (cp: Compiled, hostile: string): number => cp.hostiles[hostile]?.d
 
 /** Scrap still to be picked up on this level, or null when that can't be counted. */
 export function scrapLeft(st: State, cp: Compiled): number | null {
-  let n = st.drops.filter((d) => d.res === SCRAP).length;
+  let n = st.drops.filter((d) => d.res === SCRAP && !d.reward).length;
   for (const node of st.nodes) {
     const def = cp.content.nodes[node.type];
     if (def?.yields !== SCRAP) continue;
@@ -22,6 +22,14 @@ export function scrapLeft(st: State, cp: Compiled): number | null {
   for (const h of st.hostiles) n += worth(cp, h.type);
   for (const p of st.waves?.pending ?? []) n += worth(cp, p.type);
   for (const w of cp.waves.slice(st.waves?.idx ?? 0)) for (const t of w.types) n += worth(cp, t);
+  return n;
+}
+
+/** S9b: wave-reward scrap still to come (on the ground, or owed by waves not yet beaten). It pays for pads but counts toward no salvage goal. */
+function rewardLeft(st: State, cp: Compiled): number {
+  let n = st.drops.filter((d) => d.reward).length;
+  for (const w of cp.waves.slice(st.waves?.idx ?? 0)) n += w.reward ?? 0;
+  for (const r of st.waves?.rewardSides ?? []) n += cp.waves[r.idx - 1]?.reward ?? 0;
   return n;
 }
 
@@ -57,9 +65,9 @@ export function objectiveDead(st: State, cp: Compiled, kind: string, p: Record<s
   if (kind === "salvage") return st.stats.salvage + left < Number(p["n"] ?? 0);
   if (kind === "hire") {
     const role = p["role"];
-    return padsOutOfReach(st, cp, left, (e) => e.type === "pad.hire" && (role === undefined || (e as { role?: { role?: string } }).role?.role === role));
+    return padsOutOfReach(st, cp, left + rewardLeft(st, cp), (e) => e.type === "pad.hire" && (role === undefined || (e as { role?: { role?: string } }).role?.role === role));
   }
-  return padsOutOfReach(st, cp, left, (e) => e.type === "pad.build" && !!cp.structures[String((e as { build?: string }).build).replace(/\.t\d+$/, "")]?.tiers);
+  return padsOutOfReach(st, cp, left + rewardLeft(st, cp), (e) => e.type === "pad.build" && !!cp.structures[String((e as { build?: string }).build).replace(/\.t\d+$/, "")]?.tiers);
 }
 
 /** The main goal can't be reached any more. The player chooses what happens next, so this is asked by the client, never acted on here. */
