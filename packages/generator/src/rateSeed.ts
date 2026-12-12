@@ -4,7 +4,7 @@ import { compile } from "@fo/sim";
 import { pairingTable, type PairingTable } from "./pairing.js";
 import { COUNTER, defaultFit, levelModel, needOf, priceAt, skillBand, waveOf, windowOf, type DefenceClass, type Fit, type LevelModel } from "./windows.js";
 import { WARLORD } from "./counterCheck.js";
-import { buildWants } from "./replacement.js";
+import { buildWants, refillCost, runLevel, scrapAt } from "./replacement.js";
 
 // S9a (outpost-ops#525): the calculator seeds for the tuner's rate dial, the pad lever's need, and the mix dial's preference.
 // Pure seed rules first (unit-tested with fixed windows), then thin wrappers over windows.ts / pairing.ts (read only here).
@@ -124,9 +124,47 @@ export function calcNeed(calc: Calc, k: number): number | undefined {
   const ns = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => needOf(calc.m, calc.fit, modeSkill(md), waveOf(calc.m, k), cls)).filter((n) => n.feasible).map((n) => n.units);
   return ns.length ? Math.max(...ns) : undefined;
 }
-/** Scrap the right-counter purchases of waves 0..k cost (replacement.ts buildWants, each priced at the shared defence count it is bought at, the sim's padCost),
- * the most over the three modes' skills (a reward is in the file, shared by every mode). Guard refills are not counted (their number needs a fought run). */
-export function calcSpend(calc: Calc, k: number): number {
-  return Math.max(...(["cadet", "pilot", "captain"] as ModeName[]).map((md) => buildWants(calc.m, calc.fit, modeSkill(md)).wants
-    .filter((w) => w.wave <= k).reduce((sum, w, q) => sum + priceAt(calc.m, w.padId, q), 0)));
+/** S9c reward lever: what one calculator run says a reward has to cover. */
+export interface RewardRun {
+  /** Per wave k: when its right counter is first needed (s), the scrap the level must have paid out by then (guards, the right-counter build through k and the
+   * guard refills for the deaths before `needBy`), and the refill part of it. null: no such wave. */
+  need: ({ needBy: number; cost: number; refills: number } | null)[];
+  /** Scrap paid out and in the pack by time t: bank (start + piles), kill drops and wave rewards, each `lag` after its kill. */
+  income: (t: number) => number;
+  /** The times `income` steps up. */
+  arrivals: number[];
+  /** When wave j's clear reward would reach the pack (clear + lag); Infinity when the run never clears it. */
+  rewardAt: (j: number) => number;
+}
+/** Calculator inputs for the reward runs: the measured kill-to-pickup lag (S5/income-rule.md) and Level 10's walk-up-inside chain legs (S5/chain-fit.txt). One value for all levels. */
+export const REWARD_CHAIN = { lagS: 34.3, padDistU: 90, settlerInsideTicks: 462, admitTicks: 1, insideLegTicks: 79 } as const;
+/** One run per mode skill of replacement.ts runLevel (guards die and are refilled; scrap arrives late), on `manifest` with `add[j]` more reward on wave j.
+ * `bank0` = start scrap plus pile stock; `g0` = guards bought at the start. Refills are priced with refillCost (the sim's rule today: each advances the shared count),
+ * after the build through wave k (an upper bound on their price). A replacement the run could not pay for dies only once, so refills are a lower bound on their number. */
+export function calcRewardRuns(manifest: Json, c: Content, add: number[], bank0: number, g0: number): RewardRun[] {
+  const calc = calcOf({ ...manifest, waves: (manifest["waves"] as Json[]).map((w, j) => (add[j] ? { ...w, reward: Number(w["reward"] ?? 0) + add[j]! } : w)) }, c);
+  const { m, fit } = calc, ws = m.cp.manifest.waves as { t: number }[], R = REWARD_CHAIN;
+  const size = ws.map((_, j) => waveOf(m, j).counts.reduce((a, [, n]) => a + n, 0));
+  const guards0 = m.guardPadId ? g0 : 0;
+  const leg = { hired: 0, operational: R.insideLegTicks }, chain = { spare: leg, walkupAsap: leg, walkupInside: leg, gatedAsap: leg, gatedInside: leg };
+  return (["cadet", "pilot", "captain"] as ModeName[]).map((md) => {
+    const skill = modeSkill(md), money = { bank0, lagS: R.lagS, pickShare: 1 };
+    const run = runLevel({ ...money, m, fit, skill, option: { opt: "a" }, g0: guards0, path: "walkupInside", chain, padDistU: R.padDistU, settlerInsideTicks: R.settlerInsideTicks, admitTicks: R.admitTicks });
+    const { wants } = buildWants(m, fit, skill, guards0);
+    let start = 0;
+    for (let q = 0; q < guards0; q++) start += priceAt(m, m.guardPadId!, q);
+    const need = ws.map((w, k) => {
+      const mine = wants.filter((x) => x.wave <= k), own = mine.filter((x) => x.wave === k);
+      const needBy = own.length ? Math.min(...own.map((x) => x.needBy)) : w.t;
+      const dead = run.settlers.filter((s) => s.created <= needBy + 1e-9).length;
+      const refills = dead ? refillCost(m, guards0 + mine.length, dead, { opt: "a" }).scrap : 0;
+      return { needBy, refills, cost: start + mine.reduce((a, x, q) => a + priceAt(m, x.padId, guards0 + q), 0) + refills };
+    });
+    return {
+      need,
+      income: (t: number) => scrapAt(run, money, t, () => true),
+      arrivals: [...run.kills.map((k) => k.t + R.lagS), ...run.rewards.map((r) => r.t + R.lagS)].sort((a, b) => a - b),
+      rewardAt: (j: number) => { const k = run.kills.filter((x) => x.wave === j); return k.length === size[j] ? Math.max(0, ...k.map((x) => x.t)) + R.lagS : Infinity; },
+    };
+  });
 }

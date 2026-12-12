@@ -4,9 +4,10 @@ import { playBot, GAP_STRATEGIES, PROFILES, type DefendRecord, type ModelStrateg
 import { TPS, combatTraits } from "@fo/sim";
 import { GEN, shapeWaves, type WaveShape } from "./build.js";
 import { spawnSecondsOf } from "./defendProbe.js";
+import { affordRow } from "./replacement.js";
 import { COUNTER } from "./windows.js";
 import { BRACKET_STOP, COUNTER_OF, WARLORD, baseRateOf, convergeHold, firstCounterWave, ladderBots, shapeOfCounts, type SearchResult, type SoftCounter } from "./counterCheck.js";
-import { RATE_MAX, calcNeed, calcSpend, calcOf, calcSeedCell, dropOf, mixPreference, mixStep, modeScaleSeed, seedRate, type Calc, type MixStep, type ModeName, type RateSeed, type SeedCell } from "./rateSeed.js";
+import { RATE_MAX, calcNeed, calcRewardRuns, calcOf, calcSeedCell, dropOf, mixPreference, mixStep, modeScaleSeed, seedRate, type Calc, type MixStep, type ModeName, type RateSeed, type RewardRun, type SeedCell } from "./rateSeed.js";
 export { BRACKET_STOP, convergeHold, shapeOfCounts, type SearchResult } from "./counterCheck.js";
 export type { ModeName } from "./rateSeed.js";
 
@@ -333,19 +334,29 @@ function smallestFit(fits: (g: number) => boolean, lo: number, hi: number): numb
   return b;
 }
 
-/** S9c reward lever (plan section 6): the reward on wave k-1 is the shortfall between what the right counter costs through wave k (spend(k)) and the scrap the level
- * has paid out before wave k (start, piles, every earlier wave's drops, budgetBefore; plus earlier rewards), rounded up, 0 where that covers it. A reward already on
- * a wave counts as income and stays. Returns the scrap to add per wave (the last wave never gets one). */
-export function rewardShortfalls(m: Json, c: Content, spend: (k: number) => number): number[] {
-  const ws = m["waves"] as Json[];
-  const add = ws.map(() => 0);
-  let paid = 0;
-  for (let k = 1; k < ws.length; k++) {
-    paid += Number(ws[k - 1]!["reward"] ?? 0);
-    const short = Math.ceil(spend(k) - (budgetBefore(m, k, c) + paid) - 1e-9);
-    if (short > 0) { add[k - 1] = short; paid += short; }
+/** S9c reward lever (plan section 6): wave k is short when the scrap for its right counter (build through k plus guard refills) is not paid out by the time the wave
+ * needs it (affordRow). The reward goes on the latest earlier wave whose clear reaches the pack before that time: the shortfall at that time, rounded up, the most over
+ * the runs (one per mode). `runs(add)` re-runs the calculator with the rewards chosen so far, so they count as income and their refills as cost. Returns the scrap to
+ * add per wave (the last wave never gets one) and the shortfalls no reward can reach in time, wave 0's among them (`missed`: start scrap and prep time are the levers there). */
+export function rewardShortfalls(n: number, runs: (add: number[]) => RewardRun[]): { add: number[]; missed: { wave: number; short: number }[] } {
+  const add = Array.from({ length: n }, () => 0), missed: { wave: number; short: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    let short = 0, on = Infinity, lost = 0;
+    for (const r of runs(add)) {
+      const need = r.need[k];
+      if (!need) continue;
+      const boughtAt = r.arrivals.find((t) => r.income(t) >= need.cost - 1e-9);
+      if (affordRow(need.needBy, r.income(0) >= need.cost - 1e-9 ? 0 : boughtAt ?? Infinity).flag === "afford-ok") continue;
+      const s = Math.ceil(need.cost - r.income(need.needBy) - 1e-9);
+      let j = k - 1;
+      while (j >= 0 && r.rewardAt(j) > need.needBy + 1e-9) j--;
+      if (j < 0) lost = Math.max(lost, s);
+      else { short = Math.max(short, s); on = Math.min(on, j); }
+    }
+    if (short > 0) add[on] = add[on]! + short;
+    if (lost > 0) missed.push({ wave: k, short: lost });
   }
-  return add;
+  return { add, missed };
 }
 
 /** A mode's version of the level: its `modes` overlay (rateScale; counts are the same in every mode). */
@@ -375,8 +386,8 @@ export interface TuneOptions {
   seedCell?: (m: Json, k: number, mode: ModeName) => SeedCell | null;
   /** Counter units wave k's right counter needs (pad lever; default: windows.ts needOf, most over the modes). */
   need?: (m: Json, k: number) => number | undefined;
-  /** S9c reward lever: scrap the right-counter purchases of waves 0..k cost (default: rateSeed.calcSpend). */
-  spend?: (m: Json, k: number) => number;
+  /** S9c reward lever: the calculator runs a reward has to satisfy, with `add[j]` more reward on wave j (default: rateSeed.calcRewardRuns). */
+  rewardRuns?: (m: Json, add: number[]) => RewardRun[];
   /** The soft-counter check (sims, counterCheck.softCounterCheck). Absent: not run (no hold bound, no mix, no pool). */
   soft?: (m: Json, k: number) => SoftCounter | null;
   /** The type the mix dial moves share toward (default: the pairing table, rateSeed.mixPreference). */
@@ -592,17 +603,18 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   };
   // S9c: stand-ins that lose on income (the INCOME condition) get the wave reward before their rate goes down; computed once, from the calculator
   let rewarded = false;
-  const rewardLever = (r: ModeCheck, at: string): boolean => {
+  const rewardLever = (r: ModeCheck, at: string, x: Json): boolean => {
     if (rewarded || r.rowPass || r.guardsUnaffordable === 0) return false;
     rewarded = true;
-    const spendNow = o.spend ?? ((_x: Json, k: number) => calcSpend(calcOf(m, c), k));
-    const add = rewardShortfalls(m, c, (k) => spendNow(m, k));
+    const runsFor = o.rewardRuns ?? ((y: Json, add: number[]) => calcRewardRuns(y, c, add, budgetBefore(y, 0, c), wk >= 0 ? GOAL_GUARDS : 0));
+    const { add, missed } = rewardShortfalls(waves.length, (a) => runsFor(x, a));
     const why = `${at}: INCOME ${r.guardsUnaffordable}/${r.runs} runs short of two guards before the warlord wave`;
-    if (!add.some((x) => x > 0)) { prep.steps.push(`${why} -> no reward: income covers the right counter before every wave`); return false; }
-    add.forEach((x, i) => { if (x > 0) waves[i]!["reward"] = Number(waves[i]!["reward"] ?? 0) + x; });
+    const late = missed.length ? `; no reward arrives in time for ${missed.map((y) => `wave ${y.wave} (short ${y.short})`).join(", ")}` : "";
+    if (!add.some((y) => y > 0)) { prep.steps.push(`${why} -> no reward: ${missed.length ? late.slice(2) : "income covers the right counter in time on every wave"}`); return false; }
+    add.forEach((y, i) => { if (y > 0) waves[i]!["reward"] = Number(waves[i]!["reward"] ?? 0) + y; });
     prep.rewards = add;
     version++;
-    prep.steps.push(`${why} -> reward ${add.map((x, i) => (x > 0 ? `wave ${i} +${x}` : "")).filter(Boolean).join(", ")}`);
+    prep.steps.push(`${why} -> reward ${add.map((y, i) => (y > 0 ? `wave ${i} +${y}` : "")).filter(Boolean).join(", ")}${late}`);
     return true;
   };
   const tried = new Map<string, { r: ModeCheck; v: number }>();
@@ -610,7 +622,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const measure = (mode: ModeName, v: number, build: () => Json): boolean => {
     multNow = v;
     let r = check(build(), mode);
-    while (!r.rowPass && (warlordLever(r, `${mode} x${r3(v)}`) || rewardLever(r, `${mode} x${r3(v)}`))) r = check(build(), mode);
+    while (!r.rowPass && (warlordLever(r, `${mode} x${r3(v)}`) || rewardLever(r, `${mode} x${r3(v)}`, build()))) r = check(build(), mode);
     tried.set(`${mode}:${v}`, { r, v: version });
     return r.rowPass;
   };

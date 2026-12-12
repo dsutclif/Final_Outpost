@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, counterPads, modeManifest, rewardShortfalls, spawnEnd, tuneDefend, type StandInRun } from "../src/defendTune.js";
-import { dropOf, mixStep, modeScaleSeed, seedRate, type SeedCell } from "../src/rateSeed.js";
+import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, budgetBefore, counterPads, modeManifest, rewardShortfalls, spawnEnd, tuneDefend, type StandInRun } from "../src/defendTune.js";
+import { calcRewardRuns, dropOf, mixStep, modeScaleSeed, seedRate, type RewardRun, type SeedCell } from "../src/rateSeed.js";
 import type { SoftCounter } from "../src/counterCheck.js";
 
 // S9a (outpost-ops#525, plan S9-plan.md sections 3, 5, 7): the rate tuner's units. Every sim and calculator call is injected: nothing is played here.
@@ -309,23 +310,41 @@ describe("S9b-tune fix: re-search seeds and the run's time budget", () => {
   });
 });
 
-describe("S9c: the reward lever (shortfall to the next wave's counter cost)", () => {
+describe("S9c: the reward lever (scrap the right counter and its refills are short of when the wave needs them)", () => {
   const rec = (o: Loose): any => ({ peakLive: 10, capSeconds: 0, waveOfDeath: -1, goalUnmet: false, guardsAtWarlord: 2, econ: [], buys: [], ...o });
-  // level(): 80 pile scrap; drops before wave k = the earlier waves' counts x their drop value
-  const paidBefore = (k: number): number => 80 + (level()["waves"] as Loose[]).slice(0, k).reduce((a, w) => a + Object.entries(w["counts"] as Record<string, number>).reduce((b, [h, n]) => b + n * drop(h), 0), 0);
-  it("the reward on wave k-1 is the shortfall before wave k, rounded up; earlier rewards count as income; 0 where covered", () => {
-    const spend = [0, paidBefore(1) + 9.5, paidBefore(2) + 10, paidBefore(3) + 40];
-    expect(rewardShortfalls(level(), content, (k) => spend[k]!)).toEqual([10, 0, 30, 0]);
-    expect(rewardShortfalls(level(), content, () => 0)).toEqual([0, 0, 0, 0]);
-    const m = level(); m["waves"][0].reward = 4;
-    expect(rewardShortfalls(m, content, (k) => spend[k]!)).toEqual([6, 0, 30, 0]);
+  // a hand-made calculator run: waves every 100 s, wave j clears and pays at 100 j + 60, `events` = [time, scrap]
+  const run = (need: ([number, number] | null)[], events: [number, number][], add: number[] = []): RewardRun => {
+    const ev = [...events, ...add.map((v, j): [number, number] => [100 * j + 60, v])].sort((a, b) => a[0] - b[0]);
+    return { need: need.map((x) => x && { needBy: x[0], cost: x[1], refills: 0 }), arrivals: ev.map((e) => e[0]), rewardAt: (j) => 100 * j + 60,
+      income: (t) => ev.filter((e) => e[0] <= t).reduce((a, e) => a + e[1], 0) };
+  };
+  it("late income is a shortfall although the total covers the cost; the reward goes on the latest wave that pays in time", () => {
+    // wave 2 needs 30 by 200 s: 20 is in by then, 40 more lands at 230 s (the money-only rule saw 60 >= 30: no reward)
+    const events: [number, number][] = [[0, 10], [50, 10], [230, 40]];
+    expect(rewardShortfalls(3, (add) => [run([null, null, [200, 30]], events, add)])).toEqual({ add: [0, 10, 0], missed: [] });
+    // needed before wave 1 pays (160 s): the reward moves to wave 0; needed before wave 0 pays: nothing can reach it
+    expect(rewardShortfalls(3, (add) => [run([null, null, [150, 30]], events, add)])).toEqual({ add: [10, 0, 0], missed: [] });
+    expect(rewardShortfalls(3, (add) => [run([[20, 18], [40, 30], null], events, add)])).toEqual({ add: [0, 0, 0], missed: [{ wave: 0, short: 8 }, { wave: 1, short: 20 }] });
+  });
+  it("covered in time is 0; an earlier reward counts as income; the worst mode wins", () => {
+    expect(rewardShortfalls(3, (add) => [run([null, [100, 5], [200, 9]], [[0, 10]], add)]).add).toEqual([0, 0, 0]);
+    const need: ([number, number] | null)[] = [null, [100, 15], [200, 25]];
+    expect(rewardShortfalls(3, (add) => [run(need, [[0, 10]], add)]).add).toEqual([5, 10, 0]);
+    expect(rewardShortfalls(3, (add) => [run(need, [[0, 10]], add), run([null, [100, 18], null], [[0, 10]], add)]).add).toEqual([8, 7, 0]);
+  });
+  it("the calculator's cost includes guard refills (Level 10 pack), which the build price alone misses", () => {
+    const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L010.json", import.meta.url), "utf8")) as Loose;
+    const runs = calcRewardRuns(m, content, m["waves"].map(() => 0), budgetBefore(m, 0, content), 2);
+    expect(runs).toHaveLength(3);
+    expect(runs.some((r) => r.need.some((x) => x!.refills > 0 && x!.cost > x!.refills))).toBe(true);
   });
   // a stand-in that loses (on wave 1) for lack of income until the level pays a reward; earned 0 and bank 0 at the warlord wave
   const poorUntilRewarded = (x: Loose): StandInRun => (x["waves"][0].reward ? { ...win(3), d: rec({}) }
     : { won: false, stars: 0, scorable: true, d: rec({ waveOfDeath: 1, econ: [{ earned: 0, spent: 0, bank: 0 }, null, null, { earned: 0, spent: 0, bank: 0 }] }) });
   const opts = { ...base, modes: true, seedCell: () => ({ lambdaLow: 2, lambdaHigh: 8, flags: [] }), soft: (_m: Loose, k: number) => soft(k, 2), modeMinRuns: 2, modeMaxRuns: 2 };
+  const shortBy = (v: number) => (_m: Loose, add: number[]): RewardRun[] => [run([null, [100, v], null, null], [], add)];
   it("an INCOME loss adds the reward before the rate goes down; counts and warlords never change", () => {
-    const r = tuneDefend(level(), content, { ...opts, spend: (_m, k) => (k === 1 ? paidBefore(1) + 7 : 0), standIn: poorUntilRewarded });
+    const r = tuneDefend(level(), content, { ...opts, rewardRuns: shortBy(7), standIn: poorUntilRewarded });
     expect((r.manifest["waves"] as Loose[]).map((w) => w["reward"])).toEqual([7, undefined, undefined, undefined]);
     expect(r.prep?.rewards).toEqual([7, 0, 0, 0]);
     expect(r.scale.pilot?.censored).not.toBe("lo");
@@ -333,12 +352,12 @@ describe("S9c: the reward lever (shortfall to the next wave's counter cost)", ()
     expect((r.manifest["waves"] as Loose[]).map((w) => w["counts"])).toEqual(level()["waves"].map((w: Loose) => w["counts"]));
   });
   it("no shortfall: no reward field (absent = today), and the lever says so once", () => {
-    const r = tuneDefend(level(), content, { ...opts, spend: () => 0, standIn: poorUntilRewarded });
+    const r = tuneDefend(level(), content, { ...opts, rewardRuns: shortBy(0), standIn: poorUntilRewarded });
     expect((r.manifest["waves"] as Loose[]).some((w) => "reward" in w)).toBe(false);
     expect(r.prep?.steps.filter((x) => x.includes("no reward"))).toHaveLength(1);
   });
   it("losses without the INCOME condition never add a reward", () => {
-    const r = tuneDefend(level(), content, { ...opts, spend: (_m, k) => (k === 1 ? 9999 : 0), standIn: () => ({ won: false, stars: 0, scorable: true, d: rec({ waveOfDeath: 1 }) }) });
+    const r = tuneDefend(level(), content, { ...opts, rewardRuns: shortBy(9999), standIn: () => ({ won: false, stars: 0, scorable: true, d: rec({ waveOfDeath: 1 }) }) });
     expect((r.manifest["waves"] as Loose[]).some((w) => "reward" in w)).toBe(false);
   });
 });
