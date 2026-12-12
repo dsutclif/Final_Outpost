@@ -21,10 +21,30 @@ export interface HumanRow {
 }
 export interface Row { id: string; family: string; feasible: boolean; refMinMargin: number; stalls: string[]; wins: Record<string, number>; stars: Record<string, number>; goodThree: number; loopBad: string[]; human: HumanRow; seconds: number }
 
-export function humanRung(m: unknown): HumanRow {
-  const rs = Array.from({ length: HS.seeds }, (_, i) => playBot(m, HUMAN, i + 1));
+/** What one bot run contributes to a Row (no timing); small enough to cross a process boundary as JSON. */
+export interface SeedTask { rung: string; seed: number }
+export interface SeedResult { won: boolean; stars: number; margin: number; stallTick: number | null; loop: string | null; objDone: boolean[] }
+
+/** Every bot run a level check makes, in a fixed order: the ladder rungs, then the human rung. */
+export function seedTasks(refSeeds: number, otherSeeds: number): SeedTask[] {
+  const out: SeedTask[] = [];
+  for (const p of LADDER) for (let s = 1; s <= (p.name === "good" ? refSeeds : otherSeeds); s++) out.push({ rung: p.name, seed: s });
+  for (let s = 1; s <= HS.seeds; s++) out.push({ rung: "human", seed: s });
+  return out;
+}
+
+/** Runs one seed task. Seeds are independent, so any subset can run in any process. */
+export function runSeedTask(m: unknown, t: SeedTask): SeedResult {
+  const prof = t.rung === "human" ? HUMAN : LADDER.find((p) => p.name === t.rung)!;
+  const r = playBot(m, prof, t.seed);
+  const recLoop = (m as { rating?: { loopMax?: number } }).rating?.loopMax;
+  const loop = recLoop !== undefined && t.rung === "good" && loopOverCap(r.trace.loopMax, r.trace.loopKey, (m as unknown as { entities: never[] }).entities) ? `${r.trace.loopMax} x ${r.trace.loopKey} (seed ${t.seed})` : null;
+  return { won: r.won, stars: r.stars, margin: r.margin, stallTick: r.stalls > 0 ? (r.stallStates[0]?.tick ?? 0) : null, loop, objDone: r.objectives.map((o) => !!o.done) };
+}
+
+function humanFromRuns(m: unknown, rs: SeedResult[]): HumanRow {
   const objs = (m as { objectives?: { kind: string }[] }).objectives ?? [];
-  const earned = objs.slice(1).map((o, i) => ({ kind: o.kind, n: rs.filter((r) => r.objectives[i + 1]?.done).length }));
+  const earned = objs.slice(1).map((o, i) => ({ kind: o.kind, n: rs.filter((r) => r.objDone[i + 1]).length }));
   const mean = rs.reduce((a, r) => a + r.stars, 0) / rs.length;
   const rec = (m as { rating?: { stars?: { human?: number } } }).rating?.stars?.human;
   const recorded = typeof rec === "number" ? rec : null;
@@ -39,33 +59,44 @@ export function humanRung(m: unknown): HumanRow {
   return { mean, recorded, earned, three, miss };
 }
 
-export function checkManifest(m: { id: string; family?: string }, refSeeds: number, otherSeeds: number): Row {
-  const t0 = Date.now();
+export function humanRung(m: unknown): HumanRow {
+  return humanFromRuns(m, Array.from({ length: HS.seeds }, (_, i) => runSeedTask(m, { rung: "human", seed: i + 1 })));
+}
+
+/** Folds per-seed results (in seedTasks order, however they were computed) into the level's Row. */
+export function mergeSeedResults(m: { id: string; family?: string }, refSeeds: number, otherSeeds: number, results: SeedResult[], seconds: number): Row {
+  const tasks = seedTasks(refSeeds, otherSeeds);
+  if (results.length !== tasks.length) throw new Error(`${m.id}: ${results.length} seed results, expected ${tasks.length}`);
   const stalls: string[] = [];
   const wins: Record<string, number> = {};
   const stars: Record<string, number> = {};
+  const loopBad: string[] = [];
   let goodThree = 0;
   let feasible = true, refMin = Infinity;
-  // outpost-ops#87: levels that carry a recorded loopMax are re-checked against the loop bound (older levels carry none and are skipped)
-  const recLoop = (m as { rating?: { loopMax?: number } }).rating?.loopMax;
-  const loopBad: string[] = [];
   for (const p of LADDER) {
     const n = p.name === "good" ? refSeeds : otherSeeds;
     let w = 0, st = 0;
-    for (let s = 1; s <= n; s++) {
-      const r = playBot(m, p, s);
+    tasks.forEach((t, i) => {
+      if (t.rung !== p.name) return;
+      const r = results[i]!;
       if (r.won) w++;
       st += r.stars;
       if (p.name === "good" && r.stars === 3) goodThree++;
-      if (recLoop !== undefined && p.name === "good" && loopOverCap(r.trace.loopMax, r.trace.loopKey, (m as unknown as { entities: never[] }).entities)) loopBad.push(`${r.trace.loopMax} x ${r.trace.loopKey} (seed ${s})`);
-      if (r.stalls > 0) stalls.push(`${p.name}#${s}@${r.stallStates[0]?.tick ?? 0}`);
+      if (r.loop !== null) loopBad.push(r.loop);
+      if (r.stallTick !== null) stalls.push(`${p.name}#${t.seed}@${r.stallTick}`);
       if (p.name === "good") { refMin = Math.min(refMin, r.won ? r.margin : -1); if (!r.won || r.margin < 0.2) feasible = false; }
-    }
+    });
     wins[p.name] = w / n;
     stars[p.name] = st / n;
   }
-  const human = humanRung(m);
-  return { id: m.id, family: m.family ?? "-", feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds: (Date.now() - t0) / 1000 };
+  const human = humanFromRuns(m, results.filter((_, i) => tasks[i]!.rung === "human"));
+  return { id: m.id, family: m.family ?? "-", feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds };
+}
+
+export function checkManifest(m: { id: string; family?: string }, refSeeds: number, otherSeeds: number): Row {
+  const t0 = Date.now();
+  const results = seedTasks(refSeeds, otherSeeds).map((t) => runSeedTask(m, t));
+  return mergeSeedResults(m, refSeeds, otherSeeds, results, (Date.now() - t0) / 1000);
 }
 
 /** The pass/fail call for one replayed level, shared by `pnpm levels:check` and its test (outpost-ops#100). */

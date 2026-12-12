@@ -23,3 +23,11 @@ describe("levels:check --quick", () => {
     expect(QUICK_LABEL).toMatch(/NOT A SHIP CHECK/);
   });
 });
+
+describe("levels:check --levels without --quick", () => {
+  it("replays only the named levels with the full seed counts", () => {
+    const p = planRun(["--levels", "b"]);
+    expect(p).toMatchObject({ quick: false, seeds: "10", others: "3", useCache: true });
+    expect(pickLevels(levels, p, []).map((l) => l.id)).toEqual(["b"]);
+  });
+});

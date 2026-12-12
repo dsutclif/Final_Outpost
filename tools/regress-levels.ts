@@ -5,14 +5,14 @@ import { cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LADDER } from "../packages/bots/src/index.js";
-import { HS, checkManifest, rowVerdict, shippedPacks, type Row } from "./check-level.js";
+import { HS, checkManifest, mergeSeedResults, rowVerdict, runSeedTask, seedTasks, shippedPacks, type Row, type SeedResult } from "./check-level.js";
 import { marsGreenhouse } from "../packages/skins/src/index.js";
 import { lintStory, type StoryManifest } from "./story-lint.js";
 import { repeatRunsInOrder } from "./variety-pass.js";
 import { QUICK_LABEL, pickLevels, planRun } from "./regress-quick.js";
 
 // pnpm levels:check [--pack levels/packs/s1 | levels/story | --all (every pack in levels/packs/index.json)] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
-//                    [--quick [--levels id,id]]  fast look while tuning (3/1 seeds, only named or git-changed levels, no cache); never a ship check
+//                    [--levels id,id] only those levels (no cache write); [--quick]  fast look while tuning (3/1 seeds, only named or git-changed levels, no cache); never a ship check
 //
 // Bot regression over a shipped pack: every level replayed by the whole ladder (10 seeds for the
 // reference bot, 3 for each other rung). Fails when any run stalls or the reference bot does not win
@@ -113,17 +113,36 @@ async function main(): Promise<void> {
   for (const f of todo) fileOfId.set((JSON.parse(readFileSync(join(packDir, f), "utf8")) as { id: string }).id, f);
   const chunks: string[][] = Array.from({ length: jobs }, () => []);
   todo.forEach((f, i) => chunks[i % jobs]!.push(f));
-  await Promise.all(chunks.filter((c) => c.length > 0).map(async (c) => {
-    const out = await runChild(["--worker", "--pack", packDir, "--files", c.join(","), "--seeds", seeds, "--others", others]);
-    for (const line of out.split(/\r?\n/)) if (line.startsWith("ROW ")) rows.push(JSON.parse(line.slice(4)) as Row);
-  }));
+  if (todo.length >= jobs) {
+    await Promise.all(chunks.filter((c) => c.length > 0).map(async (c) => {
+      const out = await runChild(["--worker", "--pack", packDir, "--files", c.join(","), "--seeds", seeds, "--others", others]);
+      for (const line of out.split(/\r?\n/)) if (line.startsWith("ROW ")) rows.push(JSON.parse(line.slice(4)) as Row);
+    }));
+  } else if (todo.length > 0) {
+    // fewer levels than jobs: spread every bot seed of every level over the workers, then merge per level in seed order
+    const nTasks = seedTasks(Number(seeds), Number(others)).length;
+    const slots: string[][] = Array.from({ length: jobs }, () => []);
+    let k = 0;
+    for (let i = 0; i < nTasks; i++) for (const f of todo) slots[k++ % jobs]!.push(`${f}:${i}`);
+    const got = new Map<string, SeedResult[]>(todo.map((f) => [f, new Array<SeedResult>(nTasks)]));
+    const tSeed = Date.now();
+    await Promise.all(slots.filter((c) => c.length > 0).map(async (c) => {
+      const out = await runChild(["--worker-seeds", "--pack", packDir, "--tasks", c.join(","), "--seeds", seeds, "--others", others]);
+      for (const line of out.split(/\r?\n/)) if (line.startsWith("SEED ")) { const x = JSON.parse(line.slice(5)) as { f: string; i: number; r: SeedResult }; got.get(x.f)![x.i] = x.r; }
+    }));
+    for (const f of todo) {
+      const rs = got.get(f)!;
+      if (Array.from({ length: nTasks }).some((_, i) => rs[i] === undefined)) continue; // a worker died: the level counts as missing
+      rows.push(mergeSeedResults(JSON.parse(readFileSync(join(packDir, f), "utf8")) as { id: string; family?: string }, Number(seeds), Number(others), rs, (Date.now() - tSeed) / 1000));
+    }
+  }
   // save every row this run holds (fresh or reused) under its current key; levels no longer in the pack drop out
   const next: Cache = { rows: {} };
   for (const r of rows) {
     const f = reused.has(r.id) ? files.find((x) => cache.rows[x]?.row.id === r.id) : fileOfId.get(r.id);
     if (f) next.rows[f] = { key: keys.get(f)!, row: r };
   }
-  if (!plan.quick) { // a quick run holds only part of the pack: never overwrite the full-run cache with it
+  if (!plan.quick && !plan.only) { // a quick or named-levels run holds only part of the pack: never overwrite the full-run cache with it
     mkdirSync(cacheDir, { recursive: true });
     writeFileSync(cachePath + ".tmp", JSON.stringify(next));
     renameSync(cachePath + ".tmp", cachePath);
@@ -172,7 +191,15 @@ async function allPacks(): Promise<void> {
   if (failed > 0) process.exitCode = 1;
 }
 
-if (argv.includes("--worker")) {
+if (argv.includes("--worker-seeds")) {
+  const ms = new Map<string, unknown>();
+  for (const t of arg("--tasks")!.split(",")) {
+    const [f, i] = t.split(":") as [string, string];
+    if (!ms.has(f)) ms.set(f, JSON.parse(readFileSync(join(packDir, f), "utf8")));
+    const task = seedTasks(Number(arg("--seeds")), Number(arg("--others")))[Number(i)]!;
+    process.stdout.write(`SEED ${JSON.stringify({ f, i: Number(i), r: runSeedTask(ms.get(f), task) })}\n`);
+  }
+} else if (argv.includes("--worker")) {
   for (const f of arg("--files")!.split(",")) process.stdout.write(`ROW ${JSON.stringify(checkLevel(f, Number(arg("--seeds")), Number(arg("--others"))))}\n`);
 } else if (argv.includes("--all")) void allPacks();
 else void main();
