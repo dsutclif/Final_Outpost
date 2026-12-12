@@ -40,6 +40,9 @@ console.log(r.warnings.length ? `LOUD WARNINGS (${r.warnings.length}):\n${r.warn
 for (const c of r.calls) console.log(`call: ${c}`);
 for (const [md, s] of Object.entries(r.scale)) console.log(`scale ${md}: ${s.value} (seed ${s.seed}, max ${s.max}${s.censored ? `, censored ${s.censored}` : ""})`);
 for (const x of r.modes ?? []) console.log(`mode ${x.mode} (${x.bot}): clear ${x.wins}/${x.runs} = ${(100 * x.rate).toFixed(0)}% vs ${(100 * x.target).toFixed(0)}% ${x.pass ? "PASS" : "FAIL"}${x.decided ? "" : " (undecided at run cap)"}; stars 2+ ${(100 * x.stars.two).toFixed(0)}% 3 ${(100 * x.stars.three).toFixed(0)}% (star rows ${x.starPass === null ? "not gated" : x.starPass ? "ok" : "FAIL"}); peak live ${x.peakLive}, cap seconds ${x.capSeconds.toFixed(1)}; deaths by wave [${x.deaths.join(",")}]; goal unmet ${x.goalUnmet}`);
+if (r.prep) console.log(`warlord levers: prep +${r.prep.seconds} s, pile stock +${r.prep.stock} per pile${r.prep.steps.map((x) => `\n  ${x}`).join("")}`);
+for (const [i, rows] of (r.pads.rounds ?? []).entries()) console.log(`pad lever round ${i + 1} at final rates: ${rows.map((x) => `w${x.k} opened [${x.opened.join(",")}] +${x.shifted} s`).join("; ")}`);
+console.log(`wave starts ${(r.manifest["waves"] as any[]).map((w: any) => w["t"]).join(" ")}; peak-live bound ${r.peakLiveMax ?? "-"}`);
 console.log(`pile stock ${r.gate ? `${r.gate.stock} (${r.gate.piles} piles, gate ${r.gate.ok ? "ok" : "FAIL"})` : "unchanged"}`);
 console.log(`\n${r.id}\n\n${rateTable(r)}`);
 const res = sv("results") ?? `${outdir}/results.jsonl`;
