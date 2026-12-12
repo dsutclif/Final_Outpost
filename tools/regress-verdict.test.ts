@@ -24,6 +24,8 @@ describe("levels:check verdict", () => {
     expect(rowVerdict({ ...goodRow, human: miss }).ok).toBe(false);
     expect(rowVerdict({ ...goodRow, human: { ...miss, recorded: null } }).ok).toBe(true);
     expect(rowVerdict({ ...goodRow, human: { ...miss, recorded: null } }, true).ok).toBe(false);
+    expect(rowVerdict({ ...goodRow, human: miss }, false, true).ok).toBe(true);
+    expect(rowVerdict({ ...goodRow, stalls: ["a"], human: miss }, false, true).ok).toBe(false);
   });
 
   it("every pack in index.json exists with its level files, so --all covers every shipped pack", () => {

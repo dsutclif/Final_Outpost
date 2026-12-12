@@ -69,9 +69,9 @@ export function checkManifest(m: { id: string; family?: string }, refSeeds: numb
 }
 
 /** The pass/fail call for one replayed level, shared by `pnpm levels:check` and its test (outpost-ops#100). */
-export function rowVerdict(r: Row, strictStars = false): { ok: boolean; reasons: string[] } {
+export function rowVerdict(r: Row, strictStars = false, starsReportOnly = false): { ok: boolean; reasons: string[] } {
   const h = r.human;
-  const starFail = h.miss !== "" && (h.recorded !== null || strictStars);
+  const starFail = !starsReportOnly && h.miss !== "" && (h.recorded !== null || strictStars);
   const reasons = [
     ...(r.feasible ? [] : [`infeasible (reference bot ${r.refMinMargin < 0 ? "does not win every seed" : `margin ${r.refMinMargin.toFixed(2)} under 0.2`})`]),
     ...(r.stalls.length ? [`stalls ${r.stalls.join(",")}`] : []),

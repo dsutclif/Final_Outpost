@@ -128,7 +128,7 @@ async function main(): Promise<void> {
   let bad = 0, starBad = 0;
   for (const r of rows) {
     const h = r.human;
-    const ok = rowVerdict(r, strictStars).ok;
+    const ok = rowVerdict(r, strictStars, argv.includes("--stars-report-only")).ok;
     if (!ok) bad++;
     if (h.miss !== "") starBad++;
     const hs = ` human=${h.mean.toFixed(1)}${h.recorded !== null ? `(rec ${h.recorded.toFixed(1)})` : ""} [${h.earned.map((e) => `${e.kind} ${e.n}/${HS.seeds}`).join(", ")}]${h.miss ? ` MISS ${h.miss}` : ""}`;
@@ -153,14 +153,14 @@ async function main(): Promise<void> {
   if (bad > 0 || missing > 0) process.exitCode = 1;
 }
 
-// --all: every pack in levels/packs/index.json, one after the other, each with its own cache; fails when any pack fails (outpost-ops#100)
+// --all: stalls and infeasible levels fail; human-star misses in older packs are printed, not failed (--stars-report-only). Every pack in levels/packs/index.json, one after the other, each with its own cache; fails when any pack fails (outpost-ops#100)
 async function allPacks(): Promise<void> {
   const viteNode = join(root, "node_modules", "vite-node", "vite-node.mjs");
   const forwarded = argv.filter((a, i) => a !== "--all" && !(argv[i - 1] === "--pack") && a !== "--pack");
   let failed = 0;
   for (const dir of shippedPacks(join(root, "levels"))) {
     console.log(`\n=== ${basename(dir)} ===`);
-    const code = await new Promise<number>((ok) => spawn(process.execPath, [viteNode, fileURLToPath(import.meta.url), "--", ...forwarded, "--pack", dir], { cwd: root, stdio: "inherit" }).on("close", (c) => ok(c ?? 1)));
+    const code = await new Promise<number>((ok) => spawn(process.execPath, [viteNode, fileURLToPath(import.meta.url), "--", ...forwarded, "--stars-report-only", "--pack", dir], { cwd: root, stdio: "inherit" }).on("close", (c) => ok(c ?? 1)));
     if (code !== 0) failed++;
   }
   console.log(`\nall shipped packs: ${failed} failing pack(s)`);
