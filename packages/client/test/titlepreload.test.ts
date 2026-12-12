@@ -27,7 +27,7 @@ const fresh = existsSync(built) && statSync(built).mtimeMs > Math.max(statSync(n
   it.skipIf(!fresh)("in the built index.html the title video preload is the first preload", () => {
     const links = [...readFileSync(built, "utf8").matchAll(/<link[^>]*rel="(?:preload|modulepreload)"[^>]*>/g)].map((m) => m[0]);
     expect(links[0]).toMatch(/as="video"/);
-    expect(links[0]).toMatch(/title_loop-[^"]*\.mp4/);
+    expect(links[0]).toMatch(/title_loop(?:_hevc)?-[^"]*\.mp4/);
   });
 
   it.skipIf(!fresh)("the build ships no .woff and preloads at most two fonts, after the video", () => {
