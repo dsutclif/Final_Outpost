@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
 import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, budgetBefore, counterPads, modeManifest, rewardShortfalls, spawnEnd, tuneDefend, type StandInRun } from "../src/defendTune.js";
-import { calcRewardRuns, dropOf, mixStep, modeScaleSeed, seedRate, type RewardRun, type SeedCell } from "../src/rateSeed.js";
+import { calcOf, calcRewardRuns, dropOf, mixStep, modeScaleSeed, modeSkill, seedRate, type RewardRun, type SeedCell } from "../src/rateSeed.js";
+import { buildWants } from "../src/replacement.js";
 import type { SoftCounter } from "../src/counterCheck.js";
 
 // S9a (outpost-ops#525, plan S9-plan.md sections 3, 5, 7): the rate tuner's units. Every sim and calculator call is injected: nothing is played here.
@@ -359,5 +360,51 @@ describe("S9c: the reward lever (scrap the right counter and its refills are sho
   it("losses without the INCOME condition never add a reward", () => {
     const r = tuneDefend(level(), content, { ...opts, rewardRuns: shortBy(9999), standIn: () => ({ won: false, stars: 0, scorable: true, d: rec({ waveOfDeath: 1 }) }) });
     expect((r.manifest["waves"] as Loose[]).some((w) => "reward" in w)).toBe(false);
+  });
+});
+
+describe("S9d: the gate-held lever (pile stock, then prep, before the rate goes down)", () => {
+  const opts = { ...base, modes: true, seedCell: () => ({ lambdaLow: 2, lambdaHigh: 8, flags: [] }), soft: (_m: Loose, k: number) => soft(k, 2), modeMinRuns: 2, modeMaxRuns: 2 };
+  const stockOf = (x: Loose): number => Number((x["entities"] as Loose[]).find((e) => e["id"] === "pile")!["stock"]);
+  const startsOf = (x: Loose): number[] => (x["waves"] as Loose[]).map((w) => Number(w["t"]));
+  const gateLost = (): StandInRun => ({ won: true, stars: 2, scorable: true, gateBreakWave: 1 });
+  it("adds pile stock until the gate holds; no rate is lowered and no wave moves", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x) => (stockOf(x) >= 88 ? win(3) : gateLost()) });
+    expect(stockOf(r.manifest)).toBe(88);
+    expect(startsOf(r.manifest)).toEqual(startsOf(level()));
+    expect(r.prep?.stock).toBe(8);
+    expect(r.prep?.seconds).toBe(0);
+    expect(r.modes?.every((x) => x.rowPass)).toBe(true);
+    expect(r.scale.cadet?.censored).not.toBe("lo");
+    expect(r.prep?.steps.filter((x) => x.includes("GATE"))).toHaveLength(2);
+  });
+  it("then prep from the wave that breaks the gate, up to its own caps", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: gateLost });
+    expect(r.prep?.stock).toBe(STOCK_MAX_ADD);
+    expect(r.prep?.seconds).toBe(PREP_MAX_S);
+    expect(startsOf(r.manifest)).toEqual(startsOf(level()).map((t, k) => (k >= 1 ? t + PREP_MAX_S : t)));
+  });
+  it("never fires when the stars are short for another reason too, or on a level with no broken gate", () => {
+    for (const run of [{ won: true, stars: 1, scorable: true, gateBreakWave: 1 }, { won: true, stars: 2, scorable: true }] as StandInRun[]) {
+      const r = tuneDefend(level(), content, { ...opts, standIn: () => run });
+      expect(r.prep?.steps).toEqual([]);
+      expect(stockOf(r.manifest)).toBe(80);
+    }
+  });
+});
+
+describe("S9d: the reward rows charge nothing before the wave that needs it", () => {
+  it("no start guards, refills or drone bay on the unscored opening wave (Level 10 pack)", () => {
+    const m = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L010.json", import.meta.url), "utf8")) as Loose;
+    const c = calcOf(m, content), skill = modeSkill("cadet"), wk = (m["waves"] as Loose[]).findIndex((w) => (w["counts"][WARLORD] ?? 0) > 0);
+    for (const r of calcRewardRuns(m, content, m["waves"].map(() => 0), budgetBefore(m, 0, content), 2)) {
+      expect(r.need[0]).toMatchObject({ cost: 0, refills: 0 });
+      expect(r.need.slice(0, wk).every((x) => x!.refills === 0)).toBe(true);
+    }
+    const before = buildWants(c.m, c.fit, skill, 2).wants, after = buildWants(c.m, c.fit, skill, 0, { buildFrom: 1, minGuards: 2 }).wants;
+    expect(before.some((w) => w.wave === 0 && w.kind === "drone")).toBe(true);
+    expect(after.some((w) => w.wave === 0)).toBe(false);
+    expect(after.filter((w) => w.kind === "guard").every((w) => w.wave === wk)).toBe(true);
+    expect(after.filter((w) => w.kind === "guard").length).toBeGreaterThanOrEqual(2);
   });
 });
