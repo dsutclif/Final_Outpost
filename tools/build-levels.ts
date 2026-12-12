@@ -13,7 +13,7 @@ import { applyNightCadence, assignPool, calibrationSample, dedupeTitles, generat
 import { hashStr, mix } from "../packages/generator/src/rand.js";
 import { digestLog } from "./candidate-digest.js";
 import { VARIETY } from "../packages/rater/src/variety.js";
-import { varietyPass, type Signed } from "./variety-pass.js";
+import { repeatRunsInOrder, varietyPass, type Signed } from "./variety-pass.js";
 
 // pnpm levels:build --from 6 --to 60 --out levels/packs/s1 [--jobs N] [--retries N] [--calibrate] [--verbose]
 //   [--target-offset X] [--no-doc] [--register path]
@@ -412,11 +412,11 @@ async function main(): Promise<void> {
 
   // pack.json: merge with any levels already in the pack outside this range.
   const packPath = join(outDir, "pack.json");
-  type Entry = { id: string; file: string; title: string; family: string; secondary?: string; modules: string[]; goal: string; rating: number; fun: number; target: number; beats?: { beat: string; tick: number }[]; signature?: string };
+  type Entry = { id: string; file: string; title: string; family: string; secondary?: string; modules: string[]; goal: string; template?: string; rating: number; fun: number; target: number; beats?: { beat: string; tick: number }[]; signature?: string };
   const old: Entry[] = existsSync(packPath) ? (JSON.parse(readFileSync(packPath, "utf8")) as { levels: Entry[]; engineVersion: string }).levels : [];
   const byId = new Map<string, Entry>();
   for (const e of old) byId.set(e.id, e);
-  for (const r of results) byId.set(r.id, { id: r.id, file: r.file, title: r.title, family: r.family, ...(r.secondary ? { secondary: r.secondary } : {}), modules: r.modules, goal: r.goal, rating: round3(r.D), fun: round3(r.F), target: r.target, beats: r.beats, ...(r.signature ? { signature: r.signature } : {}) });
+  for (const r of results) byId.set(r.id, { id: r.id, file: r.file, title: r.title, family: r.family, ...(r.secondary ? { secondary: r.secondary } : {}), modules: r.modules, goal: r.goal, template: r.template, rating: round3(r.D), fun: round3(r.F), target: r.target, beats: r.beats, ...(r.signature ? { signature: r.signature } : {}) });
   // Titles are unique across the pack: a level keeps the title players know unless its goal changed;
   // new or re-goaled levels are deduped against the kept ones.
   const keep: Record<string, string> = {};
@@ -468,6 +468,7 @@ async function main(): Promise<void> {
   console.log(`\nvariety (signature v1, whole pack${VARIETY.exempt.length ? `, exempt ${VARIETY.exempt.join(",")}` : ""}):`);
   for (const r of results) console.log(`  Level ${r.index}: ${r.rejects["duplicate"] ?? 0} duplicate candidate(s) rejected, ${variety.reruns.get(r.index) ?? 0} rebuild(s), signature ${r.signature ?? "-"}`);
   for (const u of variety.unresolved) console.log(`  Level ${u.index}: STILL THE SAME AS ${u.sameAs} after ${VARIETY.maxPasses} passes`);
+  for (const o of repeatRunsInOrder(levels)) console.log(`  WARN pack order: ${o.ids.length} ${o.kind === "goal" ? "goal" : "template"} "${o.value}" in a row: ${o.ids.join(", ")}`);
   if (rep.stopped) console.log(`\nBUILD STOPPED. ${stopMessage(rep.stopped)}`);
   if (failed.length > 0) process.exitCode = 1;
 }

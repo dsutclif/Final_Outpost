@@ -284,7 +284,7 @@ building the test pack.
       every player's offline level cache. Add a per-wave defend trace (HP arrived, leak, scrap and towers at wave start).
       Done check: a re-rate leaves `pack.json`'s hash unchanged, and a test fails if any level lacks a sub-point.
       **9b** (deferred until after Release 2): the bot-vs-player view; real-player data is still thin.
-- [ ] **#40 · N6b level-order audit:** a pack check for repeated goal kinds and templates.
+- [x] **#40 · N6b level-order audit:** a pack check for repeated goal kinds and templates. (2026-12-12: shipped, outpost-ops#97; template id stored for new builds, report-only check)
       **New finding:** ids L051–L060 exist in both s1 and s1-051 (L055 and L060 differ); the client keeps the first, and
       `levels-next.ts` double-counts them. The duplicate-id part ships in Bundle 2 as a pack test; the goal and template
       repeat check stays here. Store the template id in the pack so repeats can be checked.

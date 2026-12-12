@@ -8,6 +8,7 @@ import { LADDER } from "../packages/bots/src/index.js";
 import { HS, checkManifest, rowVerdict, shippedPacks, type Row } from "./check-level.js";
 import { marsGreenhouse } from "../packages/skins/src/index.js";
 import { lintStory, type StoryManifest } from "./story-lint.js";
+import { repeatRunsInOrder } from "./variety-pass.js";
 import { QUICK_LABEL, pickLevels, planRun } from "./regress-quick.js";
 
 // pnpm levels:check [--pack levels/packs/s1 | levels/story | --all (every pack in levels/packs/index.json)] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
@@ -73,8 +74,12 @@ function runChild(args: string[]): Promise<string> {
 async function main(): Promise<void> {
   // a folder of hand-made levels with no pack.json (levels/story) replays every manifest in it
   const pack = existsSync(join(packDir, "pack.json"))
-    ? JSON.parse(readFileSync(join(packDir, "pack.json"), "utf8")) as { id: string; levels: { id: string; file: string }[] }
-    : { id: basename(packDir), levels: readdirSync(packDir).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), file: f })) };
+    ? JSON.parse(readFileSync(join(packDir, "pack.json"), "utf8")) as { id: string; levels: { id: string; file: string; goal?: string; template?: string }[] }
+    : { id: basename(packDir), levels: readdirSync(packDir).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), file: f, goal: undefined as string | undefined, template: undefined as string | undefined })) };
+  // pack order check (warning only): runs of the same goal kind / layout template in play order
+  for (const o of repeatRunsInOrder(pack.levels.flatMap((l) => (l.goal ? [{ id: l.id, goal: l.goal, template: l.template }] : [])))) {
+    console.log(`WARN pack-order ${o.kind} "${o.value}" x${o.ids.length}: ${o.ids.join(", ")}`);
+  }
   const jobs = Number(arg("--jobs", String(Math.max(1, cpus().length - 2))));
   const plan = planRun(argv);
   const { seeds, others, useCache } = plan;

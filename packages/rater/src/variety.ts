@@ -6,7 +6,7 @@ import filterData from "../data/filters.json";
 // goal, layout template, coarse layout grid and beat order play the same, however their seeds differ. Generated
 // levels only: a candidate whose signature matches any earlier level in the pack is rejected and the search goes on.
 
-export const VARIETY = (filterData as unknown as { variety: { grid: number; exempt: string[]; maxPasses: number } }).variety;
+export const VARIETY = (filterData as unknown as { variety: { grid: number; exempt: string[]; maxPasses: number; maxGoalRun: number; maxTemplateRun: number } }).variety;
 
 /** Entities that make a level's layout: the core, sales points, machines and resource sources. Pads and decor do not. */
 const layoutEntity = (type: string): boolean => type.startsWith("sink.") || type.startsWith("conv.") || type.startsWith("node.");
