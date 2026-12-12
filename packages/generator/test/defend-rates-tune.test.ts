@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { content } from "@fo/content";
-import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, counterPads, modeManifest, tuneDefend, type StandInRun } from "../src/defendTune.js";
+import { CAP_SECONDS, COUNTER_PAD_MARGIN_S, FLAT_PEAK_LIVE, MODE_GRID, PAD_ROUNDS, PREP_MAX_S, PREP_STEP_S, STOCK_MAX_ADD, counterPads, modeManifest, spawnEnd, tuneDefend, type StandInRun } from "../src/defendTune.js";
 import { dropOf, mixStep, modeScaleSeed, seedRate, type SeedCell } from "../src/rateSeed.js";
 import type { SoftCounter } from "../src/counterCheck.js";
 
@@ -272,5 +272,39 @@ describe("S9b-tune: warlord levers (prep time, pile stock), pre-mortem 3, the pa
     expect(r.pads.rounds![0]![0]!.shifted).toBeGreaterThan(0);
     expect(r.manifest["waves"][2].t).toBeGreaterThan(200);
     expect(r.pads.final.every((x) => x.ok)).toBe(true);
+  });
+});
+
+describe("S9b-tune fix: re-search seeds and the run's time budget", () => {
+  const cell = (_m: Loose, _k: number, _mode: string): SeedCell => ({ lambdaLow: 2, lambdaHigh: 8, flags: [] });
+  const opts = { ...base, modes: true, seedCell: cell, soft: (_m: Loose, k: number) => soft(k, 2), modeMinRuns: 2, modeMaxRuns: 2 };
+  const rec = (o: Loose): any => ({ peakLive: 10, capSeconds: 0, waveOfDeath: -1, goalUnmet: false, guardsAtWarlord: 2, econ: [], buys: [], ...o });
+  const top = (x: Loose, mode: string): number => Math.max(...(modeManifest(x, mode as any)["waves"] as Loose[]).map((w) => Number(w["rate"])));
+  it("a pass that floors the rate does not stick: after a lever moved, every search starts from its seed again and finds the passing rates above", () => {
+    const loss = (d: Loose): StandInRun => ({ won: false, stars: 0, scorable: true, d: rec(d) });
+    // on the unlevered file nothing passes, and the slow rates die on the warlord wave (spending the prep levers); on the levered file only middle rates pass
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => {
+      const v = top(x, mode), levered = Number(x["waves"][3].t) >= 320 + PREP_MAX_S;
+      if (levered && v > 1 && v <= 3) return { ...win(3), d: rec({}) };
+      return v <= 1 ? loss({ waveOfDeath: 3, guardsAtWarlord: 0, econ: [{ earned: 0, spent: 0, bank: 0 }, null, null, { earned: 50, spent: 20, bank: 100 }] }) : loss({ waveOfDeath: 1 });
+    } });
+    expect(r.prep!.seconds).toBe(PREP_MAX_S);
+    for (const md of ["cadet", "pilot", "captain"] as const) expect(r.scale[md]!.censored, md).toBeNull();
+    expect(r.modes!.every((x) => x.rowPass)).toBe(true);
+  });
+  it("the searches never go below the rate at which the waves can spawn inside the run's tick limit", () => {
+    expect(spawnEnd([{ t: 10, counts: { a: 20 } }, { t: 15, counts: { a: 5, b: 5 } }, { t: 100, counts: { a: 2 } }], () => 2)).toBe(101);
+    const m0 = level();
+    m0.waves[2].counts = { [MITE]: 3000 };
+    const r = tuneDefend(m0, content, { ...opts, standIn: () => ({ won: false, stars: 0, scorable: true }) });
+    const min = r.scale.pilot!.min;
+    expect(min).toBeGreaterThan(1 / 16);
+    expect(spawnEnd(r.manifest["waves"] as Loose[], (k) => Number((r.manifest["waves"] as Loose[])[k]!["rate"]))).toBeLessThanOrEqual(320 + 900 + 2);
+    for (const md of ["cadet", "pilot", "captain"] as const) {
+      const s = r.scale[md]!;
+      expect(s.censored, md).toBe("lo");
+      expect(Math.min(...s.points.map(([x]) => x)), md).toBeGreaterThanOrEqual(s.min - 1e-9);
+    }
+    expect(r.warnings.some((w) => w.startsWith("PILOT: no rate scale down to"))).toBe(true);
   });
 });

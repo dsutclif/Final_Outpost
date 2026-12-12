@@ -318,11 +318,26 @@ export const FLAT_PEAK_LIVE = 150;
 export const PAD_ROUNDS = 3;
 const PAD_REPEATS = 6;
 
+/** Second the last wave's last spawn leaves at: one wave at a time (defense.maxLive 1), each from max(its t, the previous wave spawned out).
+ * Clearing time is not counted, so it is a lower bound on the run's length. */
+export function spawnEnd(waves: Json[], rateOf: (k: number) => number): number {
+  return waves.reduce((end, w, k) => Math.max(end, Number(w["t"] ?? 0)) + Object.values((w["counts"] ?? {}) as Record<string, number>).reduce((a, n) => a + n, 0) / rateOf(k), 0);
+}
+
+/** The smallest g in [lo, hi] with fits(g) (fits is monotone: a higher g spawns faster); hi when none does. */
+function smallestFit(fits: (g: number) => boolean, lo: number, hi: number): number {
+  if (fits(lo)) return lo;
+  if (!fits(hi)) return hi;
+  let a = lo, b = hi;
+  while (b / a > 1.001) { const g = Math.sqrt(a * b); if (fits(g)) b = g; else a = g; }
+  return b;
+}
+
 /** A mode's version of the level: its `modes` overlay (rateScale; counts are the same in every mode). */
 export function modeManifest(m: Json, mode: ModeName): Json { return applyModeOverlay(m, mode); }
 
 /** One stand-in run as the mode rows read it. */
-export interface StandInRun { won: boolean; stars: number; scorable: boolean; d?: DefendRecord }
+export interface StandInRun { won: boolean; stars: number; scorable: boolean; d?: DefendRecord; /** The run ended on its tick limit with the core standing. */ timeout?: boolean }
 
 export interface TuneOptions {
   /** Affordability gate on by default (sets the pile stock); false = leave the level's pile stock alone. */
@@ -375,7 +390,7 @@ export interface RateWave {
   notes: string[];
 }
 
-export interface ScaleSearch { value: number; seed: number; max: number; censored: "lo" | "hi" | null; points: [number, boolean][] }
+export interface ScaleSearch { value: number; seed: number; /** Search floor: below it the waves cannot even spawn inside the run's tick limit. */ min: number; max: number; censored: "lo" | "hi" | null; points: [number, boolean][] }
 
 export interface TuneResult {
   id: string; waves: RateWave[]; manifest: Json; warnings: string[]; gate?: PileGate;
@@ -482,7 +497,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   let phaseNow = "", multNow = 1;
   const standIn = o.standIn ?? ((x: Json, mode: ModeName, sd: number): StandInRun => {
     const y = playBot(modeManifest(x, mode), PROFILES[MODE_GRID[mode].bot]!, sd, { maxTicks: Math.round((lastTOf(x) + tail) * TPS), content: c });
-    return { won: y.won, stars: y.stars, scorable: y.objectives.length > 0, ...(y.defend ? { d: y.defend } : {}) };
+    return { won: y.won, stars: y.stars, scorable: y.objectives.length > 0, timeout: y.reason === "budget" && !y.won && !y.defend?.goalUnmet, ...(y.defend ? { d: y.defend } : {}) };
   });
   const check = (x: Json, mode: ModeName): ModeCheck => {
     const g = MODE_GRID[mode];
@@ -491,7 +506,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const r = rateVs((sd) => {
       const t = Date.now();
       const y = standIn(x, mode, sd);
-      o.log?.({ level: String(m["id"] ?? ""), phase: `${phaseNow}-${mode}`, wave: -1, bot: g.bot, mult: multNow, stock: gate ? gate.stock : null, seed: sd, won: y.won, ms: Date.now() - t,
+      o.log?.({ level: String(m["id"] ?? ""), phase: `${phaseNow}-${mode}`, wave: -1, bot: g.bot, mult: multNow, stock: gate ? gate.stock : null, seed: sd, won: y.won, ms: Date.now() - t, ...(y.timeout ? { timeout: true } : {}),
         ...(y.d ? { death: y.d.waveOfDeath, goalUnmet: y.d.goalUnmet, econ: y.d.econ, buys: y.d.buys, guardsAtWarlord: y.d.guardsAtWarlord, peakLive: y.d.peakLive, capS: y.d.capSeconds } : {}),
         ...(o.fingerprint ? { fp: o.fingerprint } : {}) });
       scorable = y.scorable;
@@ -566,29 +581,35 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     return r.rowPass;
   };
   let f = 1;
+  // The run's tick limit once every wave has started is the last wave's t + tail: a rate below this floor loses on the clock with the core standing,
+  // which says nothing about difficulty (and would spend warlord levers), so the searches stop here.
+  const fits = (rateOf: (k: number) => number): boolean => spawnEnd(waves, rateOf) <= lastTOf(m) + tail;
   const sps: Partial<Record<ModeName, SearchResult>> = {};
   const search = (): void => {
     // Pilot: the largest level-wide f over the seeds whose Pilot run meets the Pilot row ("higher rate = harder"; the per-wave caps bound it)
     const fMax = Math.max(1, ...out.map((w) => w.cap / w.seed.r0));
+    const fMin = smallestFit((x) => fits((k) => Math.max(RATE_FLOOR, Math.min(out[k]!.cap, out[k]!.seed.r0 * x))), SCALE_MIN, fMax);
     phaseNow = "pilot";
-    const sp = convergeHold((x) => measure("pilot", x, () => setPilot(JSON.parse(JSON.stringify(m)) as Json, x)), f, SCALE_MIN, fMax, BRACKET_STOP);
-    f = sp.censored === "lo" ? SCALE_MIN : sp.lastWin;
+    // every pass starts from the seed (f 1, the mode seed), never from the previous pass's value: a floor measured on an older file must not stick
+    const sp = convergeHold((x) => measure("pilot", x, () => setPilot(JSON.parse(JSON.stringify(m)) as Json, x)), 1, fMin, fMax, BRACKET_STOP);
+    f = sp.censored === "lo" ? fMin : sp.lastWin;
     setPilot(m, f);
     sps.pilot = sp;
-    scale.pilot = { value: f, seed: 1, max: fMax, censored: sp.censored, points: sp.points };
+    scale.pilot = { value: f, seed: 1, min: fMin, max: fMax, censored: sp.censored, points: sp.points };
     // Cadet and Captain: one rateScale each, searched on their own against their rows (plan 3.4)
     const ms = (m["modes"] ??= {}) as Record<string, Json>;
     const rates = waves.map((w) => Number(w["rate"]));
     for (const mode of ["cadet", "captain"] as ModeName[]) {
       const s0 = modeScaleSeed(out.filter((w) => w.scored).map((w) => ({ mode: w.modeSeed[mode] ?? null, pilot: w.seed.calc })));
       const sMax = Math.max(SCALE_MIN, Math.min(RATE_MAX / Math.max(...rates), ...out.map((w, k) => w.cap / rates[k]!)));
+      const sMin = smallestFit((x) => fits((k) => Math.min(RATE_MAX, rates[k]! * x)), SCALE_MIN, sMax);
       phaseNow = mode;
       const at = (s: number): Json => { (ms[mode] ??= {})["rateScale"] = floor4(s); return m; };
-      const sr = convergeHold((s) => measure(mode, s, () => at(s)), Math.min(sMax, scale[mode]?.value ?? s0), SCALE_MIN, sMax, BRACKET_STOP);
-      const v = sr.censored === "lo" ? SCALE_MIN : sr.lastWin;
+      const sr = convergeHold((s) => measure(mode, s, () => at(s)), s0, sMin, sMax, BRACKET_STOP);
+      const v = sr.censored === "lo" ? sMin : sr.lastWin;
       at(v);
       sps[mode] = sr;
-      scale[mode] = { value: floor4(v), seed: s0, max: sMax, censored: sr.censored, points: sr.points };
+      scale[mode] = { value: floor4(v), seed: s0, min: sMin, max: sMax, censored: sr.censored, points: sr.points };
     }
   };
   // re-run the searches while a lever moved during the last one (earlier points were measured on the older file), at most 3 times
@@ -622,7 +643,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       calls.push(`pad lever at the final rates, round ${round}: ${moved.map((r) => `wave ${r.k} ${r.opened.length ? `opened ${r.opened.join("/")}` : ""}${r.shifted ? ` +${r.shifted} s` : ""}`).join("; ")}; searches re-run`);
       searchAll();
     }
-    for (const md of ["pilot", "cadet", "captain"] as ModeName[]) if (scale[md]?.censored === "lo") warnings.push(md === "pilot" ? `PILOT: no rate scale down to ${SCALE_MIN} meets the Pilot row` : `${md.toUpperCase()}: no rateScale down to ${SCALE_MIN} meets the ${md} row`);
+    for (const md of ["pilot", "cadet", "captain"] as ModeName[]) if (scale[md]?.censored === "lo") warnings.push(md === "pilot" ? `PILOT: no rate scale down to ${r3(scale.pilot!.min)} meets the Pilot row` : `${md.toUpperCase()}: no rateScale down to ${r3(scale[md]!.min)} meets the ${md} row`);
     if (scale.pilot?.censored === "hi") calls.push("Pilot passes with every wave at its cap (the per-wave caps bound the level, not the row)");
     if (prep.steps.length) calls.push(`warlord levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile (${prep.steps.length} steps)`);
     // the mode check at the final values: the same seeds and run caps as the search step (deterministic per seed); re-checked when a lever moved since
