@@ -406,6 +406,9 @@ export interface TuneOptions {
   onWave?: (w: RateWave) => void;
 }
 
+/** One lever step: pile stock added per pile, or seconds added to every wave start from `from` on. `gate`: the gate-held lever's. */
+interface LeverMove { stock: number; seconds: number; from: number; gate: boolean }
+
 export interface RateWave {
   k: number; shape: string; scored: boolean; counter: string | null;
   seed: RateSeed;
@@ -595,6 +598,15 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   let version = 0;
   /** The gate lever's share of prep.stock and prep.seconds. */
   const gated = { stock: 0, seconds: 0 };
+  /** Every lever step taken, oldest first: the S9e give-back walks it backwards. `from` = the first wave a prep step moved. */
+  const moves: LeverMove[] = [];
+  const move = (mv: LeverMove, sign: 1 | -1): void => {
+    if (mv.stock) for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + sign * mv.stock;
+    for (const w of waves.slice(mv.from)) w["t"] = Number(w["t"] ?? 0) + sign * mv.seconds;
+    prep.stock += sign * mv.stock; prep.seconds += sign * mv.seconds;
+    if (mv.gate) { gated.stock += sign * mv.stock; gated.seconds += sign * mv.seconds; }
+  };
+  const take = (mv: LeverMove): void => { move(mv, 1); moves.push(mv); };
   // A mode check lost mostly on the warlord wave: one lever step. Pile stock first when most such runs were short of the missing guards' price, else prep time first.
   const warlordLever = (r: ModeCheck, at: string): boolean => {
     if (wk < 0 || r.rowPass) return false;
@@ -603,14 +615,12 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const wl = r.warlordLoss ?? { poor: 0, time: 0 };
     const stock = (): boolean => {
       if (piles.length === 0 || prep.stock - gated.stock + STOCK_STEP > STOCK_MAX_ADD) return false;
-      for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + STOCK_STEP;
-      prep.stock += STOCK_STEP;
+      take({ stock: STOCK_STEP, seconds: 0, from: 0, gate: false });
       return true;
     };
     const delay = (): boolean => {
       if (prep.seconds - gated.seconds + PREP_STEP_S > PREP_MAX_S) return false;
-      for (const w of waves.slice(wk)) w["t"] = Number(w["t"] ?? 0) + PREP_STEP_S;
-      prep.seconds += PREP_STEP_S;
+      take({ stock: 0, seconds: PREP_STEP_S, from: wk, gate: false });
       return true;
     };
     const which = wl.poor > wl.time ? (stock() ? "stock" : delay() ? "prep" : null) : (delay() ? "prep" : stock() ? "stock" : null);
@@ -626,12 +636,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (above || !h || r.rowPass || !r.pass || !r.capOk || !r.peakOk || r.starPass !== false || h.two < g.star2 || h.three < g.star3) return false;
     let step: string;
     if (piles.length > 0 && gated.stock + STOCK_STEP <= STOCK_MAX_ADD) {
-      for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + STOCK_STEP;
-      gated.stock += STOCK_STEP; prep.stock += STOCK_STEP;
+      take({ stock: STOCK_STEP, seconds: 0, from: 0, gate: true });
       step = `pile stock +${STOCK_STEP} (gate total +${gated.stock} per pile)`;
     } else if (gated.seconds + GATE_PREP_STEP_S <= PREP_MAX_S) {
-      for (const w of waves.slice(h.wave)) w["t"] = Number(w["t"] ?? 0) + GATE_PREP_STEP_S;
-      gated.seconds += GATE_PREP_STEP_S; prep.seconds += GATE_PREP_STEP_S;
+      take({ stock: 0, seconds: GATE_PREP_STEP_S, from: h.wave, gate: true });
       step = `prep +${GATE_PREP_STEP_S} s from wave ${h.wave} (gate total +${gated.seconds} s)`;
     } else return false;
     version++;
@@ -707,6 +715,42 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const above = sp.points.filter(([x, ok]) => !ok && x > val).map(([x]) => rowAt(x));
     return above.length > 0 && above.every((r) => !!r && r.pass && r.starPass !== false && !(r.capOk && r.peakOk));
   };
+  // S9e give-back: the levers fire on search probes, often far below the final rates. At the final rates step them back, newest first, one step at a time,
+  // while every mode row still passes and no counter-pad row turns late. A step that is needed stays and closes its dial (pile stock, or the starts from
+  // that wave); older steps on other dials are still tried. A level with a failing row keeps everything. The rates are not searched again.
+  const latePads = (): string[] => (["cadet", "pilot", "captain"] as ModeName[]).flatMap((md) =>
+    counterPads(md === "pilot" ? m : modeManifest(m, md), c, need, false).filter((r) => !r.ok).map((r) => `${md} wave ${r.k}`));
+  const giveBack = (start: ModeCheck[]): ModeCheck[] => {
+    let rows = start;
+    if (!moves.length || !rows.every((r) => r.rowPass)) return rows;
+    const late = new Set(latePads()), needed = new Set<string>();
+    for (const mv of [...moves].reverse()) {
+      const dial = mv.stock ? "stock" : `starts from wave ${mv.from}`;
+      if (needed.has(dial)) continue;
+      const what = mv.stock ? `pile stock -${mv.stock}` : `prep -${mv.seconds} s from wave ${mv.from}`;
+      move(mv, -1);
+      let why = latePads().find((x) => !late.has(x));
+      if (why) why = `counter pads late (${why})`;
+      const next: ModeCheck[] = [];
+      for (const md of ["pilot", "cadet", "captain"] as ModeName[]) {
+        if (why) break;
+        phaseNow = "giveback";
+        multNow = md === "pilot" ? f : scale[md]!.value;
+        const r = check(m, md);
+        next.push(r);
+        if (!r.rowPass) why = `${md} row fails (${r.wins}/${r.runs})`;
+      }
+      if (why) {
+        move(mv, 1);
+        needed.add(dial);
+        prep.steps.push(`give back: ${what} kept, without it ${why}`);
+      } else {
+        rows = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => next.find((r) => r.mode === md)!);
+        prep.steps.push(`give back: ${what} (total now prep +${prep.seconds} s, stock +${prep.stock} per pile)`);
+      }
+    }
+    return rows;
+  };
   if (o.modes) {
     searchAll();
     const flatModes = (["cadet", "pilot", "captain"] as ModeName[]).filter(flat);
@@ -728,7 +772,6 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     }
     for (const md of ["pilot", "cadet", "captain"] as ModeName[]) if (scale[md]?.censored === "lo") warnings.push(md === "pilot" ? `PILOT: no rate scale down to ${r3(scale.pilot!.min)} meets the Pilot row` : `${md.toUpperCase()}: no rateScale down to ${r3(scale[md]!.min)} meets the ${md} row`);
     if (scale.pilot?.censored === "hi") calls.push("Pilot passes with every wave at its cap (the per-wave caps bound the level, not the row)");
-    if (prep.steps.length) calls.push(`levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile, reward ${prep.rewards?.reduce((a, b) => a + b, 0) ?? 0} (${prep.steps.length} steps)`);
     // the mode check at the final values: the same seeds and run caps as the search step (deterministic per seed); re-checked when a lever moved since
     modes = (["cadet", "pilot", "captain"] as ModeName[]).map((md) => {
       const t = tried.get(`${md}:${md === "pilot" ? f : findKey(tried, md, scale[md]!.value)}`);
@@ -737,6 +780,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       multNow = md === "pilot" ? f : scale[md]!.value;
       return check(m, md);
     });
+    modes = giveBack(modes);
+    if (prep.steps.length) calls.push(`levers: prep +${prep.seconds} s, pile stock +${prep.stock} per pile, reward ${prep.rewards?.reduce((a, b) => a + b, 0) ?? 0} (${prep.steps.length} steps)`);
     for (const x of modes) {
       if (!x.rowPass) warnings.push(`MODE ${x.mode}: row not met (clear ${x.wins}/${x.runs}${x.starPass === false ? ", stars" : ""}${x.capOk ? "" : ", live cap"}${x.peakOk ? "" : ", peak live"})`);
       if (x.guardsUnaffordable > 0) warnings.push(`INCOME: mode ${x.mode} (${x.bot}): ${x.guardsUnaffordable}/${x.runs} runs earned less salvage before the warlord wave than two guards cost (${guardNeed.toFixed(0)})`);

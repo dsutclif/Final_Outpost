@@ -408,3 +408,42 @@ describe("S9d: the reward rows charge nothing before the wave that needs it", ()
     expect(after.filter((w) => w.kind === "guard").length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("S9e: lever give-back at the final rates", () => {
+  const opts = { ...base, modes: true, seedCell: () => ({ lambdaLow: 2, lambdaHigh: 8, flags: [] }), soft: (_m: Loose, k: number) => soft(k, 2), modeMinRuns: 2, modeMaxRuns: 2 };
+  const stockOf = (x: Loose): number => Number((x["entities"] as Loose[]).find((e) => e["id"] === "pile")!["stock"]);
+  const tOf = (x: Loose): number => Number((x["waves"] as Loose[])[3]!["t"]);
+  const top = (x: Loose, mode: string): number => Math.max(...(modeManifest(x, mode as any)["waves"] as Loose[]).map((w) => Number(w["rate"])));
+  /** The seed probe (top rate 4/s) dies on the warlord wave; the final rates are higher. */
+  const lost = (bank: number): StandInRun => ({ won: false, stars: 0, scorable: true, d: { peakLive: 10, capSeconds: 0, waveOfDeath: 3, goalUnmet: false, guardsAtWarlord: 0, econ: [{ earned: 0, spent: 0, bank: 0 }, null, null, { earned: 50, spent: 20, bank }], buys: ["0:tower", "1:tower"] } as any });
+  const gives = (r: ReturnType<typeof tuneDefend>): string[] => (r.prep?.steps ?? []).filter((x) => x.startsWith("give back"));
+
+  it("prep a low probe spent goes back when every row passes without it", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (top(x, mode) >= 6 || tOf(x) >= 350 ? win(3) : lost(100)) });
+    expect(r.prep).toMatchObject({ seconds: 0, stock: 0 });
+    expect(tOf(r.manifest)).toBe(320);
+    expect(r.modes!.every((x) => x.rowPass)).toBe(true);
+    expect(gives(r)).toHaveLength(2);
+  });
+  it("keeps the smallest prep that passes, and the smallest pile stock", () => {
+    const p = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (tOf(x) >= 350 || (top(x, mode) >= 6 && tOf(x) >= 335) ? win(3) : lost(100)) });
+    expect(p.prep).toMatchObject({ seconds: 15, stock: 0 });
+    expect(tOf(p.manifest)).toBe(335);
+    const s = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (stockOf(x) >= 88 || (top(x, mode) >= 6 && stockOf(x) >= 84) ? win(3) : lost(2)) });
+    expect(s.prep).toMatchObject({ seconds: 0, stock: 4 });
+    expect(stockOf(s.manifest)).toBe(84);
+    expect(s.modes!.every((x) => x.rowPass)).toBe(true);
+  });
+  it("the gate-held lever's stock goes back too", () => {
+    const gateLost: StandInRun = { won: true, stars: 2, scorable: true, gateBreakWave: 1 };
+    const r = tuneDefend(level(), content, { ...opts, standIn: (x, mode) => (top(x, mode) >= 6 || stockOf(x) >= 88 ? win(3) : gateLost) });
+    expect(r.prep).toMatchObject({ seconds: 0, stock: 0 });
+    expect(stockOf(r.manifest)).toBe(80);
+    expect(gives(r)).toHaveLength(2);
+  });
+  it("a level with a failing row keeps every lever", () => {
+    const r = tuneDefend(level(), content, { ...opts, standIn: () => lost(100) });
+    expect(r.prep).toMatchObject({ seconds: PREP_MAX_S, stock: STOCK_MAX_ADD });
+    expect(gives(r)).toEqual([]);
+  });
+});
