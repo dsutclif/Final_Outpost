@@ -174,6 +174,8 @@ export const DROPS: Record<string, number> = { creature: 3, raider_humanoid: 4, 
 export interface RunCfg {
   m: LevelModel; fit: Fit; skill: number; option: Option;
   /** guards bought at level start (stand-in: guards first) */ g0: number;
+  /** S9d, passed to buildWants: the first wave whose counter build is wanted (default 0), and the guards every guard wave wants at least (default 0). */
+  buildFrom?: number; minGuards?: number;
   bank0: number; path: Path; chain: Record<Path, ChainOut>; padDistU: number; settlerInsideTicks: number; admitTicks: number;
   /** kill -> pickup lag in seconds: ONE value for all levels (pooled median of the measured lags, tools/rates-s5-tables.ts incomeRule) */ lagS: number;
   /** share of the drops the commander collects (default 1): the income haircut. One value for all levels; the measured 42-76% never-picked are the last wave's drops (the run ends first), see S5-REPORT.md */ pickShare?: number;
@@ -213,12 +215,13 @@ const gateArrivalS = (m: LevelModel, wave: Wave, att: string): number => (m.inp.
 
 export interface Want { kind: "guard" | "tower" | "drone"; item: string; padId: string; wave: number; needBy: number }
 /** The build under the right-counter plan, wave by wave (S4's need): towers by prefix of towerOrder for raider waves, the drone bay for swarm waves, guards (beyond the `g0` bought at the start) for warlord waves. */
-export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0): { wants: Want[]; guardNeed: number[] } {
+export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0, o: { buildFrom?: number; minGuards?: number } = {}): { wants: Want[]; guardNeed: number[] } {
   const wants: Want[] = [], guardNeed: number[] = [], tiers = m.towers.map(() => 0); let bay = false, planned = g0, guards = g0;
   const ws = m.cp.manifest.waves as { t: number }[];
   ws.forEach((w0, wi) => {
     const wave = waveOf(m, wi), right = rightOf(wave), t0 = w0.t, head = wave.counts[0]?.[0] ?? "raider_humanoid";
     guardNeed[wi] = 0;
+    if (wi < (o.buildFrom ?? 0)) return;
     if (right === "tower") {
       const need = needOf(m, fit, skill, wave, "tower", planned);
       for (const pu of towerOrder(m, fit, wave, planned).slice(0, need.units)) {
@@ -229,7 +232,7 @@ export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0): { wa
     } else if (right === "drone" && m.dronePadId && !bay) {
       if (needOf(m, fit, skill, wave, "drone", planned).feasible) { bay = true; planned++; wants.push({ kind: "drone", item: m.dronePadId, padId: m.dronePadId, wave: wi, needBy: t0 + gateArrivalS(m, wave, head) }); }
     } else if (right === "guard" && m.guardPadId) {
-      const need = Math.min(needOf(m, fit, skill, wave, "guard", planned).units, m.caps.guard); guardNeed[wi] = need;
+      const need = Math.min(Math.max(needOf(m, fit, skill, wave, "guard", planned).units, o.minGuards ?? 0), m.caps.guard); guardNeed[wi] = need;
       for (; guards < need; guards++) { planned++; wants.push({ kind: "guard", item: m.guardPadId, padId: m.guardPadId, wave: wi, needBy: t0 + gateArrivalS(m, wave, head) }); }
     }
   });
@@ -243,7 +246,7 @@ export function buildWants(m: LevelModel, fit: Fit, skill: number, g0 = 0): { wa
  * the hire price is paid in full from scrap on hand before the trip. */
 export function runLevel(cfg: RunCfg): LevelRun {
   const { m, fit, skill } = cfg, dt = 0.05, ws = m.cp.manifest.waves as { t: number }[], waves = ws.map((_, i) => waveOf(m, i));
-  const { wants, guardNeed } = cfg.build === false ? { wants: [] as Want[], guardNeed: ws.map(() => 0) } : buildWants(m, fit, skill, cfg.g0);
+  const { wants, guardNeed } = cfg.build === false ? { wants: [] as Want[], guardNeed: ws.map(() => 0) } : buildWants(m, fit, skill, cfg.g0, cfg);
   const gpad = m.guardPadId!, hpFull = m.pt.units.find((u) => u.kind === "guard")?.hp ?? 15, shots = cfg.fire !== "continuous";
   // continuous fire drains a pool (the damage before the felling hit); discrete shots fell a guard at its hp
   const hp0 = shots ? hpFull : poolHp(hpFull, Math.max(1, ...m.pt.rows.filter((r) => r.unit === "guard" && r.absorbed.targeted).map((r) => r.absorbed.shotLanded)));

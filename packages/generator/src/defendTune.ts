@@ -173,6 +173,8 @@ export interface ModeCheck {
   /** S9b: runs lost on the warlord wave with fewer than GOAL_GUARDS guards standing when it came: `poor` = the bank at that wave's start was below the
    * missing guards at their grown price (pile stock is the lever), `time` = it was not (prep time is the lever). Optional: fixtures may leave it out. */
   warlordLoss?: { poor: number; time: number };
+  /** S9d: won runs that lost the gate_held star (absent: none): the star shares had the gate held, and the wave that most often broke it first. */
+  gate?: { runs: number; two: number; three: number; wave: number };
 }
 
 /** A fingerprint mismatch: the record was measured on other code or content (stale). Keys missing on either side do not count. */
@@ -313,6 +315,8 @@ export const PREP_STEP_S = 15;
 export const PREP_MAX_S = 60;
 export const STOCK_STEP = 4;
 export const STOCK_MAX_ADD = 16;
+/** S9d gate-held lever: prep seconds per step. It adds pile stock (STOCK_STEP) first, then prep, and has its own STOCK_MAX_ADD and PREP_MAX_S, apart from the warlord levers'. */
+export const GATE_PREP_STEP_S = 10;
 /** Pre-mortem 3 (S9-plan): when a mode's clear rate is flat in rate (the search is bounded by the live cap, not the row), the target is the largest rate with peak live under this. */
 export const FLAT_PEAK_LIVE = 150;
 /** S9b: the pad lever re-runs at the final rates (then the searches re-run) at most this many rounds; each round repeats counterPads until no pad opens and no wave moves. */
@@ -363,7 +367,8 @@ export function rewardShortfalls(n: number, runs: (add: number[]) => RewardRun[]
 export function modeManifest(m: Json, mode: ModeName): Json { return applyModeOverlay(m, mode); }
 
 /** One stand-in run as the mode rows read it. */
-export interface StandInRun { won: boolean; stars: number; scorable: boolean; d?: DefendRecord; /** The run ended on its tick limit with the core standing. */ timeout?: boolean }
+export interface StandInRun { won: boolean; stars: number; scorable: boolean; d?: DefendRecord; /** The run ended on its tick limit with the core standing. */ timeout?: boolean;
+  /** S9d: a won run that lost the gate_held star, and the wave in which the first barrier broke (0-based). */ gateBreakWave?: number }
 
 export interface TuneOptions {
   /** Affordability gate on by default (sets the pile stock); false = leave the level's pile stock alone. */
@@ -525,13 +530,17 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const guardBase = (m["entities"] as Json[]).filter((e) => e["type"] === "pad.hire" && e["role"]?.["role"] === "role.defender").map(salvage).sort((a, b) => a - b)[0] ?? 0;
   let phaseNow = "", multNow = 1;
   const standIn = o.standIn ?? ((x: Json, mode: ModeName, sd: number): StandInRun => {
-    const y = playBot(modeManifest(x, mode), PROFILES[MODE_GRID[mode].bot]!, sd, { maxTicks: Math.round((lastTOf(x) + tail) * TPS), content: c });
-    return { won: y.won, stars: y.stars, scorable: y.objectives.length > 0, timeout: y.reason === "budget" && !y.won && !y.defend?.goalUnmet, ...(y.defend ? { d: y.defend } : {}) };
+    let wave = 0, broke = -1;
+    const y = playBot(modeManifest(x, mode), PROFILES[MODE_GRID[mode].bot]!, sd, { maxTicks: Math.round((lastTOf(x) + tail) * TPS), content: c,
+      onTick: (_st, _b, evs) => { for (const e of evs) { if (e.t === "wave_started") wave = e.idx; else if (e.t === "barrier_broken" && broke < 0) broke = wave; } } });
+    const gateLost = y.won && y.objectives.some((q) => q.kind === "gate_held" && !q.done);
+    return { won: y.won, stars: y.stars, scorable: y.objectives.length > 0, ...(gateLost ? { gateBreakWave: Math.max(0, broke) } : {}), timeout: y.reason === "budget" && !y.won && !y.defend?.goalUnmet, ...(y.defend ? { d: y.defend } : {}) };
   });
   const check = (x: Json, mode: ModeName): ModeCheck => {
     const g = MODE_GRID[mode];
     let two = 0, three = 0, scorable = false, reached = 0, guards2 = 0, peak = 0, capS = 0, goalUnmet = 0, guardsUnaffordable = 0, poor = 0, time = 0;
-    const deaths: number[] = [];
+    const deaths: number[] = [], breaks: number[] = [];
+    let gated = 0, gatedTwo = 0, gatedThree = 0;
     const r = rateVs((sd) => {
       const t = Date.now();
       const y = standIn(x, mode, sd);
@@ -541,6 +550,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       scorable = y.scorable;
       if (y.won && y.stars >= 2) two++;
       if (y.won && y.stars >= 3) three++;
+      if (y.won && y.gateBreakWave !== undefined) {
+        gated++; breaks[y.gateBreakWave] = (breaks[y.gateBreakWave] ?? 0) + 1;
+        if (y.stars === 1) gatedTwo++;
+        if (y.stars === 2) gatedThree++;
+      }
       const d = y.d;
       if (d) {
         if (d.guardsAtWarlord >= 0) { reached++; if (d.guardsAtWarlord >= 2) guards2++; }
@@ -564,9 +578,11 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const stars = { two: two / r.n, three: three / r.n, scorable };
     const starPass = !starRows || !scorable ? null : stars.two >= g.star2 && stars.three >= g.star3;
     const capOk = capS / r.n <= CAP_SECONDS[mode] + 1e-9, peakOk = peak <= peakMax;
+    const worst = Math.max(0, ...Array.from(breaks, (n) => n ?? 0));
+    const gateInfo = gated ? { gate: { runs: gated, two: (two + gatedTwo) / r.n, three: (three + gatedThree) / r.n, wave: breaks.indexOf(worst) } } : {};
     return { mode, bot: g.bot, wins: r.wins, runs: r.n, rate: r.rate, target: g.clear, pass: r.pass, decided: r.decided, stars, starPass, capOk, peakOk,
       rowPass: r.pass && starPass !== false && capOk && peakOk,
-      warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, guardsUnaffordable, peakLive: peak, capSeconds: capS / r.n, warlordLoss: { poor, time } };
+      warlord: { reached, guards2 }, deaths: Array.from(deaths, (n) => n ?? 0), goalUnmet, guardsUnaffordable, peakLive: peak, capSeconds: capS / r.n, warlordLoss: { poor, time }, ...gateInfo };
   };
   const scale: TuneResult["scale"] = {};
   let modes: ModeCheck[] | undefined;
@@ -577,6 +593,8 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   const padRounds: CounterPadRow[][] = [];
   /** Bumps whenever a lever or the peak bound changes what a row measures; rows cached from an older version are re-checked. */
   let version = 0;
+  /** The gate lever's share of prep.stock and prep.seconds. */
+  const gated = { stock: 0, seconds: 0 };
   // A mode check lost mostly on the warlord wave: one lever step. Pile stock first when most such runs were short of the missing guards' price, else prep time first.
   const warlordLever = (r: ModeCheck, at: string): boolean => {
     if (wk < 0 || r.rowPass) return false;
@@ -584,13 +602,13 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (dw === 0 || 2 * dw < lost) return false;
     const wl = r.warlordLoss ?? { poor: 0, time: 0 };
     const stock = (): boolean => {
-      if (piles.length === 0 || prep.stock + STOCK_STEP > STOCK_MAX_ADD) return false;
+      if (piles.length === 0 || prep.stock - gated.stock + STOCK_STEP > STOCK_MAX_ADD) return false;
       for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + STOCK_STEP;
       prep.stock += STOCK_STEP;
       return true;
     };
     const delay = (): boolean => {
-      if (prep.seconds + PREP_STEP_S > PREP_MAX_S) return false;
+      if (prep.seconds - gated.seconds + PREP_STEP_S > PREP_MAX_S) return false;
       for (const w of waves.slice(wk)) w["t"] = Number(w["t"] ?? 0) + PREP_STEP_S;
       prep.seconds += PREP_STEP_S;
       return true;
@@ -599,6 +617,25 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     if (!which) return false;
     version++;
     prep.steps.push(`${at}: ${dw}/${r.runs} runs lost on the warlord wave (${wl.poor} short of the missing guards' price, ${wl.time} not) -> ${which === "stock" ? `pile stock +${STOCK_STEP} (total +${prep.stock} per pile)` : `prep +${PREP_STEP_S} s (total +${prep.seconds} s)`}`);
+    return true;
+  };
+  // S9d: a row that clears and fails its stars only because the gate broke gets pile stock, then prep before the wave that breaks it, before its rate goes down.
+  // Only at or below the mode's seed: a probe above it asks whether the rate can go higher, and must not spend levers to get there.
+  const gateLever = (r: ModeCheck, at: string, above: boolean): boolean => {
+    const h = r.gate, g = MODE_GRID[r.mode];
+    if (above || !h || r.rowPass || !r.pass || !r.capOk || !r.peakOk || r.starPass !== false || h.two < g.star2 || h.three < g.star3) return false;
+    let step: string;
+    if (piles.length > 0 && gated.stock + STOCK_STEP <= STOCK_MAX_ADD) {
+      for (const p of piles) p["stock"] = Number(p["stock"] ?? pileDef) + STOCK_STEP;
+      gated.stock += STOCK_STEP; prep.stock += STOCK_STEP;
+      step = `pile stock +${STOCK_STEP} (gate total +${gated.stock} per pile)`;
+    } else if (gated.seconds + GATE_PREP_STEP_S <= PREP_MAX_S) {
+      for (const w of waves.slice(h.wave)) w["t"] = Number(w["t"] ?? 0) + GATE_PREP_STEP_S;
+      gated.seconds += GATE_PREP_STEP_S; prep.seconds += GATE_PREP_STEP_S;
+      step = `prep +${GATE_PREP_STEP_S} s from wave ${h.wave} (gate total +${gated.seconds} s)`;
+    } else return false;
+    version++;
+    prep.steps.push(`${at}: GATE ${h.runs}/${r.runs} won runs broke the gate, mostly on wave ${h.wave} -> ${step}`);
     return true;
   };
   // S9c: stand-ins that lose on income (the INCOME condition) get the wave reward before their rate goes down; computed once, from the calculator
@@ -619,10 +656,10 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
   };
   const tried = new Map<string, { r: ModeCheck; v: number }>();
   // one search point: the row, with warlord lever steps, then the reward lever, until it passes or the levers are spent ("prep never makes a level harder" is assumed, not checked)
-  const measure = (mode: ModeName, v: number, build: () => Json): boolean => {
+  const measure = (mode: ModeName, v: number, seed: number, build: () => Json): boolean => {
     multNow = v;
     let r = check(build(), mode);
-    while (!r.rowPass && (warlordLever(r, `${mode} x${r3(v)}`) || rewardLever(r, `${mode} x${r3(v)}`, build()))) r = check(build(), mode);
+    while (!r.rowPass && (gateLever(r, `${mode} x${r3(v)}`, v > seed + 1e-4) || warlordLever(r, `${mode} x${r3(v)}`) || rewardLever(r, `${mode} x${r3(v)}`, build()))) r = check(build(), mode);
     tried.set(`${mode}:${v}`, { r, v: version });
     return r.rowPass;
   };
@@ -637,7 +674,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
     const fMin = smallestFit((x) => fits((k) => Math.max(RATE_FLOOR, Math.min(out[k]!.cap, out[k]!.seed.r0 * x))), SCALE_MIN, fMax);
     phaseNow = "pilot";
     // every pass starts from the seed (f 1, the mode seed), never from the previous pass's value: a floor measured on an older file must not stick
-    const sp = convergeHold((x) => measure("pilot", x, () => setPilot(JSON.parse(JSON.stringify(m)) as Json, x)), 1, fMin, fMax, BRACKET_STOP);
+    const sp = convergeHold((x) => measure("pilot", x, 1, () => setPilot(JSON.parse(JSON.stringify(m)) as Json, x)), 1, fMin, fMax, BRACKET_STOP);
     f = sp.censored === "lo" ? fMin : sp.lastWin;
     setPilot(m, f);
     sps.pilot = sp;
@@ -651,7 +688,7 @@ export function tuneDefend(manifest: unknown, c: Content, o: TuneOptions = {}): 
       const sMin = smallestFit((x) => fits((k) => Math.min(RATE_MAX, rates[k]! * x)), SCALE_MIN, sMax);
       phaseNow = mode;
       const at = (s: number): Json => { (ms[mode] ??= {})["rateScale"] = floor4(s); return m; };
-      const sr = convergeHold((s) => measure(mode, s, () => at(s)), s0, sMin, sMax, BRACKET_STOP);
+      const sr = convergeHold((s) => measure(mode, s, s0, () => at(s)), s0, sMin, sMax, BRACKET_STOP);
       const v = sr.censored === "lo" ? sMin : sr.lastWin;
       at(v);
       sps[mode] = sr;
