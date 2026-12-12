@@ -37,7 +37,7 @@ describe("wave reward (S9b)", () => {
     for (const d of rw) { expect(d.pos.x).toBeGreaterThanOrEqual(wb.x0); expect(d.pos.x).toBeLessThanOrEqual(wb.x1); expect(d.pos.y).toBeGreaterThanOrEqual(wb.y0); expect(d.pos.y).toBeLessThanOrEqual(wb.y1); }
     // along the route: each piece's position as a share of the route (0 = lane entry, 1 = gate face), in drop order
     expect(sides.length).toBe(1);
-    const { from, to } = rewardRoute(st, cp, sides[0] as any);
+    const { from, to } = rewardRoute(st as any, cp as any, sides[0] as any);
     const vx = to.x - from.x, vy = to.y - from.y, L2 = vx * vx + vy * vy;
     expect(L2).toBeGreaterThan(0);
     const u = rw.map((d) => ((d.pos.x - from.x) * vx + (d.pos.y - from.y) * vy) / L2);
