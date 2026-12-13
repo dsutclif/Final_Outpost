@@ -1,5 +1,6 @@
 import { CONTENT_VERSION } from "@fo/content";
-import { ENGINE_VERSION, type SimEvent, type State } from "@fo/sim";
+import { ENGINE_VERSION, type Input, type Sim, type SimEvent, type State } from "@fo/sim";
+import { Recorder, type StartInfo } from "@fo/sim/records";
 import { createShape, shapeResult, shapeTick, type ShapeAcc } from "@fo/bots/shape";
 import type { NewPlayer, TelemetryEvent, TelemetryKind } from "./save.js";
 
@@ -7,7 +8,11 @@ import type { NewPlayer, TelemetryEvent, TelemetryKind } from "./save.js";
 // with its play shape (still time, walking, repeats, reward gaps; the same measure the review bots
 // use) and its frame times. Nothing here reads anything personal.
 
-export interface ReportSink { record(e: TelemetryEvent): Promise<void> }
+export interface ReportSink { record(e: TelemetryEvent, settleMs?: number): Promise<void> }
+
+/** The play-record heartbeat, and how long a chunk may wait for company before it is posted. */
+export const BEAT_MS = 5000;
+const REC_SETTLE_MS = 15_000;
 
 /** Frames longer than this count as long (a visible hitch). */
 export const LONG_FRAME_MS = 50;
@@ -24,15 +29,51 @@ export class Reporter {
   /** The attempt the result card is showing, for its rating. */
   private ended: { levelId: string; attempt: number; outcome: string } | null = null;
   private errors = 0;
+  /** Play records of the running attempt (outpost-ops#537). */
+  private rec: { r: Recorder; levelId: string; attempt: number; seq: number; timer: ReturnType<typeof setInterval> } | null = null;
+  private hidden = false;
 
   constructor(private readonly sink: ReportSink, private readonly ids: () => { install: string; np: NewPlayer | null }, private readonly build: string) {}
 
-  emit(kind: TelemetryKind, fields: Record<string, unknown> = {}): void {
+  emit(kind: TelemetryKind, fields: Record<string, unknown> = {}, settleMs?: number): void {
     const { install, np } = this.ids();
     void this.sink.record({
       ...fields, v: 2, kind, ts: Date.now(), install, session: this.session, build: this.build,
       engine: ENGINE_VERSION, content: CONTENT_VERSION, np: np === "skip" ? null : np,
-    });
+    }, settleMs);
+  }
+
+  /** Start the play records of an attempt on its fresh sim; they run until `levelEnd`. */
+  startRecords(levelId: string, sim: Sim, info: StartInfo): void {
+    this.stopRecords();
+    const run = randomId();
+    const r = new Recorder(sim, { session: this.session, run, level: levelId, build: this.build, engine: ENGINE_VERSION, content: CONTENT_VERSION, src: "player" }, info);
+    const rec = { r, levelId, attempt: info.attempt ?? 0, seq: 0, timer: setInterval(() => { if (this.hidden) return; r.beat(); this.sendRecords(); }, BEAT_MS) };
+    this.rec = rec;
+    this.sendRecords();
+  }
+
+  drag(on: boolean): void { this.rec?.r.drag(on); }
+
+  /** The page was hidden (send what there is at once: it may not come back) or shown. */
+  visibility(hidden: boolean): void {
+    this.hidden = hidden;
+    this.rec?.r.visibility(hidden);
+    this.sendRecords(hidden ? 0 : undefined);
+  }
+
+  private sendRecords(settleMs: number = REC_SETTLE_MS): void {
+    const c = this.rec, data = c?.r.drain();
+    if (c && data) this.emit("rec", { levelId: c.levelId, attempt: c.attempt, run: c.r.meta.run, seq: c.seq++, data }, settleMs);
+  }
+
+  private stopRecords(end?: { outcome: string; reason: string }): void {
+    const c = this.rec;
+    if (!c) return;
+    if (end) c.r.end(end.outcome, end.reason);
+    this.sendRecords(end ? 0 : undefined);
+    clearInterval(c.timer);
+    this.rec = null;
   }
 
   levelStart(levelId: string, attempt: number, tag?: { mode: string; version: string }): void {
@@ -41,7 +82,8 @@ export class Reporter {
     this.emit("level_start", { levelId, attempt, ...(tag ?? {}) });
   }
 
-  tick(state: State, events: readonly SimEvent[]): void {
+  tick(state: State, events: readonly SimEvent[], input?: Input): void {
+    if (input) this.rec?.r.tick(events, input);
     const c = this.cur;
     if (!c) return;
     shapeTick(c.shape, state, events);
@@ -51,6 +93,7 @@ export class Reporter {
 
   /** One rendered frame while the level is being played. */
   frame(ms: number): void {
+    this.rec?.r.frame(ms);
     const c = this.cur;
     if (!c || !(ms > 0) || c.frames.length >= MAX_FRAMES) return;
     c.frames.push(ms);
@@ -58,6 +101,7 @@ export class Reporter {
   }
 
   levelEnd(end: AttemptEnd): void {
+    this.stopRecords(end);
     const c = this.cur;
     if (!c) return;
     this.cur = null;

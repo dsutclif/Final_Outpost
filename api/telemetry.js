@@ -9,7 +9,7 @@
 //   SUPABASE_SECRET_KEY   the project's secret key (sb_secret_…), or its legacy service_role key
 // Without them it answers 503 and the game keeps its events queued on the device.
 
-export const KINDS = new Set(["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error"]);
+export const KINDS = new Set(["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec"]);
 export const MAX_EVENTS = 200;
 export const MAX_BYTES = 64 * 1024;
 const MAX_STR = 200;
@@ -17,6 +17,17 @@ const MAX_KEYS = 40;
 const ID_LONG = /^[A-Za-z0-9_-]{8,64}$/;
 const SESSION = /^[A-Za-z0-9_-]{1,64}$/;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+/** A play-record chunk (kind "rec", packages/sim/src/records.ts): nested, but only numbers, flags and id-like strings. */
+const REC_STR = /^[A-Za-z0-9._:#\/>+-]{0,80}$/;
+function okRec(v, depth = 0) {
+  if (v === null || typeof v === "boolean") return true;
+  if (typeof v === "number") return Number.isFinite(v);
+  if (typeof v === "string") return REC_STR.test(v);
+  if (depth >= 5) return false;
+  if (Array.isArray(v)) return v.length <= 5000 && v.every((x) => okRec(x, depth + 1));
+  return plain(v) && Object.entries(v).every(([k, x]) => KEY.test(k) && okRec(x, depth + 1));
+}
+
 /** Events one install may send per instance per 10 minutes (best effort: instances do not share it). */
 const RATE = 1000;
 const WINDOW_MS = 10 * 60 * 1000;
@@ -61,6 +72,7 @@ const STRINGS = {
   session: { tier: "id", platform: "id", browser: "id" },
   level_start: { levelId: "id" },
   level_end: { levelId: "id", outcome: "id", reason: "id" },
+  rec: { levelId: "id", run: "id" },
   rating: { levelId: "id", outcome: "id", thumb: "thumb", chips: "id" },
   play_shape: { levelId: "id", outcome: "id" },
   perf: { levelId: "id", outcome: "id", worstAfter: "id" },
@@ -99,7 +111,7 @@ export function validate(body) {
     if (typeof e.ts !== "number" || typeof e.install !== "string" || !ID_LONG.test(e.install) || typeof e.session !== "string" || !SESSION.test(e.session)) return { error: `event ${i}: missing ts/install/session` };
     const ks = Object.keys(e);
     if (ks.length > MAX_KEYS) return { error: `event ${i}: too many fields` };
-    for (const k of ks) if (!KEY.test(k) || !okValue(e[k])) return { error: `event ${i}: bad field ${k.slice(0, 40)}` };
+    for (const k of ks) if (!KEY.test(k) || !(e.kind === "rec" && k === "data" ? plain(e[k]) && okRec(e[k]) : okValue(e[k]))) return { error: `event ${i}: bad field ${k.slice(0, 40)}` };
   }
   return { events: events.map(clean) };
 }

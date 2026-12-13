@@ -65,7 +65,7 @@ export interface Settings {
 
 export type NewPlayer = "new" | "returning" | "skip";
 
-export const TELEMETRY_KINDS = ["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error"] as const;
+export const TELEMETRY_KINDS = ["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec"] as const;
 export type TelemetryKind = (typeof TELEMETRY_KINDS)[number];
 
 /** One play-data event (docs/review/CONTRACT.md §1). Rows from before v2 have no `v` and are never sent. */
@@ -187,7 +187,9 @@ class IdbStore implements SaveStore {
     const tx = this.db.transaction("telemetry", "readwrite");
     for (const s of seqs) {
       const row = await tx.store.get(s);
-      if (row) await tx.store.put({ ...row, sent: true });
+      // play records are bulky and only the upload wants them: gone once sent
+      if (row?.kind === "rec") await tx.store.delete(s);
+      else if (row) await tx.store.put({ ...row, sent: true });
     }
     await tx.done;
   }

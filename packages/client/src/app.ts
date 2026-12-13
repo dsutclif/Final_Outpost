@@ -220,6 +220,7 @@ export class App {
     this.haptics = new Haptics((ms) => this.platform.haptic(ms));
     this.input = new InputController(this.el.stage);
     this.input.onTap = (x, y) => this.inspectAt(x, y);
+    this.input.onDrag = (on) => this.reporter?.drag(on);
     // the first touch on the level-start overview starts play
     this.el.stage.addEventListener("pointerdown", () => { const o = this.session?.overview; if (o && !o.go && this.screen === "playing") { o.go = true; this.el.tapstart.hidden = true; } }, { passive: true });
     this.hud = new GoalHud({ heat: $(root, "#heatRail"), walls: $(root, "#wallRail"), goals: this.el.goals, cash: $(root, "#cash"), cashN: $(root, "#cash b"), scrap: $(root, "#scrapChip"), scrapN: $(root, "#scrapChip b"), bubble: $(root, "#gbubble"), frost: $(root, "#frost") });
@@ -333,6 +334,7 @@ export class App {
     if (this.hidden === hidden) return;
     this.hidden = hidden;
     this.reporter?.emit("lifecycle", { what: hidden ? "hidden" : "visible", screen: this.screen });
+    this.reporter?.visibility(hidden);
     if (hidden) { this.input.release(); this.synth.suspend(); this.title?.stop(); }
     else { this.last = performance.now(); this.session?.stepper.reset(); this.synth.resume(); if (this.screen === "title") this.title?.start(); }
   }
@@ -942,13 +944,15 @@ export class App {
     };
     this.attachRenderer(this.session, renderer);
     if (!this.session) return;
+    const attempt = (this.progress.tries[meta.id] ?? 0) + 1;
+    this.reporter?.levelStart(meta.id, attempt, { mode, version });
+    this.reporter?.startRecords(meta.id, sim, { attempt, mode, version, timeTarget: this.settings.timeTargetPct, ...(retryFrom ? { startAt: [retryFrom[0], retryFrom[1]] as [number, number] } : {}) });
     if (TEST_BUILD) {
       this.session.stepper.speed = this.testSpeed;
       // ?wave=N: a defend level opens with the bot's build-up played, at the tick wave N starts (story levels keep their beats)
       const want = startWaveParam(location.search);
       if (want !== null && !this.skin.story?.levels[meta.id]) this.skipToWave(this.session, want);
     }
-    this.reporter?.levelStart(meta.id, (this.progress.tries[meta.id] ?? 0) + 1, { mode, version });
     this.startGuide(this.session);
     this.progress.current = meta.id;
     void this.deps.store.setProgress(this.progress);
@@ -1443,7 +1447,7 @@ export class App {
 
   private stepOnce(s: Session, input: { dx: number; dy: number }): void {
     const events = s.sim.step(input);
-    this.reporter?.tick(s.sim.state, events);
+    this.reporter?.tick(s.sim.state, events, input);
     for (const e of events) this.handleEvent(s, e);
     s.director?.afterTick(s.sim.state);
     if (!s.ended && !s.deadEndAsked && mainGoalDead(s.sim.state, s.sim.compiled)) this.askDeadEnd(s);

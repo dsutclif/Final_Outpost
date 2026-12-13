@@ -62,6 +62,8 @@ export function readBatches(dir: string, sinceMs = 0): ReadResult {
     try { body = JSON.parse(readFileSync(file, "utf8")); } catch { res.badFiles.push(file); continue; }
     if (!isObj(body) || body["v"] !== 2 || !Array.isArray(body["events"])) { res.badFiles.push(file); continue; }
     for (const raw of body["events"] as unknown[]) {
+      // play records (outpost-ops#537) are read by the ops pull script, not by this report
+      if (isObj(raw) && raw["kind"] === "rec") continue;
       const e = checkEvent(raw);
       if (!e) { res.badEvents++; continue; }
       if (e.ts < sinceMs) continue;
