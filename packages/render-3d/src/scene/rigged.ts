@@ -47,6 +47,9 @@ export interface RigState {
   lying?: boolean;
   /** Shot down where it stood: the fall plays once and holds; clearing it plays the get-up (files with both clips). */
   down?: boolean;
+  /** Playback rates of the fall and the get-up (1 = as authored): a short knock-down plays both faster. */
+  fallRate?: number;
+  getupRate?: number;
   /** A staged moment: this `clips` key plays once from its start and holds its last frame (renderer fallTick). */
   once?: string;
 }
@@ -308,7 +311,7 @@ export class Rigged {
     inst.root.scale.setScalar(scale * h);
     const frozen = !!s.frozen, lying = !!s.lying && !frozen;
     if (frozen !== inst.ice) this.setIce(inst, frozen);
-    if (!frozen && (s.down || inst.down) && this.downStep(inst, e, !!s.down)) return;
+    if (!frozen && (s.down || inst.down) && this.downStep(inst, e, s)) return;
     inst.root.rotation.set(0, yaw + inst.yawOff, 0, "YXZ"); // a get-up that just ended set the turn
     const onceName = !frozen && s.once ? e.clips?.[s.once] : undefined, onceAct = onceName ? inst.actions.get(onceName) : undefined;
     if (onceName && onceAct) {
@@ -399,25 +402,26 @@ export class Rigged {
    * Shot down: the fall once (held on its last frame), then the get-up once when `down` clears. True while this
    * owns the pose; false once the get-up has ended (the normal clips take over, from the turned stance).
    */
-  private downStep(i: Inst, e: MeshyEntry, down: boolean): boolean {
+  private downStep(i: Inst, e: MeshyEntry, s: RigState): boolean {
     const c = e.clips ?? {};
     const fall = c["fall"] ? i.actions.get(c["fall"]) : undefined, getup = c["getup"] ? i.actions.get(c["getup"]) : undefined;
     if (!fall || !getup || i.legs) { i.down = 0; return false; }
     if (i.still) i.still = false;
     i.mixer.timeScale = 1;
-    const once = (a: AnimationAction, fade: number): void => {
+    const once = (a: AnimationAction, fade: number, rate: number): void => {
       a.setLoop(LoopOnce, 1);
       a.clampWhenFinished = true;
       const prev = i.actions.get(i.current);
       a.reset().play();
+      a.timeScale = rate;
       if (prev && prev !== a) a.crossFadeFrom(prev, fade, false);
       i.current = a.getClip().name;
     };
-    if (down) {
-      if (i.down !== 1) { once(fall, FALL_FADE); i.down = 1; i.yawOff = 0; }
+    if (s.down) {
+      if (i.down !== 1) { once(fall, FALL_FADE, s.fallRate ?? 1); i.down = 1; i.yawOff = 0; }
       return true;
     }
-    if (i.down === 1) { once(getup, 0); i.down = 2; return true; }
+    if (i.down === 1) { once(getup, 0, s.getupRate ?? 1); i.down = 2; return true; }
     // getting up: until the clip has played through
     if (getup.isRunning() && getup.time < getup.getClip().duration - 1e-3) return true;
     i.down = 0;

@@ -54,6 +54,8 @@ import { disposeGeo, getAnchor, mesh, model, type BuildCtx, type Model } from ".
 import { createBuildCtx, disposeBuildCtx } from "./assets/context.js";
 import { buildTurret } from "./assets/buildings.js";
 import { markOccluder } from "./materials.js";
+import { commanderFall } from "./commanderFall.js";
+import { GuardCorpses } from "./guardCorpses.js";
 import { converterCue, padPulse } from "./converterCue.js";
 import { PAD_FILL_STEPS, padFillStep, padPinFillKey } from "./padring.js";
 import { FALL_CAM_IN, FALL_CAM_OUT, FALL_LEAD, FALL_PITCH, FALL_ZOOM, ROLL_S, helmetMiddle, rollPose, wearHelmet, type Pose } from "./scene/fallstage.js";
@@ -465,6 +467,7 @@ export class Renderer3D implements Renderer {
   private acts = new Map<string, { act: string; until: number; at?: V }>();
   /** Guards shot down in the field (rigged fall and get-up): the spot and facing they fell with, held until they stand. */
   private fallen = new Map<string, { x: number; y: number; yaw: number }>();
+  private corpses = new GuardCorpses<{ key: string; id: string; rig: MeshyEntry; x: number; y: number; yaw: number; scale: number }>();
   /** Stood up again: how far the drawn guard still trails where the sim has it (world units); it runs to close it. */
   private catchUp = new Map<string, V>();
   /** Operator spots of the converters running this frame (world), with the machine they face. */
@@ -845,7 +848,7 @@ export class Renderer3D implements Renderer {
     this.kneelStage?.helmet?.removeFromParent();
     this.kneelLight?.removeFromParent(); this.kneelLight = null;
     this.spotKey?.removeFromParent(); this.spotRim?.removeFromParent(); this.spotKey = this.spotRim = null;
-    this.kneelStage = null; this.pickupModel = null;
+    this.kneelStage = null; this.pickupModel = null; this.corpses.clear();
     this.guideSprite = null;
     this.guideMark = null;
     this.pointers = null;
@@ -3157,9 +3160,10 @@ export class Renderer3D implements Renderer {
     const ks = prig && this.kneelStage?.dur ? this.kneelStage : null;
     if (ks) this.kneelDraw(ks, ART_M * look.scale * this.devCharScale * this.heroK);
     else if (prig) {
-      // knocked down (medic levels): the guards' fall, lie and get-up on the spot where he fell
+      // knocked down: the guards' fall, lie and get-up on the spot where he fell (every level; commanderFall)
       let px = pl.x, py = pl.y, pyw = pyaw;
-      const isDownNow = s.player.down !== undefined;
+      const fall = commanderFall(s.player, TPS);
+      const isDownNow = fall.down;
       if (prig.clips?.["fall"] && prig.clips["getup"]) {
         const was = this.fallen.get("player");
         if (isDownNow && !was) this.fallen.set("player", { x: pl.x, y: pl.y, yaw: pyaw });
@@ -3167,7 +3171,7 @@ export class Renderer3D implements Renderer {
         if (f && (isDownNow || this.rigged!.downed("player"))) { px = f.x; py = f.y; pyw = f.yaw; this.yaw.set("player", f.yaw); }
         else if (f) { this.fallen.delete("player"); this.yaw.set("player", f.yaw + this.rigged!.takeTurn("player")); }
       }
-      this.rigged!.add("player", "unit.player", prig, { moving: pmove && !isDownNow, hurried: false, run: true, cheer: anim.cheer > 0, act: isDownNow ? undefined : this.actOf("player")?.act, speed: isDownNow ? 0 : this.moving, down: isDownNow }, px, py, pyw, ART_M * look.scale * this.devCharScale * this.heroK / 0.9);
+      this.rigged!.add("player", "unit.player", prig, { moving: pmove && !isDownNow, hurried: false, run: true, cheer: anim.cheer > 0, act: isDownNow ? undefined : this.actOf("player")?.act, speed: isDownNow ? 0 : this.moving, down: isDownNow, fallRate: fall.fallRate, getupRate: fall.getupRate }, px, py, pyw, ART_M * look.scale * this.devCharScale * this.heroK / 0.9);
       this.blobs!.add(pl.x, pl.y, 10 * look.scale * this.devCharScale * this.heroK);
     } else this.addCharacter(look, anim, pl, yaw, t.frost);
     this.backStack(s.player.stack, pl, pyaw, look.scale * this.devCharScale, this.moving, v, true);
@@ -3275,6 +3279,7 @@ export class Renderer3D implements Renderer {
       if (rrig) {
         this.rigged!.add(key, id, rrig, { moving: walk && !dead, hurried: false, run, cheer: an.cheer > 0, act: down ? undefined : this.actOf(key)?.act, carry: carrying, speed: sp, frozen: dead, lying: lying && !down && !this.fallen.has(key), down }, at.x, at.y, ryaw, ART_M * rl.scale * this.devCharScale / 0.9);
         this.blobs!.add(at.x, at.y, 10 * rl.scale);
+        if (rrig.clips?.["fall"]) this.corpses.note(r.id, { key, id, rig: rrig, x: at.x, y: at.y, yaw: ryaw, scale: ART_M * rl.scale * this.devCharScale / 0.9 });
       } else this.addCharacter(rl, an, pos, ry, t.frost);
       // a carry clip holds the goods in front of the chest; everyone else wears them on the back
       if (carrying) this.backStack(new Array<string>(Math.min(6, r.n)).fill(r.carry!), pos, ryaw, rl.scale * this.devCharScale, sp, rv, false, !!rrig?.clips?.["carry"] && moving);
@@ -3284,6 +3289,12 @@ export class Renderer3D implements Renderer {
       // #92: a guard shot down has guards.downSeconds to be healed: seconds left over it, red in the last third
       const left = this.cp ? downLeft(this.cp, r) : null;
       if (left !== null && this.cp) this.downTag(pos.x, ART_M * rl.scale * this.devCharScale * 1.5, pos.y, Math.ceil(left / TPS), left / this.cp.guards.downTicks);
+    }
+
+    // guards who just died fall where they stood (the legacy path already has them lying, so it is left alone)
+    for (const g of this.corpses.lying(this.t)) {
+      if (this.rigged!.downed(g.key)) continue;
+      this.rigged!.add(g.key, g.id, g.rig, { moving: false, hurried: false, cheer: false, once: "fall" }, g.x, g.y, g.yaw, g.scale);
     }
 
     // soldiers from a Lv2 guard post (Batch 3): drawn as guards, with a health bar once hit
@@ -4422,6 +4433,9 @@ export class Renderer3D implements Renderer {
         fx.tracer(from, to, by === "hostile" ? mix(t.danger, white, 0.35) : mix(t.accent, white, 0.5));
         break;
       }
+      case "guard_died":
+        this.corpses.died(Number(e["resident"]), this.t);
+        break;
       case "died":
         fx.dustRing(at, mix(t.groundAlt, t.structure, 0.3), 12, 70, 6);
         fx.burst(up(at, 8), [t.danger, white], 8, 100, 200, 4, 0.5);
