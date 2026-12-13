@@ -82,6 +82,7 @@ export interface TelemetryEvent {
   [field: string]: unknown;
 }
 
+/** `seq` is the store's own key: an event that carries a `seq` of its own cannot be stored a second time. */
 export interface TelemetryRow extends TelemetryEvent { seq?: number; sent: boolean }
 
 export const DEFAULT_PROGRESS: Progress = { cleared: {}, skipped: {}, best: {}, quits: {}, tries: {}, current: null, coach: {}, stars: {}, starSet: {}, discovered: {}, cinematics: {}, fails: {}, stepped: {}, epoch: PROGRESS_EPOCH };

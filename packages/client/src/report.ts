@@ -31,7 +31,7 @@ export class Reporter {
   private ended: { levelId: string; attempt: number; outcome: string } | null = null;
   private errors = 0;
   /** Play records of the running attempt (outpost-ops#537). */
-  private rec: { r: Recorder; levelId: string; attempt: number; seq: number; timer: ReturnType<typeof setInterval> } | null = null;
+  private rec: { r: Recorder; levelId: string; attempt: number; chunk: number; timer: ReturnType<typeof setInterval> } | null = null;
   private hidden = false;
 
   constructor(private readonly sink: ReportSink, private readonly ids: () => { install: string; np: NewPlayer | null }, private readonly build: string) {}
@@ -51,7 +51,7 @@ export class Reporter {
     this.stopRecords();
     const run = randomId();
     const r = new Recorder(sim, { session: this.session, run, level: levelId, build: this.build, engine: ENGINE_VERSION, content: CONTENT_VERSION, src: "player" }, info);
-    const rec = { r, levelId, attempt: info.attempt ?? 0, seq: 0, timer: setInterval(() => { if (this.hidden) return; r.beat(); this.sendRecords(); }, BEAT_MS) };
+    const rec = { r, levelId, attempt: info.attempt ?? 0, chunk: 0, timer: setInterval(() => { if (this.hidden) return; r.beat(); this.sendRecords(); }, BEAT_MS) };
     this.rec = rec;
     this.sendRecords();
   }
@@ -67,7 +67,7 @@ export class Reporter {
 
   private sendRecords(settleMs: number = REC_SETTLE_MS): void {
     const c = this.rec, data = c?.r.drain();
-    if (c && data) this.emit("rec", { levelId: c.levelId, attempt: c.attempt, run: c.r.meta.run, seq: c.seq++, data }, settleMs);
+    if (c && data) this.emit("rec", { levelId: c.levelId, attempt: c.attempt, run: c.r.meta.run, chunk: c.chunk++, data }, settleMs);
   }
 
   private stopRecords(end?: { outcome: string; reason: string }): void {
