@@ -1,4 +1,4 @@
-import { sameAsEarlier } from "../packages/rater/src/variety.js";
+import { VARIETY, sameAsEarlier } from "../packages/rater/src/variety.js";
 
 // Variety pass of the pack build (outpost-ops#150). Levels are built in parallel, each against the planned requests
 // before it, so a worker cannot see the signatures of the levels built beside it. After the build, the parent walks
@@ -25,6 +25,31 @@ export function duplicatesInOrder(before: readonly Signed[], results: ReadonlyMa
     const hit = sameAsEarlier(r.id, r.signature, all.slice(0, k));
     if (hit !== null) out.push({ index: r.index, sameAs: hit });
   });
+  return out;
+}
+
+export interface OrderEntry { id: string; goal: string; template?: string | undefined }
+export interface OrderRun { kind: "goal" | "template"; value: string; ids: string[] }
+
+/**
+ * Pack order check: runs of consecutive levels (play order) sharing a goal kind or a layout template id, longer than the
+ * limit. Levels without a template id are skipped for the template part (they neither extend nor break a run).
+ */
+export function repeatRunsInOrder(levels: readonly OrderEntry[], maxGoalRun: number = VARIETY.maxGoalRun, maxTemplateRun: number = VARIETY.maxTemplateRun): OrderRun[] {
+  const out: OrderRun[] = [];
+  const scan = (kind: OrderRun["kind"], max: number, key: (l: OrderEntry) => string | undefined): void => {
+    let run: OrderEntry[] = [];
+    let cur: string | undefined;
+    const flush = (): void => { if (run.length > max && cur !== undefined) out.push({ kind, value: cur, ids: run.map((l) => l.id) }); };
+    for (const l of levels) {
+      const k = key(l);
+      if (k === undefined) continue;
+      if (k === cur) run.push(l); else { flush(); cur = k; run = [l]; }
+    }
+    flush();
+  };
+  scan("goal", maxGoalRun, (l) => l.goal);
+  scan("template", maxTemplateRun, (l) => l.template);
   return out;
 }
 

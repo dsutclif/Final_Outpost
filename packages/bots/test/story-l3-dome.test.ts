@@ -49,11 +49,11 @@ describe("level 3: scrap dome and the found kiosk", () => {
   });
 });
 
-// levels:check (tools/regress-levels.ts): story levels list more than three star slots (outpost-ops#123), so a full
+// levels:check (tools/check-level.ts): story levels list more than three star slots (outpost-ops#123), so a full
 // run earns 4-6 stars; "no three-star seed" must mean no seed reached three, not no seed landed on exactly three.
 describe("levels:check three-star rule", () => {
   it("counts a seed that earns more than three stars as a three-star seed", () => {
-    const src = readFileSync(resolve(here, "../../../tools/regress-levels.ts"), "utf8");
+    const src = readFileSync(resolve(here, "../../../tools/check-level.ts"), "utf8");
     // a full-star run is every star slot of the level (never below 3), not exactly three (outpost-ops#126)
     expect(src).toContain("rs.filter((r) => r.stars >= slots).length");
     expect(src).toContain("Math.max(3, objs.length)");

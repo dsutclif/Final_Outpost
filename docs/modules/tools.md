@@ -1,5 +1,5 @@
 # Reflection: tools
-Source: 7ad8d6ee
+Source: d949f874
 Covers: tools :(exclude)tools/cinematics :(exclude)tools/kiosk-aged :(exclude)tools/*.json
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -14,10 +14,10 @@ The tools read the packages. The packages never import the tools.
 - `recipe-reroll.ts`: `buildWithRerolls` re-rolls a failed recipe. It uses the recipe register in `packages/sequencer/data`.
 - `candidate-digest.ts` (`pnpm levels:digest`): `digestLog` folds `levels/candidates/<pack>.jsonl` into a daily digest. `addCandidate` and `outcome` count results.
 - `candidate-log.ts` and `candidate-analysis.ts` (`pnpm levels:analyse`): write and read the candidate log.
-- `regress-levels.ts` (`pnpm levels:check`): replays packs and compares results with the pins.
+- `regress-levels.ts` (`pnpm levels:check`): replays packs and compares results with the pins. `--levels id,id` replays only those levels (full seeds, no cache write). When fewer levels need replaying than there are jobs, each level's bot seeds (`seedTasks` in `check-level.ts`) are spread over the worker processes and merged back in seed order (`mergeSeedResults`), so rows are identical to a one-process run.
 - `repin-levels.ts` (`pnpm levels:repin`): rewrites the two version strings in hand-made levels and the shipped pack.
 - `reset-levels.ts` (`pnpm levels:reset --yes`): deletes generated packs. `levels-next.ts` (`pnpm levels:next`) builds the next batch.
-- `eval-pack.ts` with `eval-lib.ts` (`pnpm levels:eval`): rates a pack and writes per-level files.
+- `eval-pack.ts` with `eval-lib.ts` (`pnpm levels:eval`): rates a pack and writes per-level files in `levels/eval/<pack>/`. Each file holds the rating detail plus `pulse` (tools/review play shape, oneTaskS, noTaskS, loopMax), `check` (the `levels:check` ladder per rung and the human-view rung, from `check-level.ts`, shared with `regress-levels.ts`) and `digest` (candidate digest summed per level). `EVAL_KEYS` lists the keys the coverage test requires. `pack.json` is never written.
 - `play-trace.ts` (`pnpm trace`) and `story-trace.ts` (`pnpm story:trace`): event timelines of one bot run or one story run.
 - `start-table.ts` (`pnpm levels:start-table`): median difficulty per pressure bin from the raw log.
 - Dev helpers: `try-level.ts`, `layout-map.ts`, `layout-spread.ts`, `guide-follow.ts`, `defence-sample.ts`, `walls-sweep.ts`, `defend-model.ts`, `stress-waves.ts` (sim ms per step at 2x/5x/10x wave size, `pnpm stress:waves`).

@@ -33,3 +33,19 @@ describe("variety pass", () => {
     expect(rep.reruns.get(9)).toBe(1);
   });
 });
+
+describe("pack order check", () => {
+  const e = (n: number, goal: string, template?: string) => ({ id: `s1-L${String(n).padStart(3, "0")}`, goal, template });
+  it("flags runs of one goal kind or template beyond the limit and passes a clean order", async () => {
+    const { repeatRunsInOrder } = await import("./variety-pass.js");
+    const bad = [e(1, "a", "t1"), e(2, "a", "t1"), e(3, "a", "t2"), e(4, "b", "t2")];
+    expect(repeatRunsInOrder(bad, 2, 1)).toEqual([
+      { kind: "goal", value: "a", ids: ["s1-L001", "s1-L002", "s1-L003"] },
+      { kind: "template", value: "t1", ids: ["s1-L001", "s1-L002"] },
+      { kind: "template", value: "t2", ids: ["s1-L003", "s1-L004"] },
+    ]);
+    expect(repeatRunsInOrder([e(1, "a", "t1"), e(2, "a", "t2"), e(3, "b", "t1")], 2, 1)).toEqual([]);
+    // levels with no template id are skipped for the template part
+    expect(repeatRunsInOrder([e(1, "a"), e(2, "b"), e(3, "c")], 2, 1)).toEqual([]);
+  });
+});

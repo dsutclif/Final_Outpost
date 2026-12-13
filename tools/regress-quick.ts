@@ -20,10 +20,10 @@ export function planRun(argv: string[]): Plan {
   };
 }
 
-/** Pack levels to replay in quick mode: the named ones, else those whose file is in the changed list. */
+/** Pack levels to replay: with --levels the named ones (full or quick seeds), else in quick mode else those whose file is in the changed list. */
 export function pickLevels(levels: { id: string; file: string }[], plan: Plan, changed: string[]): { id: string; file: string }[] {
-  if (!plan.quick) return levels;
   if (plan.only) return levels.filter((l) => plan.only!.some((o) => o === l.id || o === l.file));
+  if (!plan.quick) return levels;
   const set = new Set(changed.map((c) => c.replace(/\\/g, "/")));
   return levels.filter((l) => [...set].some((c) => c.endsWith(`/${l.file}`) || c === l.file));
 }

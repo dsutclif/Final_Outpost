@@ -4,14 +4,15 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HUMAN, LADDER, playBot } from "../packages/bots/src/index.js";
-import { loopOverCap } from "../packages/generator/src/loops.js";
+import { LADDER } from "../packages/bots/src/index.js";
+import { HS, checkManifest, mergeSeedResults, rowVerdict, runSeedTask, seedTasks, shippedPacks, type Row, type SeedResult } from "./check-level.js";
 import { marsGreenhouse } from "../packages/skins/src/index.js";
 import { lintStory, type StoryManifest } from "./story-lint.js";
+import { repeatRunsInOrder } from "./variety-pass.js";
 import { QUICK_LABEL, pickLevels, planRun } from "./regress-quick.js";
 
-// pnpm levels:check [--pack levels/packs/s1 | levels/story] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
-//                    [--quick [--levels id,id]]  fast look while tuning (3/1 seeds, only named or git-changed levels, no cache); never a ship check
+// pnpm levels:check [--pack levels/packs/s1 | levels/story | --all (every pack in levels/packs/index.json)] [--jobs N] [--seeds 10] [--others 3] [--strict-stars] [--no-cache]
+//                    [--levels id,id] only those levels (no cache write); [--quick]  fast look while tuning (3/1 seeds, only named or git-changed levels, no cache); never a ship check
 //
 // Bot regression over a shipped pack: every level replayed by the whole ladder (10 seeds for the
 // reference bot, 3 for each other rung). Fails when any run stalls or the reference bot does not win
@@ -34,68 +35,11 @@ const root = resolve(here, "..");
 const argv = process.argv.slice(2);
 const arg = (n: string, d?: string) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const base = process.env["INIT_CWD"] ?? process.cwd();
-const HS = (JSON.parse(readFileSync(join(root, "packages/generator/data/generator.json"), "utf8")) as { humanStars: { seeds: number; minEarned: number; regressTolerance: number } }).humanStars;
 const strictStars = argv.includes("--strict-stars");
 const packDir = ((p: string) => (isAbsolute(p) ? p : resolve(base, p)))(arg("--pack", "levels/packs/s1")!);
 
-interface HumanRow {
-  /** Mean stars over HS.seeds, and the mean recorded at generation (null before the human-view rule). */
-  mean: number;
-  recorded: number | null;
-  /** Seeds that earned each star objective, in manifest order after the goal. */
-  earned: { kind: string; n: number }[];
-  three: number;
-  /** Why the level misses the human bar ("" when it meets it). */
-  miss: string;
-}
-interface Row { id: string; family: string; feasible: boolean; refMinMargin: number; stalls: string[]; wins: Record<string, number>; stars: Record<string, number>; goodThree: number; loopBad: string[]; human: HumanRow; seconds: number }
-
-function humanRung(m: unknown): HumanRow {
-  const rs = Array.from({ length: HS.seeds }, (_, i) => playBot(m, HUMAN, i + 1));
-  const objs = (m as { objectives?: { kind: string }[] }).objectives ?? [];
-  const earned = objs.slice(1).map((o, i) => ({ kind: o.kind, n: rs.filter((r) => r.objectives[i + 1]?.done).length }));
-  const mean = rs.reduce((a, r) => a + r.stars, 0) / rs.length;
-  const rec = (m as { rating?: { stars?: { human?: number } } }).rating?.stars?.human;
-  const recorded = typeof rec === "number" ? rec : null;
-  // a full-star run: every star slot of the level (story levels list up to 8 objectives, #123; s1 levels have 3)
-  const slots = Math.max(3, objs.length);
-  const three = rs.filter((r) => r.stars >= slots).length;
-  const miss = [
-    ...(recorded !== null && mean < recorded - HS.regressTolerance ? [`human stars ${mean.toFixed(2)} < recorded ${recorded.toFixed(2)}`] : []),
-    ...earned.filter((e) => e.n < HS.minEarned).map((e) => `${e.kind} ${e.n}/${HS.seeds}`),
-    ...(three === 0 ? ["no three-star seed"] : []),
-  ].join(", ");
-  return { mean, recorded, earned, three, miss };
-}
-
 function checkLevel(file: string, refSeeds: number, otherSeeds: number): Row {
-  const t0 = Date.now();
-  const m = JSON.parse(readFileSync(join(packDir, file), "utf8")) as { id: string; family?: string };
-  const stalls: string[] = [];
-  const wins: Record<string, number> = {};
-  const stars: Record<string, number> = {};
-  let goodThree = 0;
-  let feasible = true, refMin = Infinity;
-  // outpost-ops#87: levels that carry a recorded loopMax are re-checked against the loop bound (older levels carry none and are skipped)
-  const recLoop = (m as { rating?: { loopMax?: number } }).rating?.loopMax;
-  const loopBad: string[] = [];
-  for (const p of LADDER) {
-    const n = p.name === "good" ? refSeeds : otherSeeds;
-    let w = 0, st = 0;
-    for (let s = 1; s <= n; s++) {
-      const r = playBot(m, p, s);
-      if (r.won) w++;
-      st += r.stars;
-      if (p.name === "good" && r.stars === 3) goodThree++;
-      if (recLoop !== undefined && p.name === "good" && loopOverCap(r.trace.loopMax, r.trace.loopKey, (m as unknown as { entities: never[] }).entities)) loopBad.push(`${r.trace.loopMax} x ${r.trace.loopKey} (seed ${s})`);
-      if (r.stalls > 0) stalls.push(`${p.name}#${s}@${r.stallStates[0]?.tick ?? 0}`);
-      if (p.name === "good") { refMin = Math.min(refMin, r.won ? r.margin : -1); if (!r.won || r.margin < 0.2) feasible = false; }
-    }
-    wins[p.name] = w / n;
-    stars[p.name] = st / n;
-  }
-  const human = humanRung(m);
-  return { id: m.id, family: m.family ?? "-", feasible, refMinMargin: refMin, stalls, wins, stars, goodThree: goodThree / refSeeds, loopBad, human, seconds: (Date.now() - t0) / 1000 };
+  return checkManifest(JSON.parse(readFileSync(join(packDir, file), "utf8")) as { id: string; family?: string }, refSeeds, otherSeeds);
 }
 
 /** Hash of every source and data file the replay depends on; any change re-runs every level. */
@@ -104,7 +48,7 @@ function codeHash(): string {
   const dirs = ["packages/sim/src", "packages/bots/src", "packages/bots/data", "packages/content/src", "packages/content/data", "packages/generator/data"];
   const files = [...dirs.flatMap((d) => existsSync(join(root, d))
     ? readdirSync(join(root, d), { recursive: true }).map((f) => join(d, String(f))).filter((f) => /\.(ts|json)$/.test(f))
-    : []), "packages/generator/src/loops.ts", "tools/regress-levels.ts"].map((f) => f.replace(/\\/g, "/")).sort();
+    : []), "packages/generator/src/loops.ts", "tools/regress-levels.ts", "tools/check-level.ts"].map((f) => f.replace(/\\/g, "/")).sort();
   for (const f of files) h.update(f).update("\0").update(readFileSync(join(root, f))).update("\0");
   return h.digest("hex");
 }
@@ -130,8 +74,12 @@ function runChild(args: string[]): Promise<string> {
 async function main(): Promise<void> {
   // a folder of hand-made levels with no pack.json (levels/story) replays every manifest in it
   const pack = existsSync(join(packDir, "pack.json"))
-    ? JSON.parse(readFileSync(join(packDir, "pack.json"), "utf8")) as { id: string; levels: { id: string; file: string }[] }
-    : { id: basename(packDir), levels: readdirSync(packDir).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), file: f })) };
+    ? JSON.parse(readFileSync(join(packDir, "pack.json"), "utf8")) as { id: string; levels: { id: string; file: string; goal?: string; template?: string }[] }
+    : { id: basename(packDir), levels: readdirSync(packDir).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), file: f, goal: undefined as string | undefined, template: undefined as string | undefined })) };
+  // pack order check (warning only): runs of the same goal kind / layout template in play order
+  for (const o of repeatRunsInOrder(pack.levels.flatMap((l) => (l.goal ? [{ id: l.id, goal: l.goal, template: l.template }] : [])))) {
+    console.log(`WARN pack-order ${o.kind} "${o.value}" x${o.ids.length}: ${o.ids.join(", ")}`);
+  }
   const jobs = Number(arg("--jobs", String(Math.max(1, cpus().length - 2))));
   const plan = planRun(argv);
   const { seeds, others, useCache } = plan;
@@ -165,17 +113,36 @@ async function main(): Promise<void> {
   for (const f of todo) fileOfId.set((JSON.parse(readFileSync(join(packDir, f), "utf8")) as { id: string }).id, f);
   const chunks: string[][] = Array.from({ length: jobs }, () => []);
   todo.forEach((f, i) => chunks[i % jobs]!.push(f));
-  await Promise.all(chunks.filter((c) => c.length > 0).map(async (c) => {
-    const out = await runChild(["--worker", "--pack", packDir, "--files", c.join(","), "--seeds", seeds, "--others", others]);
-    for (const line of out.split(/\r?\n/)) if (line.startsWith("ROW ")) rows.push(JSON.parse(line.slice(4)) as Row);
-  }));
+  if (todo.length >= jobs) {
+    await Promise.all(chunks.filter((c) => c.length > 0).map(async (c) => {
+      const out = await runChild(["--worker", "--pack", packDir, "--files", c.join(","), "--seeds", seeds, "--others", others]);
+      for (const line of out.split(/\r?\n/)) if (line.startsWith("ROW ")) rows.push(JSON.parse(line.slice(4)) as Row);
+    }));
+  } else if (todo.length > 0) {
+    // fewer levels than jobs: spread every bot seed of every level over the workers, then merge per level in seed order
+    const nTasks = seedTasks(Number(seeds), Number(others)).length;
+    const slots: string[][] = Array.from({ length: jobs }, () => []);
+    let k = 0;
+    for (let i = 0; i < nTasks; i++) for (const f of todo) slots[k++ % jobs]!.push(`${f}:${i}`);
+    const got = new Map<string, SeedResult[]>(todo.map((f) => [f, new Array<SeedResult>(nTasks)]));
+    const tSeed = Date.now();
+    await Promise.all(slots.filter((c) => c.length > 0).map(async (c) => {
+      const out = await runChild(["--worker-seeds", "--pack", packDir, "--tasks", c.join(","), "--seeds", seeds, "--others", others]);
+      for (const line of out.split(/\r?\n/)) if (line.startsWith("SEED ")) { const x = JSON.parse(line.slice(5)) as { f: string; i: number; r: SeedResult }; got.get(x.f)![x.i] = x.r; }
+    }));
+    for (const f of todo) {
+      const rs = got.get(f)!;
+      if (Array.from({ length: nTasks }).some((_, i) => rs[i] === undefined)) continue; // a worker died: the level counts as missing
+      rows.push(mergeSeedResults(JSON.parse(readFileSync(join(packDir, f), "utf8")) as { id: string; family?: string }, Number(seeds), Number(others), rs, (Date.now() - tSeed) / 1000));
+    }
+  }
   // save every row this run holds (fresh or reused) under its current key; levels no longer in the pack drop out
   const next: Cache = { rows: {} };
   for (const r of rows) {
     const f = reused.has(r.id) ? files.find((x) => cache.rows[x]?.row.id === r.id) : fileOfId.get(r.id);
     if (f) next.rows[f] = { key: keys.get(f)!, row: r };
   }
-  if (!plan.quick) { // a quick run holds only part of the pack: never overwrite the full-run cache with it
+  if (!plan.quick && !plan.only) { // a quick or named-levels run holds only part of the pack: never overwrite the full-run cache with it
     mkdirSync(cacheDir, { recursive: true });
     writeFileSync(cachePath + ".tmp", JSON.stringify(next));
     renameSync(cachePath + ".tmp", cachePath);
@@ -185,8 +152,7 @@ async function main(): Promise<void> {
   let bad = 0, starBad = 0;
   for (const r of rows) {
     const h = r.human;
-    const starFail = h.miss !== "" && (h.recorded !== null || strictStars);
-    const ok = r.feasible && r.stalls.length === 0 && !starFail && r.loopBad.length === 0;
+    const ok = rowVerdict(r, strictStars, argv.includes("--stars-report-only")).ok;
     if (!ok) bad++;
     if (h.miss !== "") starBad++;
     const hs = ` human=${h.mean.toFixed(1)}${h.recorded !== null ? `(rec ${h.recorded.toFixed(1)})` : ""} [${h.earned.map((e) => `${e.kind} ${e.n}/${HS.seeds}`).join(", ")}]${h.miss ? ` MISS ${h.miss}` : ""}`;
@@ -211,6 +177,29 @@ async function main(): Promise<void> {
   if (bad > 0 || missing > 0) process.exitCode = 1;
 }
 
-if (argv.includes("--worker")) {
+// --all: stalls and infeasible levels fail; human-star misses in older packs are printed, not failed (--stars-report-only). Every pack in levels/packs/index.json, one after the other, each with its own cache; fails when any pack fails (outpost-ops#100)
+async function allPacks(): Promise<void> {
+  const viteNode = join(root, "node_modules", "vite-node", "vite-node.mjs");
+  const forwarded = argv.filter((a, i) => a !== "--all" && !(argv[i - 1] === "--pack") && a !== "--pack");
+  let failed = 0;
+  for (const dir of shippedPacks(join(root, "levels"))) {
+    console.log(`\n=== ${basename(dir)} ===`);
+    const code = await new Promise<number>((ok) => spawn(process.execPath, [viteNode, fileURLToPath(import.meta.url), "--", ...forwarded, "--stars-report-only", "--pack", dir], { cwd: root, stdio: "inherit" }).on("close", (c) => ok(c ?? 1)));
+    if (code !== 0) failed++;
+  }
+  console.log(`\nall shipped packs: ${failed} failing pack(s)`);
+  if (failed > 0) process.exitCode = 1;
+}
+
+if (argv.includes("--worker-seeds")) {
+  const ms = new Map<string, unknown>();
+  for (const t of arg("--tasks")!.split(",")) {
+    const [f, i] = t.split(":") as [string, string];
+    if (!ms.has(f)) ms.set(f, JSON.parse(readFileSync(join(packDir, f), "utf8")));
+    const task = seedTasks(Number(arg("--seeds")), Number(arg("--others")))[Number(i)]!;
+    process.stdout.write(`SEED ${JSON.stringify({ f, i: Number(i), r: runSeedTask(ms.get(f), task) })}\n`);
+  }
+} else if (argv.includes("--worker")) {
   for (const f of arg("--files")!.split(",")) process.stdout.write(`ROW ${JSON.stringify(checkLevel(f, Number(arg("--seeds")), Number(arg("--others"))))}\n`);
-} else void main();
+} else if (argv.includes("--all")) void allPacks();
+else void main();

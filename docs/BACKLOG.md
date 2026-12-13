@@ -255,9 +255,10 @@ building the test pack.
       Done check: `levels:check` clean on the re-pinned packs and the test pack, live. Doug's phone check: open the link
       and play one level of each family. Look for: fuel is never the problem, prices feel the same from level to level,
       and on defend the fuel hauler is hired with the first scrap.
-- [ ] **#44 · Search start table per engine:** make `startPressure` ignore a `start.json` from another engine, then
+- [x] **#44 · Search start table per engine:** make `startPressure` ignore a `start.json` from another engine, then
       **2026-11-08 (6dc3639):** `startPressure` ignores another engine's table. Still open: rewrite `start.json`, which waits for Bundle 8's rebuild.
       rewrite it with `pnpm levels:start-table` from this rebuild.
+      **2026-12-06:** `start.json` rewritten on engine 0.36.0 from a fresh rebuild log (2296 candidates, 28 goals); outpost-ops#95.
 - [ ] **#9 · Rater detail for every eval (Doug, 2026-11-07).** Today the packs store only each level's totals
       **9a landed 2026-11-08 (80f656a):** `pnpm levels:eval` writes `levels/eval/<pack>/<id>.json` (55 + 18 levels); `pack.json` untouched. Not yet in the files: `tools/review` measures and the generator digest. 9b stays deferred.
       (`rating.difficulty`, `rating.fun`, `botMargin`, `botsPassed`, `stars`), so no one can see why a level scores
@@ -283,7 +284,7 @@ building the test pack.
       every player's offline level cache. Add a per-wave defend trace (HP arrived, leak, scrap and towers at wave start).
       Done check: a re-rate leaves `pack.json`'s hash unchanged, and a test fails if any level lacks a sub-point.
       **9b** (deferred until after Release 2): the bot-vs-player view; real-player data is still thin.
-- [ ] **#40 · N6b level-order audit:** a pack check for repeated goal kinds and templates.
+- [x] **#40 · N6b level-order audit:** a pack check for repeated goal kinds and templates. (2026-12-12: shipped, outpost-ops#97; template id stored for new builds, report-only check)
       **New finding:** ids L051–L060 exist in both s1 and s1-051 (L055 and L060 differ); the client keeps the first, and
       `levels-next.ts` double-counts them. The duplicate-id part ships in Bundle 2 as a pack test; the goal and template
       repeat check stays here. Store the template id in the pack so repeats can be checked.

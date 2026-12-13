@@ -14,6 +14,8 @@ export const MAX_EVENTS = 200;
 export const MAX_BYTES = 64 * 1024;
 const MAX_STR = 200;
 const MAX_KEYS = 40;
+const ID_LONG = /^[A-Za-z0-9_-]{8,64}$/;
+const SESSION = /^[A-Za-z0-9_-]{1,64}$/;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
 /** Events one install may send per instance per 10 minutes (best effort: instances do not share it). */
 const RATE = 1000;
@@ -33,12 +35,58 @@ function okValue(v) {
   if (v === null || typeof v === "boolean") return true;
   if (typeof v === "number") return Number.isFinite(v);
   if (typeof v === "string") return v.length <= MAX_STR;
-  if (Array.isArray(v)) return v.length <= 10 && v.every((x) => typeof x === "string" && x.length <= 40);
+  if (Array.isArray(v)) return v.length <= 10 && v.every((x) => typeof x === "string" && x.length <= MAX_STR);
   if (plain(v)) {
     const ks = Object.keys(v);
     return ks.length <= 30 && ks.every((k) => KEY.test(k) && typeof v[k] === "number" && Number.isFinite(v[k]));
   }
   return false;
+}
+
+// Free text is never stored: a string field survives only if its name is listed for the event's kind and its value
+// has the listed shape. Everything else (unknown fields, odd values, unknown string lists) is dropped and the event is
+// kept, so a rejected batch never sits in a client's retry queue. The field table follows packages/client/src/report.ts
+// and app.ts (the senders) and docs/review/CONTRACT.md.
+const ID = /^[A-Za-z0-9._:+-]{1,40}$/;
+const SHAPES = {
+  id: (v) => ID.test(v),
+  np: (v) => v === "new" || v === "returning" || v === "skip",
+  thumb: (v) => v === "up" || v === "down",
+  // the one free-text field: error messages, cut and stripped to letters, digits, spaces and basic punctuation
+  msg: (v) => v.replace(/[^A-Za-z0-9 .,:;_()'\-\/]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120),
+};
+const BASE = { build: "id", engine: "id", content: "id", np: "np" };
+const STRINGS = {
+  new_player: { answer: "id" },
+  session: { tier: "id", platform: "id", browser: "id" },
+  level_start: { levelId: "id" },
+  level_end: { levelId: "id", outcome: "id", reason: "id" },
+  rating: { levelId: "id", outcome: "id", thumb: "thumb", chips: "id" },
+  play_shape: { levelId: "id", outcome: "id" },
+  perf: { levelId: "id", outcome: "id", worstAfter: "id" },
+  film: { film: "id", result: "id" },
+  lifecycle: { what: "id", screen: "id", code: "id" },
+  error: { msg: "msg", screen: "id" },
+};
+
+/** The event with every string kept only when its field is known for the kind and its shape holds; other types pass as they are. */
+export function clean(e) {
+  const table = { ...BASE, ...STRINGS[e.kind] };
+  const out = {};
+  for (const [k, v] of Object.entries(e)) {
+    if (k === "kind" || k === "install" || k === "session") { out[k] = v; continue; }
+    if (typeof v === "string") {
+      const shape = SHAPES[table[k]];
+      if (!shape) continue;
+      const kept = shape(v);
+      if (kept === false || kept === "") continue;
+      out[k] = kept === true ? v : kept;
+    } else if (Array.isArray(v)) {
+      const shape = SHAPES[table[k]];
+      if (shape) out[k] = v.filter((x) => shape(x) === true);
+    } else out[k] = v;
+  }
+  return out;
 }
 
 /** Checks a request body; returns the events to store or the reason it was refused. */
@@ -48,12 +96,12 @@ export function validate(body) {
   if (events.length === 0 || events.length > MAX_EVENTS) return { error: `1-${MAX_EVENTS} events per batch` };
   for (const [i, e] of events.entries()) {
     if (!plain(e) || e.v !== 2 || !KINDS.has(e.kind)) return { error: `event ${i}: unknown kind` };
-    if (typeof e.ts !== "number" || typeof e.install !== "string" || e.install.length < 8 || e.install.length > 64 || typeof e.session !== "string") return { error: `event ${i}: missing ts/install/session` };
+    if (typeof e.ts !== "number" || typeof e.install !== "string" || !ID_LONG.test(e.install) || typeof e.session !== "string" || !SESSION.test(e.session)) return { error: `event ${i}: missing ts/install/session` };
     const ks = Object.keys(e);
     if (ks.length > MAX_KEYS) return { error: `event ${i}: too many fields` };
     for (const k of ks) if (!KEY.test(k) || !okValue(e[k])) return { error: `event ${i}: bad field ${k.slice(0, 40)}` };
   }
-  return { events };
+  return { events: events.map(clean) };
 }
 
 /** Best-effort per-install cap; returns false when this batch would go over it. */
