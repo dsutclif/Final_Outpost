@@ -202,27 +202,27 @@
       ],
       "closed": true,
       "gates": [
-        17,
-        2
+        7,
+        12
       ],
       "prebuilt": [
         0,
         1,
         2,
+        3,
         4,
         5,
-        6,
         7,
         8,
         9,
         10,
-        11,
         12,
         13,
         14,
         15,
         16,
         17,
+        18,
         19
       ]
     },
@@ -248,7 +248,8 @@
         983,
         925
       ],
-      "stock": 32
+      "stock": 32,
+      "look": 2
     },
     {
       "type": "struct.barracks",
@@ -277,9 +278,9 @@
     },
     {
       "type": "pad.build",
-      "id": "tower_w1",
+      "id": "tower_e1",
       "at": [
-        375,
+        825,
         795
       ],
       "cost": {
@@ -287,47 +288,47 @@
       },
       "build": "struct.ranged_defense",
       "site": [
-        375,
+        825,
         745
       ]
     },
     {
       "type": "pad.build",
-      "id": "tower_w1_up",
+      "id": "tower_e1_up",
       "at": [
-        375,
+        825,
         795
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_w1",
+      "target": "tower_e1",
       "requires": {
-        "pad": "tower_w1"
+        "pad": "tower_e1"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w1_up3",
+      "id": "tower_e1_up3",
       "at": [
-        375,
+        825,
         795
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_w1",
+      "target": "tower_e1",
       "requires": {
-        "pad": "tower_w1_up"
+        "pad": "tower_e1_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w2",
+      "id": "tower_e2",
       "at": [
-        375,
+        825,
         919
       ],
       "cost": {
@@ -335,47 +336,47 @@
       },
       "build": "struct.ranged_defense",
       "site": [
-        375,
+        825,
         975
       ]
     },
     {
       "type": "pad.build",
-      "id": "tower_w2_up",
+      "id": "tower_e2_up",
       "at": [
-        375,
+        825,
         919
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_w2",
+      "target": "tower_e2",
       "requires": {
-        "pad": "tower_w2"
+        "pad": "tower_e2"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w2_up3",
+      "id": "tower_e2_up3",
       "at": [
-        375,
+        825,
         919
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_w2",
+      "target": "tower_e2",
       "requires": {
-        "pad": "tower_w2_up"
+        "pad": "tower_e2_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w3",
+      "id": "tower_e3",
       "at": [
-        300,
+        900,
         795
       ],
       "cost": {
@@ -383,7 +384,7 @@
       },
       "build": "struct.ranged_defense",
       "site": [
-        300,
+        900,
         745
       ],
       "requires": {
@@ -392,41 +393,41 @@
     },
     {
       "type": "pad.build",
-      "id": "tower_w3_up",
+      "id": "tower_e3_up",
       "at": [
-        300,
+        900,
         795
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_w3",
+      "target": "tower_e3",
       "requires": {
-        "pad": "tower_w3"
+        "pad": "tower_e3"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w3_up3",
+      "id": "tower_e3_up3",
       "at": [
-        300,
+        900,
         795
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_w3",
+      "target": "tower_e3",
       "requires": {
-        "pad": "tower_w3_up"
+        "pad": "tower_e3_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w4",
+      "id": "tower_e4",
       "at": [
-        300,
+        900,
         919
       ],
       "cost": {
@@ -434,7 +435,7 @@
       },
       "build": "struct.ranged_defense",
       "site": [
-        300,
+        900,
         975
       ],
       "requires": {
@@ -443,42 +444,42 @@
     },
     {
       "type": "pad.build",
-      "id": "tower_w4_up",
+      "id": "tower_e4_up",
       "at": [
-        300,
+        900,
         919
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_w4",
+      "target": "tower_e4",
       "requires": {
-        "pad": "tower_w4"
+        "pad": "tower_e4"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_w4_up3",
+      "id": "tower_e4_up3",
       "at": [
-        300,
+        900,
         919
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_w4",
+      "target": "tower_e4",
       "requires": {
-        "pad": "tower_w4_up"
+        "pad": "tower_e4_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n1",
+      "id": "tower_s1",
       "at": [
         538,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 5
@@ -486,47 +487,47 @@
       "build": "struct.ranged_defense",
       "site": [
         500,
-        575
+        1145
       ]
     },
     {
       "type": "pad.build",
-      "id": "tower_n1_up",
+      "id": "tower_s1_up",
       "at": [
         538,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_n1",
+      "target": "tower_s1",
       "requires": {
-        "pad": "tower_n1"
+        "pad": "tower_s1"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n1_up3",
+      "id": "tower_s1_up3",
       "at": [
         538,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_n1",
+      "target": "tower_s1",
       "requires": {
-        "pad": "tower_n1_up"
+        "pad": "tower_s1_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n2",
+      "id": "tower_s2",
       "at": [
         662,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 5
@@ -534,47 +535,47 @@
       "build": "struct.ranged_defense",
       "site": [
         700,
-        575
+        1145
       ]
     },
     {
       "type": "pad.build",
-      "id": "tower_n2_up",
+      "id": "tower_s2_up",
       "at": [
         662,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_n2",
+      "target": "tower_s2",
       "requires": {
-        "pad": "tower_n2"
+        "pad": "tower_s2"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n2_up3",
+      "id": "tower_s2_up3",
       "at": [
         662,
-        575
+        1145
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_n2",
+      "target": "tower_s2",
       "requires": {
-        "pad": "tower_n2_up"
+        "pad": "tower_s2_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n3",
+      "id": "tower_s3",
       "at": [
         538,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 5
@@ -582,7 +583,7 @@
       "build": "struct.ranged_defense",
       "site": [
         500,
-        500
+        1220
       ],
       "requires": {
         "wave": 1
@@ -590,42 +591,42 @@
     },
     {
       "type": "pad.build",
-      "id": "tower_n3_up",
+      "id": "tower_s3_up",
       "at": [
         538,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_n3",
+      "target": "tower_s3",
       "requires": {
-        "pad": "tower_n3"
+        "pad": "tower_s3"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n3_up3",
+      "id": "tower_s3_up3",
       "at": [
         538,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_n3",
+      "target": "tower_s3",
       "requires": {
-        "pad": "tower_n3_up"
+        "pad": "tower_s3_up"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n4",
+      "id": "tower_s4",
       "at": [
         662,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 5
@@ -633,7 +634,7 @@
       "build": "struct.ranged_defense",
       "site": [
         700,
-        500
+        1220
       ],
       "requires": {
         "wave": 1
@@ -641,34 +642,34 @@
     },
     {
       "type": "pad.build",
-      "id": "tower_n4_up",
+      "id": "tower_s4_up",
       "at": [
         662,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 10
       },
       "build": "struct.ranged_defense.t2",
-      "target": "tower_n4",
+      "target": "tower_s4",
       "requires": {
-        "pad": "tower_n4"
+        "pad": "tower_s4"
       }
     },
     {
       "type": "pad.build",
-      "id": "tower_n4_up3",
+      "id": "tower_s4_up3",
       "at": [
         662,
-        500
+        1220
       ],
       "cost": {
         "res.salvage": 20
       },
       "build": "struct.ranged_defense.t3",
-      "target": "tower_n4",
+      "target": "tower_s4",
       "requires": {
-        "pad": "tower_n4_up"
+        "pad": "tower_s4_up"
       }
     },
     {
@@ -738,7 +739,7 @@
       "counts": {
         "hostile.swarmling": 19
       },
-      "side": "w",
+      "side": "e",
       "shape": "swarm",
       "rate": 30
     },
@@ -749,7 +750,7 @@
         "hostile.creature": 3,
         "hostile.swarmling": 2
       },
-      "side": "n",
+      "side": "s",
       "shape": "raider",
       "rate": 19.22
     },
@@ -758,7 +759,7 @@
       "counts": {
         "hostile.swarmling": 263
       },
-      "side": "w",
+      "side": "e",
       "shape": "swarm",
       "rate": 5.878
     },
@@ -768,7 +769,7 @@
         "hostile.boss_armoured": 3,
         "hostile.creature": 113
       },
-      "side": "n",
+      "side": "s",
       "shape": "warlord",
       "rate": 2.702
     }
