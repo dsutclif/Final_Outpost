@@ -3,6 +3,7 @@ import { ENGINE_VERSION, type Input, type Sim, type SimEvent, type State } from 
 import { Recorder, type StartInfo } from "@fo/sim/records";
 import { createShape, shapeResult, shapeTick, type ShapeAcc } from "@fo/bots/shape";
 import type { NewPlayer, TelemetryEvent, TelemetryKind } from "./save.js";
+import { TEST_BUILD } from "./testbuild.js";
 
 // Builds play-data events (docs/review/CONTRACT.md §1) from what the app sees: one attempt at a time,
 // with its play shape (still time, walking, repeats, reward gaps; the same measure the review bots
@@ -40,6 +41,8 @@ export class Reporter {
     void this.sink.record({
       ...fields, v: 2, kind, ts: Date.now(), install, session: this.session, build: this.build,
       engine: ENGINE_VERSION, content: CONTENT_VERSION, np: np === "skip" ? null : np,
+      // dev server and preview deploys: analysis of real phone play filters these rows out
+      ...(TEST_BUILD ? { dev: true } : {}),
     }, settleMs);
   }
 
