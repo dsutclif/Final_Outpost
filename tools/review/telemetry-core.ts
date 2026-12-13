@@ -53,7 +53,7 @@ export function checkEvent(e: unknown): RawEvent | null {
  * Every `*.json` batch under `dir` (day folders included). Files that are not batches are listed, not
  * fatal. An event that arrives twice (a retried POST stored twice) counts once. `sinceMs` drops older events.
  */
-export function readBatches(dir: string, sinceMs = 0): ReadResult {
+export function readBatches(dir: string, sinceMs = 0, includeDev = false): ReadResult {
   const res: ReadResult = { events: [], files: 0, badFiles: [], badEvents: 0, duplicates: 0 };
   const seen = new Set<string>();
   for (const file of walk(dir)) {
@@ -62,6 +62,10 @@ export function readBatches(dir: string, sinceMs = 0): ReadResult {
     try { body = JSON.parse(readFileSync(file, "utf8")); } catch { res.badFiles.push(file); continue; }
     if (!isObj(body) || body["v"] !== 2 || !Array.isArray(body["events"])) { res.badFiles.push(file); continue; }
     for (const raw of body["events"] as unknown[]) {
+      // play records (outpost-ops#537) are read by the ops pull script, not by this report
+      if (isObj(raw) && raw["kind"] === "rec") continue;
+      // dev server and preview builds: not real play
+      if (!includeDev && isObj(raw) && raw["dev"] === true) continue;
       const e = checkEvent(raw);
       if (!e) { res.badEvents++; continue; }
       if (e.ts < sinceMs) continue;

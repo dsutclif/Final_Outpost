@@ -7,6 +7,8 @@ import type { SaveStore, TelemetryEvent, TelemetryRow } from "./save.js";
 
 /** Events per POST: the endpoint takes at most 200 and 64 KB. */
 export const BATCH = 100;
+/** Bytes per POST, under the endpoint's 64 KB and the 64 KB a keepalive request may carry. */
+export const BATCH_BYTES = 48 * 1024;
 /** Gather events this long before posting, so a level's end rows go up together. */
 const SETTLE_MS = 3000;
 
@@ -14,6 +16,7 @@ export class TelemetryQueue {
   private backoff = 2000;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private flushing = false;
+  private due = 0;
 
   constructor(private readonly store: SaveStore, private readonly url: string | undefined, private readonly fetchFn: typeof fetch = (...a) => fetch(...a)) {
     if (this.url && typeof window !== "undefined") {
@@ -22,9 +25,15 @@ export class TelemetryQueue {
     }
   }
 
-  async record(e: TelemetryEvent): Promise<void> {
+  async record(e: TelemetryEvent, settleMs: number = SETTLE_MS): Promise<void> {
     await this.store.appendTelemetry(e);
-    if (this.url && !this.timer) this.timer = setTimeout(() => { this.timer = null; void this.flush(); }, SETTLE_MS);
+    if (!this.url) return;
+    const due = Date.now() + settleMs;
+    // an earlier deadline wins (a level's end must not wait out a play-record chunk's long one)
+    if (this.timer && (due >= this.due || !this.due)) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.due = due;
+    this.timer = setTimeout(() => { this.timer = null; this.due = 0; void this.flush(); }, settleMs);
   }
 
   /** POST every unsent row in batches; on failure retry later with doubling delay (cap 5 min). */
@@ -37,15 +46,19 @@ export class TelemetryQueue {
       const legacy = unsent.filter((r) => r.v !== 2).map((r) => r.seq!).filter((s) => s !== undefined);
       if (legacy.length) await this.store.markSent(legacy);
       const rows = unsent.filter((r) => r.v === 2);
-      for (let i = 0; i < rows.length; i += BATCH) {
-        const part = rows.slice(i, i + BATCH);
+      for (const part of batches(rows)) {
         const res = await this.fetchFn(this.url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ v: 2, events: part.map(strip) }),
           keepalive: true,
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          // an endpoint that refuses play records (400/413) must not block the other events for good
+          const recs = part.filter((r) => r.kind === "rec");
+          if ((res.status === 400 || res.status === 413) && recs.length) await this.store.markSent(recs.map((r) => r.seq!));
+          throw new Error(`HTTP ${res.status}`);
+        }
         await this.store.markSent(part.map((r) => r.seq!).filter((s) => s !== undefined));
       }
       this.backoff = 2000;
@@ -80,3 +93,16 @@ export class TelemetryQueue {
 }
 
 const strip = ({ sent: _s, seq: _q, ...e }: TelemetryRow): TelemetryEvent => e;
+
+/** Rows in order, cut so each POST stays within the event count and the byte size. */
+export function batches(rows: readonly TelemetryRow[]): TelemetryRow[][] {
+  const out: TelemetryRow[][] = [];
+  let part: TelemetryRow[] = [], size = 0;
+  for (const r of rows) {
+    const n = new TextEncoder().encode(JSON.stringify(strip(r))).length + 1;
+    if (part.length && (part.length >= BATCH || size + n > BATCH_BYTES)) { out.push(part); part = []; size = 0; }
+    part.push(r); size += n;
+  }
+  if (part.length) out.push(part);
+  return out;
+}

@@ -73,6 +73,9 @@ export class InputController {
   enabled = false;
   /** A tap on the stage (stage CSS px); the joystick ignores it. */
   onTap: ((x: number, y: number) => void) | null = null;
+  /** A steering finger went down or came up (play records). */
+  onDrag: ((on: boolean) => void) | null = null;
+  private dragging = false;
 
   constructor(private readonly stage: HTMLElement) {
     const doc = stage.ownerDocument;
@@ -144,6 +147,7 @@ export class InputController {
 
   private draw(): void {
     const on = this.pointer !== null && this.enabled;
+    if (on !== this.dragging) { this.dragging = on; this.onDrag?.(on); }
     this.base.style.display = on ? "block" : "none";
     if (!on) return;
     this.base.style.transform = `translate(${this.ox}px, ${this.oy}px)`;

@@ -27,6 +27,20 @@ describe("play data", () => {
     expect(out.rows[4]).toMatchObject({ levelId: "s1-L001", attempt: 2, outcome: "lose", thumb: "down", chips: ["boring"] });
   });
 
+  it("never puts the local store key on an event: every play chunk of an attempt is stored", async () => {
+    const store = new MemoryStore();
+    const sent: TelemetryEvent[] = [];
+    const r = new Reporter({ record: async (e) => { sent.push(e); await store.appendTelemetry(e); } }, () => ({ install: "i", np: null }), "b");
+    r.startRecords("s1-L001", createSim({ ...(level1 as object), seed: 1 }), { attempt: 1 });
+    r.visibility(true);
+    r.visibility(false);
+    r.abandon(0);
+    const chunks = sent.filter((e) => e.kind === "rec");
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((e) => e.chunk)).toEqual(chunks.map((_, i) => i));
+    for (const e of sent) expect(e).not.toHaveProperty("seq");
+  });
+
   it("counts leaving mid-level as a quit, once", () => {
     const out = sink();
     const r = new Reporter(out, () => ({ install: "i", np: "skip" }), "b");
