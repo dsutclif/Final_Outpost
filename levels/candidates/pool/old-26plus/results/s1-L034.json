@@ -1,0 +1,25 @@
+{
+  "id": "s1-L034",
+  "index": 34,
+  "pack": "s1",
+  "family": "rescue",
+  "secondary": null,
+  "goal": "protein",
+  "template": "crescent",
+  "oldD": 0.5271861507603551,
+  "oldTarget": 0.538,
+  "target": 0.538,
+  "D": 0.134,
+  "F": 0.897,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: objectives (no family challenge the human-view bot earns that the ladder can miss)"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 30
+}

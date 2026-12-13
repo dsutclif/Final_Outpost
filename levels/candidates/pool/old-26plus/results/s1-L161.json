@@ -1,0 +1,25 @@
+{
+  "id": "s1-L161",
+  "index": 161,
+  "pack": "s1-150",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "hazard_survive",
+  "template": "south_fields",
+  "oldD": 0.0066006676085429445,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": 0.007,
+  "F": 0.09,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 5
+}

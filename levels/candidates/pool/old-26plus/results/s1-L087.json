@@ -1,0 +1,28 @@
+{
+  "id": "s1-L087",
+  "index": 87,
+  "pack": "s1-081",
+  "family": "defend",
+  "secondary": null,
+  "goal": "survive",
+  "template": "corridor",
+  "oldD": 0.8774131579063825,
+  "oldTarget": 0.669,
+  "target": 0.669,
+  "D": 0.725,
+  "F": 0.22,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 141
+}

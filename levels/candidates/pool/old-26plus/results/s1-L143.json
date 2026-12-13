@@ -1,0 +1,28 @@
+{
+  "id": "s1-L143",
+  "index": 143,
+  "pack": "s1-130",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves_survived",
+  "template": "east_fields",
+  "oldD": 0.33717254131582514,
+  "oldTarget": 0.494,
+  "target": 0.494,
+  "D": 0.39204441819982816,
+  "F": 0.289050497374996,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "fail: D 0.392 vs target 0.494 (failGap 0.1)",
+    "rates": "fail: wave 2 (swarm): ratio 0.37 < 1.25 (no mix preference); wave 3 (swarm): ratio 0.95 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1389
+}

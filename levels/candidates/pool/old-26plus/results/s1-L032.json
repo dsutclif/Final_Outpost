@@ -1,0 +1,28 @@
+{
+  "id": "s1-L032",
+  "index": 32,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "boss",
+  "template": "corridor",
+  "oldD": 0.445410212945116,
+  "oldTarget": 0.45,
+  "target": 0.45,
+  "D": 0.5520756535468853,
+  "F": 0.39008967562779,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "fail: D 0.552 vs target 0.450 (failGap 0.1)",
+    "rates": "fail: wave 1 (swarm): ratio 0.24 < 1.25 (no mix preference); wave 3 (swarm): ratio 1.14 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1923
+}

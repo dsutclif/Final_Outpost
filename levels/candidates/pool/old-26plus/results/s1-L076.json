@@ -1,0 +1,28 @@
+{
+  "id": "s1-L076",
+  "index": 76,
+  "pack": "s1-061",
+  "family": "defend",
+  "secondary": null,
+  "goal": "turret_level",
+  "template": "corridor",
+  "oldD": 0.6175594026703984,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.7316017592781581,
+  "F": 0.21841201973868166,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "fail: D 0.732 vs target 0.625 (failGap 0.1)",
+    "rates": "fail: wave 1 (swarm): ratio 0.35 < 1.25 (no mix preference); wave 2 (swarm): ratio 1.04 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1410
+}

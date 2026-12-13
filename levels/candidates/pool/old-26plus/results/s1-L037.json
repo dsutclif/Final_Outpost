@@ -1,0 +1,28 @@
+{
+  "id": "s1-L037",
+  "index": 37,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves",
+  "template": "crossroads",
+  "oldD": 0.6085717576287365,
+  "oldTarget": 0.669,
+  "target": 0.669,
+  "D": 0.13,
+  "F": 0.269,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: trivial",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 140
+}

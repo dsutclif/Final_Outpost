@@ -1,0 +1,28 @@
+{
+  "id": "s1-L060",
+  "index": 60,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": "shelter",
+  "goal": "boss",
+  "template": "corridor",
+  "oldD": 0.6741796815683949,
+  "oldTarget": 0.8,
+  "target": 0.8,
+  "D": null,
+  "F": null,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "fail: human-view bot won 1/3",
+    "verify": "-",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "human",
+  "levelsCheck": "-",
+  "seconds": 24
+}

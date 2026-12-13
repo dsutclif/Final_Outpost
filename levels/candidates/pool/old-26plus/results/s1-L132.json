@@ -1,0 +1,28 @@
+{
+  "id": "s1-L132",
+  "index": 132,
+  "pack": "s1-130",
+  "family": "defend",
+  "secondary": null,
+  "goal": "hire",
+  "template": "crescent",
+  "oldD": 0.4604691743711681,
+  "oldTarget": 0.45,
+  "target": 0.45,
+  "D": 0.446,
+  "F": 0.143,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 162
+}

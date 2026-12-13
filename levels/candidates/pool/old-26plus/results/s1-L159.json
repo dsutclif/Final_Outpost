@@ -1,0 +1,28 @@
+{
+  "id": "s1-L159",
+  "index": 159,
+  "pack": "s1-150",
+  "family": "defend",
+  "secondary": null,
+  "goal": "hire",
+  "template": "north_fields",
+  "oldD": 0.3947624130482552,
+  "oldTarget": 0.756,
+  "target": 0.756,
+  "D": 0.31,
+  "F": 0.164,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 199
+}

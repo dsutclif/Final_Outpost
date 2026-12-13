@@ -1,0 +1,28 @@
+{
+  "id": "s1-L121",
+  "index": 121,
+  "pack": "s1-110",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves",
+  "template": "east_fields",
+  "oldD": 0.25959199656825144,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": 0.29,
+  "F": 0.214,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+trivial (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 127
+}

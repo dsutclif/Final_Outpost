@@ -1,0 +1,122 @@
+{
+  "id": "s1-L056",
+  "index": 56,
+  "pack": "s1",
+  "family": "rescue",
+  "secondary": null,
+  "goal": "crates",
+  "template": "crescent",
+  "oldD": 0.4472944007488485,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.4472544598132705,
+  "F": 0.9333228518119941,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 5,
+  "row": {
+    "ref": "old-s1-L056",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L056.json",
+    "family": "rescue",
+    "secondary": null,
+    "goal": "crates",
+    "features": [
+      "crates"
+    ],
+    "D": 0.4472544598132705,
+    "F": 0.9333228518119941,
+    "passedGates": true,
+    "source": 56,
+    "seed": 1427777921,
+    "dense": true,
+    "template": "crescent",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "crates",
+          "params": {
+            "n": 4
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "tow_trip",
+          "params": {
+            "n": 3
+          }
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 67
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 3,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "barrier_lines",
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "lasso",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.48224999999999996,
+        "average": 0.4361111111111111,
+        "weak": 0.48055555555555557,
+        "novice": 0.3415277777777778,
+        "floor": -0.25
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice"
+      ],
+      "beats": [
+        {
+          "beat": "captured",
+          "tick": 293
+        },
+        {
+          "beat": "released",
+          "tick": 603
+        }
+      ],
+      "signature": "v1-375ecba8"
+    }
+  }
+}

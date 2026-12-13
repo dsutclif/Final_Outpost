@@ -1,0 +1,133 @@
+{
+  "id": "s1-L068",
+  "index": 68,
+  "pack": "s1-061",
+  "family": "harvest",
+  "secondary": null,
+  "goal": "bulk_order",
+  "template": "south_fields",
+  "oldD": 0.8627382566304933,
+  "oldTarget": 0.713,
+  "target": 0.713,
+  "D": 0.8627382566304933,
+  "F": 0.8652535716819604,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 36,
+  "row": {
+    "ref": "old-s1-L068",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L068.json",
+    "family": "harvest",
+    "secondary": null,
+    "goal": "bulk_order",
+    "features": [
+      "bulk_orders",
+      "source_unlocks"
+    ],
+    "D": 0.8627382566304933,
+    "F": 0.8652535716819604,
+    "passedGates": true,
+    "source": 68,
+    "seed": 699072692,
+    "dense": true,
+    "template": "south_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "bulk_order",
+          "params": {
+            "n": 16
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "no_angry_customers",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 344
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 2.33,
+        "floor": 0.67,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "sales",
+        "source_gating",
+        "workers"
+      ],
+      "margin": {
+        "good": 0.5439379844961241,
+        "average": 0.5131266149870801,
+        "weak": 0.46930232558139534,
+        "novice": 0.38666666666666666,
+        "floor": 0.05567183462532299
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0.3333333333333333
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 289
+        },
+        {
+          "beat": "hired:role.supplier",
+          "tick": 723
+        },
+        {
+          "beat": "unlocked",
+          "tick": 1993
+        },
+        {
+          "beat": "built:node.enable",
+          "tick": 1993
+        },
+        {
+          "beat": "hired:role.cashier",
+          "tick": 3120
+        }
+      ],
+      "signature": "v1-7404423c"
+    }
+  }
+}

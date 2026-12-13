@@ -1,0 +1,151 @@
+{
+  "id": "s1-L031",
+  "index": 31,
+  "pack": "s1",
+  "family": "industrialize",
+  "secondary": null,
+  "goal": "converters_running",
+  "template": "east_fields",
+  "oldD": 0.1786134206966309,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": 0.1786134206966309,
+  "F": 0.8771348350574866,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 79,
+  "row": {
+    "ref": "old-s1-L031",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L031.json",
+    "family": "industrialize",
+    "secondary": null,
+    "goal": "converters_running",
+    "features": [
+      "converter_levels",
+      "material_processor",
+      "tier2"
+    ],
+    "D": 0.1786134206966309,
+    "F": 0.8771348350574866,
+    "passedGates": true,
+    "source": 31,
+    "seed": 1333824668,
+    "dense": true,
+    "template": "east_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "converters_running",
+          "params": {
+            "k": 2,
+            "seconds": 14
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 645
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 2.67,
+        "weak": 3,
+        "novice": 3,
+        "floor": 0.67,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "converters",
+        "core",
+        "gather",
+        "sales",
+        "workers"
+      ],
+      "margin": {
+        "good": 0.7437037037037038,
+        "average": 0.5639153439153439,
+        "weak": 0.5905202821869487,
+        "novice": 0.5905731922398588,
+        "floor": -0.6168430335097002
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0.3333333333333333
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 193
+        },
+        {
+          "beat": "hired:role.cashier",
+          "tick": 329
+        },
+        {
+          "beat": "built:conv.material_processor",
+          "tick": 928
+        },
+        {
+          "beat": "hired:role.supplier",
+          "tick": 1777
+        },
+        {
+          "beat": "hired:role.operator",
+          "tick": 2394
+        },
+        {
+          "beat": "built:conv.alloy_works",
+          "tick": 3286
+        },
+        {
+          "beat": "hired:role.server",
+          "tick": 4417
+        },
+        {
+          "beat": "built:conv.food_processor",
+          "tick": 4937
+        },
+        {
+          "beat": "built:conv.level",
+          "tick": 8681
+        }
+      ],
+      "signature": "v1-5f485cff"
+    }
+  }
+}

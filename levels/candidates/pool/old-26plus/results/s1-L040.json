@@ -1,0 +1,25 @@
+{
+  "id": "s1-L040",
+  "index": 40,
+  "pack": "s1",
+  "family": "harvest",
+  "secondary": "industrialize",
+  "goal": "unlock",
+  "template": "east_fields",
+  "oldD": 0.7887368256130636,
+  "oldTarget": 0.8,
+  "target": 0.8,
+  "D": 0.789,
+  "F": 0.944,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: objectives (no family challenge the human-view bot earns that the ladder can miss)"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 15
+}

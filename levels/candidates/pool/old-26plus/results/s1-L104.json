@@ -1,0 +1,28 @@
+{
+  "id": "s1-L104",
+  "index": 104,
+  "pack": "s1-100",
+  "family": "defend",
+  "secondary": null,
+  "goal": "turret_level",
+  "template": "corridor",
+  "oldD": 0.5824734052488394,
+  "oldTarget": 0.538,
+  "target": 0.538,
+  "D": 0.525,
+  "F": 0.19,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun+lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 185
+}

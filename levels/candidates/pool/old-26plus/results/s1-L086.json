@@ -1,0 +1,140 @@
+{
+  "id": "s1-L086",
+  "index": 86,
+  "pack": "s1-081",
+  "family": "industrialize",
+  "secondary": null,
+  "goal": "produce",
+  "template": "south_fields",
+  "oldD": 0.9999861980106303,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.9999861980106303,
+  "F": 0.8905534039997832,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 22,
+  "row": {
+    "ref": "old-s1-L086",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L086.json",
+    "family": "industrialize",
+    "secondary": null,
+    "goal": "produce",
+    "features": [
+      "converter_levels",
+      "depot"
+    ],
+    "D": 0.9999861980106303,
+    "F": 0.8905534039997832,
+    "passedGates": true,
+    "source": 86,
+    "seed": 1044676351,
+    "dense": true,
+    "template": "south_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "produce",
+          "params": {
+            "n": 45,
+            "res": "res.food_prepared"
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 30
+          }
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 307
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 2.67,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 2.67,
+        "novice": 0,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "converters",
+        "core",
+        "gather",
+        "sales",
+        "supply_routing",
+        "workers"
+      ],
+      "margin": {
+        "good": 0.4537238095238096,
+        "average": 0.36546031746031743,
+        "weak": 0.24796825396825395,
+        "novice": -0.4518518518518519,
+        "floor": -1
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 0,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 531
+        },
+        {
+          "beat": "built:struct.depot",
+          "tick": 1901
+        },
+        {
+          "beat": "hired:role.hauler",
+          "tick": 2767
+        },
+        {
+          "beat": "built:conv.food_processor",
+          "tick": 3506
+        },
+        {
+          "beat": "hired:role.supplier",
+          "tick": 4384
+        },
+        {
+          "beat": "hired:role.operator",
+          "tick": 5852
+        }
+      ],
+      "signature": "v1-aa614786"
+    }
+  }
+}

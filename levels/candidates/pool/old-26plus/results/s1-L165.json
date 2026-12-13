@@ -1,0 +1,28 @@
+{
+  "id": "s1-L165",
+  "index": 165,
+  "pack": "s1-150",
+  "family": "defend",
+  "secondary": null,
+  "goal": "turret_level",
+  "template": "east_fields",
+  "oldD": 0.6246263603973486,
+  "oldTarget": 0.581,
+  "target": 0.581,
+  "D": 0.6176550033523749,
+  "F": 0.2699256160188812,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "pass",
+    "rates": "fail: wave 1 (swarm): ratio 0.82 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1328
+}

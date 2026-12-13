@@ -1,0 +1,28 @@
+{
+  "id": "s1-L126",
+  "index": 126,
+  "pack": "s1-110",
+  "family": "defend",
+  "secondary": null,
+  "goal": "boss",
+  "template": "west_fields",
+  "oldD": 0.568419394044755,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.9094015872766323,
+  "F": 0.23263113569304852,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "fail: D 0.909 vs target 0.625 (failGap 0.1)",
+    "rates": "fail: wave 1 (swarm): ratio 0.24 < 1.25 (no mix preference); wave 2 (swarm): ratio 0.74 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1650
+}

@@ -1,0 +1,146 @@
+{
+  "id": "s1-L062",
+  "index": 62,
+  "pack": "s1-061",
+  "family": "rescue",
+  "secondary": null,
+  "goal": "rescue",
+  "template": "corridor",
+  "oldD": 0.4329592277494218,
+  "oldTarget": 0.45,
+  "target": 0.45,
+  "D": 0.429434829148969,
+  "F": 0.8511461685930398,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 6,
+  "row": {
+    "ref": "old-s1-L062",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L062.json",
+    "family": "rescue",
+    "secondary": null,
+    "goal": "rescue",
+    "features": [
+      "clearing_pass",
+      "pod_timers"
+    ],
+    "D": 0.429434829148969,
+    "F": 0.8511461685930398,
+    "passedGates": true,
+    "source": 62,
+    "seed": 577417692,
+    "dense": true,
+    "template": "corridor",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "rescue",
+          "params": {
+            "n": 3
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "tow_full_trip",
+          "params": {
+            "n": 2
+          }
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 74
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 2,
+        "floor": 1.33,
+        "human": 3
+      },
+      "modules": [
+        "barrier_lines",
+        "blocked_zones",
+        "build_pads",
+        "carry",
+        "core",
+        "core_levels",
+        "gather",
+        "lasso",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.681357142857143,
+        "average": 0.6327777777777778,
+        "weak": 0.5783333333333333,
+        "novice": 0.3884920634920635,
+        "floor": -0.2085714285714286
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0.6666666666666666
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "captured",
+          "tick": 149
+        },
+        {
+          "beat": "released",
+          "tick": 245
+        },
+        {
+          "beat": "sold",
+          "tick": 401
+        },
+        {
+          "beat": "core_upgraded",
+          "tick": 943
+        },
+        {
+          "beat": "built:sink.core.level",
+          "tick": 943
+        },
+        {
+          "beat": "zone_cleared",
+          "tick": 1480
+        },
+        {
+          "beat": "built:zone.clear",
+          "tick": 1480
+        }
+      ],
+      "signature": "v1-89e5871a"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "s1-L043",
+  "index": 43,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "hire",
+  "template": "corridor",
+  "oldD": 0.5034286124916681,
+  "oldTarget": 0.494,
+  "target": 0.494,
+  "D": 0.411,
+  "F": 0.17,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: objectives+lowFun (no family challenge the human-view bot earns that the ladder can miss)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 173
+}

@@ -1,0 +1,28 @@
+{
+  "id": "s1-L026",
+  "index": 26,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "survive",
+  "template": "east_fields",
+  "oldD": 0.694239636405759,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.733,
+  "F": 0.142,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+lowFun (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 71
+}

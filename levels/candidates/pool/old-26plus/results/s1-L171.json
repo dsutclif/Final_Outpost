@@ -1,0 +1,28 @@
+{
+  "id": "s1-L171",
+  "index": 171,
+  "pack": "s1-170",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves_survived",
+  "template": "south_fields",
+  "oldD": 0.420191237070836,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": 0.961,
+  "F": 0.397,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 174
+}

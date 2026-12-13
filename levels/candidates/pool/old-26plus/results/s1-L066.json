@@ -1,0 +1,121 @@
+{
+  "id": "s1-L066",
+  "index": 66,
+  "pack": "s1-061",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "hazard_survive",
+  "template": "crescent",
+  "oldD": 0.04758909351717338,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.04758909351717338,
+  "F": 0.43696657055821087,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 12,
+  "row": {
+    "ref": "old-s1-L066",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L066.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "hazard_survive",
+    "features": [
+      "dust_storms",
+      "gate_arrivals",
+      "housing"
+    ],
+    "D": 0.04758909351717338,
+    "F": 0.43696657055821087,
+    "passedGates": true,
+    "source": 66,
+    "seed": 1827931580,
+    "dense": true,
+    "template": "crescent",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "hazard_survive",
+          "params": {}
+        },
+        {
+          "id": "challenge2",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 35
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 2.33,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 2.33,
+        "novice": 1,
+        "floor": 1,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "hazard_events",
+        "housing",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.803854748603352,
+        "average": 0.7676908752327746,
+        "weak": 0.6210428305400373,
+        "novice": 0.41955307262569835,
+        "floor": 0.21918063314711364
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 1
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 496
+        },
+        {
+          "beat": "built:struct.housing",
+          "tick": 1391
+        }
+      ],
+      "signature": "v1-dc22f227"
+    }
+  }
+}

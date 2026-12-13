@@ -1,0 +1,25 @@
+{
+  "id": "s1-L170",
+  "index": 170,
+  "pack": "s1-170",
+  "family": "shelter",
+  "secondary": "harvest",
+  "goal": "build_count",
+  "template": "corridor",
+  "oldD": 0.86048770186773,
+  "oldTarget": 0.8,
+  "target": 0.8,
+  "D": 0.656,
+  "F": 0.95,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: stall"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 2
+}

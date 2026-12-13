@@ -1,0 +1,134 @@
+{
+  "id": "s1-L088",
+  "index": 88,
+  "pack": "s1-081",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "core_level",
+  "template": "crescent",
+  "oldD": 0.729740390365457,
+  "oldTarget": 0.713,
+  "target": 0.713,
+  "D": 0.729740390365457,
+  "F": 0.8117591589452379,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 12,
+  "row": {
+    "ref": "old-s1-L088",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L088.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "core_level",
+    "features": [
+      "core_levels",
+      "rockslides"
+    ],
+    "D": 0.729740390365457,
+    "F": 0.8117591589452379,
+    "passedGates": true,
+    "source": 88,
+    "seed": 1146158560,
+    "dense": true,
+    "template": "crescent",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "core_level",
+          "params": {
+            "n": 3
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 45
+          }
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 171
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 0.33,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "blocked_zones",
+        "build_pads",
+        "carry",
+        "core",
+        "core_levels",
+        "gather",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.5646666666666667,
+        "average": 0.42583333333333334,
+        "weak": 0.35300925925925924,
+        "novice": -0.21259259259259264,
+        "floor": -0.3333333333333333
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 0.3333333333333333,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 356
+        },
+        {
+          "beat": "core_upgraded",
+          "tick": 1505
+        },
+        {
+          "beat": "built:sink.core.level",
+          "tick": 1505
+        },
+        {
+          "beat": "zone_cleared",
+          "tick": 2008
+        },
+        {
+          "beat": "built:zone.clear",
+          "tick": 2008
+        }
+      ],
+      "signature": "v1-46eee101"
+    }
+  }
+}

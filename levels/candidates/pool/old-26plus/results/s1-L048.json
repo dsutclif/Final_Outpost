@@ -1,0 +1,28 @@
+{
+  "id": "s1-L048",
+  "index": 48,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "turret_level",
+  "template": "east_fields",
+  "oldD": 0.7031953736608649,
+  "oldTarget": 0.713,
+  "target": 0.713,
+  "D": 0.775,
+  "F": 0.373,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: no candidate",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 82
+}

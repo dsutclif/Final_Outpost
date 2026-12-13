@@ -1,0 +1,25 @@
+{
+  "id": "s1-L149",
+  "index": 149,
+  "pack": "s1-130",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "heat_hold",
+  "template": "south_fields",
+  "oldD": 0.7466524019022084,
+  "oldTarget": 0.756,
+  "target": 0.756,
+  "D": 0.747,
+  "F": 0.316,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun+lowFun"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 3
+}

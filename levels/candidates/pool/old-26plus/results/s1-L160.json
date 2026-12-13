@@ -1,0 +1,28 @@
+{
+  "id": "s1-L160",
+  "index": 160,
+  "pack": "s1-150",
+  "family": "defend",
+  "secondary": "shelter",
+  "goal": "boss",
+  "template": "crescent",
+  "oldD": 0.8330431379081925,
+  "oldTarget": 0.8,
+  "target": 0.8,
+  "D": 0.992,
+  "F": 0.9,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: ladderSpent",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 106
+}

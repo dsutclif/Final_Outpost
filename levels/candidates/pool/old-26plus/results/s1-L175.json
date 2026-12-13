@@ -1,0 +1,25 @@
+{
+  "id": "s1-L175",
+  "index": 175,
+  "pack": "s1-170",
+  "family": "industrialize",
+  "secondary": null,
+  "goal": "haul",
+  "template": "west_fields",
+  "oldD": 0.45335132534244527,
+  "oldTarget": 0.581,
+  "target": 0.581,
+  "D": 1,
+  "F": 0.676,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: no candidate (idle: no winning run)"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 54
+}

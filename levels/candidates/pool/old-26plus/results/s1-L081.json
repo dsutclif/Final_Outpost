@@ -1,0 +1,25 @@
+{
+  "id": "s1-L081",
+  "index": 81,
+  "pack": "s1-081",
+  "family": "industrialize",
+  "secondary": null,
+  "goal": "converters_running",
+  "template": "corridor",
+  "oldD": 0.2845608173695803,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": 0.149,
+  "F": 0.75,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: objectives (no family challenge the human-view bot earns that the ladder can miss)"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 10
+}

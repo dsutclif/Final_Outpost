@@ -1,0 +1,28 @@
+{
+  "id": "s1-L059",
+  "index": 59,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "survive",
+  "template": "south_fields",
+  "oldD": 0.6892141797192981,
+  "oldTarget": 0.756,
+  "target": 0.756,
+  "D": 0.696,
+  "F": 0.193,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+lowFun (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 120
+}

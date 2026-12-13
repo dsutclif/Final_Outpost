@@ -1,0 +1,122 @@
+{
+  "id": "s1-L166",
+  "index": 166,
+  "pack": "s1-150",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "core_level",
+  "template": "corridor",
+  "oldD": 0.6218283109486357,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.6218283109486357,
+  "F": 0.9247110650034999,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 6,
+  "row": {
+    "ref": "old-s1-L166",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L166.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "core_level",
+    "features": [
+      "core_levels"
+    ],
+    "D": 0.6218283109486357,
+    "F": 0.9247110650034999,
+    "passedGates": true,
+    "source": 166,
+    "seed": 1905036507,
+    "dense": true,
+    "template": "corridor",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "core_level",
+          "params": {
+            "n": 3
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 133
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 0,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "core_levels",
+        "gather",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.5397962962962963,
+        "average": 0.4173456790123457,
+        "weak": 0.28425925925925927,
+        "novice": -0.3333333333333333,
+        "floor": -0.5555555555555556
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 0,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 353
+        },
+        {
+          "beat": "core_upgraded",
+          "tick": 1704
+        },
+        {
+          "beat": "built:sink.core.level",
+          "tick": 1704
+        }
+      ],
+      "signature": "v1-7a3ac096"
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "id": "s1-L027",
+  "index": 27,
+  "pack": "s1",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "admit",
+  "template": "north_fields",
+  "oldD": 0.06588871692277147,
+  "oldTarget": 0.669,
+  "target": 0.669,
+  "D": 0.06588871692277147,
+  "F": 0.8497513069641971,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 5,
+  "row": {
+    "ref": "old-s1-L027",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L027.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "admit",
+    "features": [
+      "gate_arrivals"
+    ],
+    "D": 0.06588871692277147,
+    "F": 0.8497513069641971,
+    "passedGates": true,
+    "source": 27,
+    "seed": 561101499,
+    "dense": true,
+    "template": "north_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "admit",
+          "params": {
+            "n": 5
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 30
+          }
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 143
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 2.67,
+        "floor": 2,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "housing",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.4124888888888889,
+        "average": 0.4022222222222222,
+        "weak": 0.3856296296296297,
+        "novice": 0.35207407407407404,
+        "floor": 0.34703703703703703
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 1
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 808
+        }
+      ],
+      "signature": "v1-b55fb7c4"
+    }
+  }
+}

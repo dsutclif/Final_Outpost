@@ -1,0 +1,28 @@
+{
+  "id": "s1-L071",
+  "index": 71,
+  "pack": "s1-061",
+  "family": "defend",
+  "secondary": null,
+  "goal": "hire",
+  "template": "south_fields",
+  "oldD": 0.42365509738806684,
+  "oldTarget": 0.4,
+  "target": 0.4,
+  "D": null,
+  "F": null,
+  "gates": {
+    "load": "pass",
+    "quick": "fail: good bot lost 3/3 (budget,budget,budget)",
+    "storm": "-",
+    "human": "-",
+    "verify": "-",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "quick",
+  "levelsCheck": "-",
+  "seconds": 19
+}

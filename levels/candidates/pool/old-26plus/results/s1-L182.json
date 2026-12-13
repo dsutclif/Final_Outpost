@@ -1,0 +1,28 @@
+{
+  "id": "s1-L182",
+  "index": 182,
+  "pack": "s1-170",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves",
+  "template": "crescent",
+  "oldD": 0.48620300710602615,
+  "oldTarget": 0.45,
+  "target": 0.45,
+  "D": 0.204,
+  "F": 0.214,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: idleModule+trivial (idle: pad medic)",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 134
+}

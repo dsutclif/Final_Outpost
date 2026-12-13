@@ -1,0 +1,122 @@
+{
+  "id": "s1-L157",
+  "index": 157,
+  "pack": "s1-150",
+  "family": "harvest",
+  "secondary": null,
+  "goal": "earn_within",
+  "template": "west_fields",
+  "oldD": 0.6718217272469211,
+  "oldTarget": 0.669,
+  "target": 0.669,
+  "D": 0.6718217272469211,
+  "F": 0.8054405764567237,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 20,
+  "row": {
+    "ref": "old-s1-L157",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L157.json",
+    "family": "harvest",
+    "secondary": null,
+    "goal": "earn_within",
+    "features": [
+      "bulk_orders"
+    ],
+    "D": 0.6718217272469211,
+    "F": 0.8054405764567237,
+    "passedGates": true,
+    "source": 157,
+    "seed": 1633270306,
+    "dense": true,
+    "template": "west_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "earn_within",
+          "params": {
+            "n": 187,
+            "seconds": 100
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "no_angry_customers",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 134
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 0,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 2,
+        "weak": 0,
+        "novice": 0,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "sales",
+        "workers"
+      ],
+      "margin": {
+        "good": 0.7124482758620688,
+        "average": 0.4566283524904215,
+        "weak": -0.08176470588235292,
+        "novice": -0.1550802139037433,
+        "floor": -0.3832442067736186
+      },
+      "winRate": {
+        "good": 1,
+        "average": 0.6666666666666666,
+        "weak": 0,
+        "novice": 0,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 249
+        },
+        {
+          "beat": "hired:role.supplier",
+          "tick": 444
+        },
+        {
+          "beat": "hired:role.cashier",
+          "tick": 1365
+        }
+      ],
+      "signature": "v1-b2548a9c"
+    }
+  }
+}

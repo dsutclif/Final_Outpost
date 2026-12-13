@@ -1,0 +1,25 @@
+{
+  "id": "s1-L084",
+  "index": 84,
+  "pack": "s1-081",
+  "family": "rescue",
+  "secondary": null,
+  "goal": "rescue",
+  "template": "east_fields",
+  "oldD": 0.16135349045421898,
+  "oldTarget": 0.538,
+  "target": 0.538,
+  "D": 0.142,
+  "F": 0.714,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: objectives (no family challenge the human-view bot earns that the ladder can miss)"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 2
+}

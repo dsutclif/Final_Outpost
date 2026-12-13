@@ -1,0 +1,123 @@
+{
+  "id": "s1-L116",
+  "index": 116,
+  "pack": "s1-110",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "survive",
+  "template": "south_fields",
+  "oldD": 0.05589384384457477,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.05589384384457477,
+  "F": 0.4193765263802211,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 16,
+  "row": {
+    "ref": "old-s1-L116",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L116.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "survive",
+    "features": [
+      "dust_storms",
+      "gate_arrivals",
+      "housing"
+    ],
+    "D": 0.05589384384457477,
+    "F": 0.4193765263802211,
+    "passedGates": true,
+    "source": 116,
+    "seed": 628894882,
+    "dense": true,
+    "template": "south_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "survive",
+          "params": {
+            "seconds": 200
+          }
+        },
+        {
+          "id": "challenge2",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 30
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 2.67,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 2.67,
+        "novice": 1,
+        "floor": 1,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "hazard_events",
+        "housing",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.7352750000000006,
+        "average": 0.7046666666666664,
+        "weak": 0.6154166666666665,
+        "novice": 0.49433333333333335,
+        "floor": 0.26566666666666666
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 1
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 514
+        },
+        {
+          "beat": "built:struct.housing",
+          "tick": 1412
+        }
+      ],
+      "signature": "v1-d1c5a638"
+    }
+  }
+}

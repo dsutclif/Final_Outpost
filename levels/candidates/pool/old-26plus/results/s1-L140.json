@@ -1,0 +1,25 @@
+{
+  "id": "s1-L140",
+  "index": 140,
+  "pack": "s1-130",
+  "family": "harvest",
+  "secondary": "industrialize",
+  "goal": "unlock",
+  "template": "corridor",
+  "oldD": 0.999974368171623,
+  "oldTarget": 0.8,
+  "target": 0.8,
+  "D": 1,
+  "F": 0.329,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 8
+}

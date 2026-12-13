@@ -1,0 +1,28 @@
+{
+  "id": "s1-L115",
+  "index": 115,
+  "pack": "s1-110",
+  "family": "defend",
+  "secondary": null,
+  "goal": "survive",
+  "template": "north_fields",
+  "oldD": 0.5176359408177376,
+  "oldTarget": 0.581,
+  "target": 0.581,
+  "D": 0.8638461384399605,
+  "F": 0.27157097593884777,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass",
+    "warlord": "fail: last wave has no warlord",
+    "dgate": "fail: D 0.864 vs target 0.581 (failGap 0.1)",
+    "rates": "fail: wave 1 (swarm): ratio 0.26 < 1.25 (no mix preference); wave 2 (swarm): ratio 0.50 < 1.25 (no mix preference)"
+  },
+  "verdict": "cut",
+  "failed": "warlord",
+  "levelsCheck": "-",
+  "seconds": 1333
+}

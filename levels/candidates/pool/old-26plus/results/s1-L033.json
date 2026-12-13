@@ -1,0 +1,120 @@
+{
+  "id": "s1-L033",
+  "index": 33,
+  "pack": "s1",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "population",
+  "template": "south_fields",
+  "oldD": 0.3358794187965612,
+  "oldTarget": 0.494,
+  "target": 0.494,
+  "D": 0.3358794187965612,
+  "F": 0.8888898211039679,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 13,
+  "row": {
+    "ref": "old-s1-L033",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L033.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "population",
+    "features": [
+      "gate_arrivals",
+      "housing"
+    ],
+    "D": 0.3358794187965612,
+    "F": 0.8888898211039679,
+    "passedGates": true,
+    "source": 33,
+    "seed": 1462663899,
+    "dense": true,
+    "template": "south_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "population",
+          "params": {
+            "n": 7
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 132
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 1.33,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "housing",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.5220588235294118,
+        "average": 0.4586274509803922,
+        "weak": 0.2958823529411765,
+        "novice": -0.02415499533146594,
+        "floor": -0.6190476190476191
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 0.6666666666666666,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 491
+        },
+        {
+          "beat": "built:struct.housing",
+          "tick": 1455
+        }
+      ],
+      "signature": "v1-9a73a594"
+    }
+  }
+}

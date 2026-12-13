@@ -1,0 +1,129 @@
+{
+  "id": "s1-L158",
+  "index": 158,
+  "pack": "s1-150",
+  "family": "industrialize",
+  "secondary": null,
+  "goal": "produce",
+  "template": "east_fields",
+  "oldD": 0.9994681427447879,
+  "oldTarget": 0.713,
+  "target": 0.713,
+  "D": 0.9994681427447879,
+  "F": 0.8461075056621647,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 23,
+  "row": {
+    "ref": "old-s1-L158",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L158.json",
+    "family": "industrialize",
+    "secondary": null,
+    "goal": "produce",
+    "features": [
+      "converter_levels"
+    ],
+    "D": 0.9994681427447879,
+    "F": 0.8461075056621647,
+    "passedGates": true,
+    "source": 158,
+    "seed": 1722698843,
+    "dense": true,
+    "template": "east_fields",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "produce",
+          "params": {
+            "n": 58,
+            "res": "res.food_prepared"
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 252
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 2,
+        "floor": 0,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "converters",
+        "core",
+        "gather",
+        "sales",
+        "workers"
+      ],
+      "margin": {
+        "good": 0.5471960784313726,
+        "average": 0.5119607843137255,
+        "weak": 0.39715686274509804,
+        "novice": 0.19287581699346404,
+        "floor": -0.7931034482758621
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 560
+        },
+        {
+          "beat": "built:conv.food_processor",
+          "tick": 1056
+        },
+        {
+          "beat": "hired:role.supplier",
+          "tick": 2715
+        },
+        {
+          "beat": "hired:role.operator",
+          "tick": 3275
+        }
+      ],
+      "signature": "v1-9fe08c2d"
+    }
+  }
+}

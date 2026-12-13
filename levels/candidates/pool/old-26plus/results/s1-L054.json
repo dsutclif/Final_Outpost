@@ -1,0 +1,28 @@
+{
+  "id": "s1-L054",
+  "index": 54,
+  "pack": "s1",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves_survived",
+  "template": "west_fields",
+  "oldD": 0.5614720700182103,
+  "oldTarget": 0.538,
+  "target": 0.538,
+  "D": 0.271,
+  "F": 0.069,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 282
+}

@@ -1,0 +1,28 @@
+{
+  "id": "s1-L082",
+  "index": 82,
+  "pack": "s1-081",
+  "family": "defend",
+  "secondary": null,
+  "goal": "waves_survived",
+  "template": "crossroads",
+  "oldD": 0.5068071437161604,
+  "oldTarget": 0.45,
+  "target": 0.45,
+  "D": 0.666,
+  "F": 0.178,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 298
+}

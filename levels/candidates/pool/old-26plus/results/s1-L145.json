@@ -1,0 +1,135 @@
+{
+  "id": "s1-L145",
+  "index": 145,
+  "pack": "s1-130",
+  "family": "rescue",
+  "secondary": null,
+  "goal": "protein",
+  "template": "crossroads",
+  "oldD": 0.9421865594654336,
+  "oldTarget": 0.581,
+  "target": 0.581,
+  "D": 0.9421865594654336,
+  "F": 0.6692293860388164,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 49,
+  "row": {
+    "ref": "old-s1-L145",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L145.json",
+    "family": "rescue",
+    "secondary": null,
+    "goal": "protein",
+    "features": [
+      "hunting",
+      "pod_timers"
+    ],
+    "D": 0.9421865594654336,
+    "F": 0.6692293860388164,
+    "passedGates": true,
+    "source": 145,
+    "seed": 1165627178,
+    "dense": true,
+    "template": "crossroads",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "protein",
+          "params": {
+            "n": 34
+          }
+        },
+        {
+          "id": "challenge",
+          "kind": "rescue_all",
+          "params": {}
+        },
+        {
+          "id": "time",
+          "kind": "time_target",
+          "params": {
+            "seconds": 193
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 3,
+        "floor": 1.33,
+        "human": 3
+      },
+      "modules": [
+        "barrier_lines",
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "hunting",
+        "lasso",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.6859122807017545,
+        "average": 0.6769005847953217,
+        "weak": 0.5984210526315789,
+        "novice": 0.5454970760233918,
+        "floor": 0.11563811489508084
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 0.6666666666666666
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "captured",
+          "tick": 206
+        },
+        {
+          "beat": "released",
+          "tick": 505
+        },
+        {
+          "beat": "sold",
+          "tick": 573
+        },
+        {
+          "beat": "hunt",
+          "tick": 983
+        },
+        {
+          "beat": "hired:role.hunter",
+          "tick": 1088
+        }
+      ],
+      "signature": "v1-829c2d44"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "s1-L109",
+  "index": 109,
+  "pack": "s1-100",
+  "family": "defend",
+  "secondary": null,
+  "goal": "hire",
+  "template": "crossroads",
+  "oldD": 0.7326295217376333,
+  "oldTarget": 0.756,
+  "target": 0.756,
+  "D": 0.228,
+  "F": 0.149,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 321
+}

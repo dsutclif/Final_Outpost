@@ -1,0 +1,25 @@
+{
+  "id": "s1-L183",
+  "index": 183,
+  "pack": "s1-170",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "house_all",
+  "template": "south_fields",
+  "oldD": 0.37631487544763653,
+  "oldTarget": 0.494,
+  "target": 0.494,
+  "D": null,
+  "F": null,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "fail: storm 0 survived with no help",
+    "human": "-",
+    "verify": "-"
+  },
+  "verdict": "cut",
+  "failed": "storm",
+  "levelsCheck": "-",
+  "seconds": 2
+}

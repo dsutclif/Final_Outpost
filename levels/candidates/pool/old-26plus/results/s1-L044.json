@@ -1,0 +1,121 @@
+{
+  "id": "s1-L044",
+  "index": 44,
+  "pack": "s1",
+  "family": "shelter",
+  "secondary": null,
+  "goal": "survive",
+  "template": "crescent",
+  "oldD": 0.02269774904850231,
+  "oldTarget": 0.538,
+  "target": 0.538,
+  "D": 0.02269774904850231,
+  "F": 0.7271963949316724,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "pass"
+  },
+  "verdict": "pool",
+  "failed": null,
+  "levelsCheck": "pass",
+  "seconds": 9,
+  "row": {
+    "ref": "old-s1-L044",
+    "manifest": "levels/candidates/pool/old-26plus/old-s1-L044.json",
+    "family": "shelter",
+    "secondary": null,
+    "goal": "survive",
+    "features": [
+      "gate_arrivals",
+      "housing"
+    ],
+    "D": 0.02269774904850231,
+    "F": 0.7271963949316724,
+    "passedGates": true,
+    "source": 44,
+    "seed": 1664954184,
+    "dense": true,
+    "template": "crescent",
+    "result": {
+      "objectives": [
+        {
+          "id": "main",
+          "kind": "survive",
+          "params": {
+            "seconds": 180
+          }
+        },
+        {
+          "id": "challenge2",
+          "kind": "settlement_never_freezes",
+          "params": {}
+        },
+        {
+          "id": "challenge",
+          "kind": "heat_floor",
+          "params": {
+            "pct": 30
+          }
+        }
+      ],
+      "stars": {
+        "good": 3,
+        "median": 3,
+        "goodAll": 1,
+        "human": 3,
+        "humanAll": 1
+      },
+      "starsByRung": {
+        "good": 3,
+        "average": 3,
+        "weak": 3,
+        "novice": 2.67,
+        "floor": 2,
+        "human": 3
+      },
+      "modules": [
+        "build_pads",
+        "carry",
+        "core",
+        "gather",
+        "housing",
+        "sales"
+      ],
+      "margin": {
+        "good": 0.6785555555555554,
+        "average": 0.6608333333333333,
+        "weak": 0.6158333333333333,
+        "novice": 0.5542592592592595,
+        "floor": 0.41537037037037045
+      },
+      "winRate": {
+        "good": 1,
+        "average": 1,
+        "weak": 1,
+        "novice": 1,
+        "floor": 1
+      },
+      "botsPassed": [
+        "good",
+        "average",
+        "weak",
+        "novice",
+        "floor"
+      ],
+      "beats": [
+        {
+          "beat": "sold",
+          "tick": 789
+        },
+        {
+          "beat": "built:struct.housing",
+          "tick": 1576
+        }
+      ],
+      "signature": "v1-72d7eb42"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "s1-L137",
+  "index": 137,
+  "pack": "s1-130",
+  "family": "defend",
+  "secondary": null,
+  "goal": "turret_level",
+  "template": "north_fields",
+  "oldD": 0.6862982819528795,
+  "oldTarget": 0.669,
+  "target": 0.669,
+  "D": null,
+  "F": null,
+  "gates": {
+    "load": "pass",
+    "quick": "fail: good bot lost 1/3 (meter.base_health)",
+    "storm": "-",
+    "human": "-",
+    "verify": "-",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "quick",
+  "levelsCheck": "-",
+  "seconds": 17
+}

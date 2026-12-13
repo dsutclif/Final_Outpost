@@ -1,0 +1,28 @@
+{
+  "id": "s1-L176",
+  "index": 176,
+  "pack": "s1-170",
+  "family": "defend",
+  "secondary": null,
+  "goal": "survive",
+  "template": "crescent",
+  "oldD": 0.5967041767765112,
+  "oldTarget": 0.625,
+  "target": 0.625,
+  "D": 0.662,
+  "F": 0.168,
+  "gates": {
+    "load": "pass",
+    "quick": "pass",
+    "storm": "pass",
+    "human": "pass",
+    "verify": "fail: lowFun+lowFun",
+    "warlord": "-",
+    "dgate": "-",
+    "rates": "-"
+  },
+  "verdict": "cut",
+  "failed": "verify",
+  "levelsCheck": "-",
+  "seconds": 284
+}
