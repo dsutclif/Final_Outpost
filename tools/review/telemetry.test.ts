@@ -205,3 +205,11 @@ describe("model B: installs and the fit lock (outpost-ops#110)", () => {
     expect(modelBLine(b)).toContain("0 installs, fit locked until 30");
   });
 });
+
+it("skips dev-build events unless asked to keep them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tel-dev-"));
+  const e = { v: 2, kind: "session", ts: 1, install: "abcdefgh", session: "s" };
+  writeFileSync(join(dir, "a.json"), JSON.stringify({ v: 2, events: [e, { ...e, ts: 2, dev: true }] }));
+  expect(readBatches(dir).events).toHaveLength(1);
+  expect(readBatches(dir, 0, true).events).toHaveLength(2);
+});
