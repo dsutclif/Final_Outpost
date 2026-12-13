@@ -67,14 +67,16 @@
   {
    "id": "s1-L010",
    "goal": "boss",
-   "D": 1,
-   "F": 0.2957,
+   "D": 0.9245,
+   "F": 0.4091,
    "botsPassed": [
     "good",
+    "average",
+    "weak",
     "novice",
     "floor"
    ],
-   "ok": false,
+   "ok": true,
    "waves": 4,
    "file": "s1-L010.json"
   },
@@ -144,12 +146,11 @@
    "id": "s1-L015",
    "goal": "boss",
    "D": 1,
-   "F": 0.6607,
+   "F": 0.4668,
    "botsPassed": [
     "good",
     "average",
-    "weak",
-    "novice"
+    "weak"
    ],
    "ok": false,
    "waves": 5,
@@ -238,10 +239,11 @@
    "id": "s1-L021",
    "goal": "boss",
    "D": 1,
-   "F": 0.2123,
+   "F": 0.5115,
    "botsPassed": [
-    "good",
-    "floor"
+    "average",
+    "weak",
+    "novice"
    ],
    "ok": false,
    "waves": 4,
