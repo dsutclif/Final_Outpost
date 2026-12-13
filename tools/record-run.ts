@@ -14,7 +14,7 @@ export interface BotRun { meta: RunMeta; chunk: Chunk; records: Rec[]; hash: str
 export function recordBotRun(level: unknown, profile: string, seed: number, opts: { mode?: "cadet" | "pilot" | "captain"; build?: string } = {}): BotRun {
   const { manifest, version } = opts.mode ? levelForMode(level as never, opts.mode) : { manifest: level as never, version: "base" };
   const id = (manifest as { id: string }).id;
-  const meta: RunMeta = { session: `bot-${profile}`, run: `${id}-${profile}-${seed}`, level: id, build: opts.build ?? "local", engine: ENGINE_VERSION, content: CONTENT_VERSION, src: "bot" };
+  const meta: RunMeta = { session: `bot-${profile}`, run: `${id}-${profile}-${seed}`, level: id, build: opts.build ?? "local", engine: ENGINE_VERSION, content: CONTENT_VERSION, src: "bot", view: PROFILES[profile]!.view ? "screen" : "full-map" };
   let rec: Recorder | null = null;
   // a headless run plays far faster than it would on a phone: its wall clock is the game's own time from the start
   const t0 = Date.now();

@@ -1,7 +1,8 @@
 import { content as defaultContent, type Content } from "@fo/content";
 import { DAMAGE_BY, FP, LIVE_HOSTILE_BUDGET, defendWarn, METER_MAX, REWARD_EVENTS, REWARD_GAP_EDGES, TPS, attackedSide, createSim, guardPost, seedRng, starsOf, type Compiled, type Input, type Sim, type SimEvent, type State, type Vec } from "@fo/sim";
-import type { Recorder, Decision } from "@fo/sim/records";
+import type { Recorder } from "@fo/sim/records";
 import { Brain } from "./brain.js";
+import type { DecisionSink } from "./decisionLog.js";
 import { TIME_FIXED_GOALS, planBot, type Plan } from "./plan.js";
 import { withLearning, type BotProfile } from "./profiles.js";
 import { Perception, viewFor } from "./view.js";
@@ -32,6 +33,8 @@ export interface BotOptions {
   record?: (sim: Sim) => Recorder;
   /** Debug hook called after every tick. */
   onTick?: (st: State, brain: Brain, events: SimEvent[]) => void;
+  /** Decision log sink: why the bot chose each action it took (decisionLog.ts). Never changes the run. */
+  onDecision?: DecisionSink;
 }
 
 export interface StallState {
@@ -344,6 +347,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
   const rng = seedRng((seed * 2654435761 + hashName(profile.name)) >>> 0);
   const brain = new Brain(cp, plan, profile, rng, content);
   const recorder = opts.record?.(sim);
+  if (opts.onDecision || recorder) brain.onDecision = (d) => { opts.onDecision?.(d); recorder?.act(d.action, d.decision, d.tick); };
   // The human-view bot decides from what is on screen; the sim and every statistic below read the real state.
   const eyes = profile.view ? new Perception(viewFor(cp.manifest.family)) : null;
   eyes?.overview(st);
@@ -398,7 +402,7 @@ export function playBot(manifest: unknown, profileIn: BotProfile, seed: number, 
     const fuelBefore = st.core.fuel;
     const currencyBefore = st.currency;
     const ev = sim.step(inp);
-    recorder?.tick(ev, inp, (brain as { decision?: Decision }).decision);
+    recorder?.tick(ev, inp);
     let progressed = false, acted = false;
     const needCur = brain.currencyNeedNext(st);
     // Capped goods the plan still needs (refined, salvage): carrying or making more of them is

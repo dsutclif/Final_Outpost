@@ -35,6 +35,8 @@ export interface RunMeta {
   engine: string;
   content: string;
   src: "player" | "bot";
+  /** Bot runs: what the bot could see (the `human` profile sees a screen's worth, every other one the whole map). */
+  view?: "full-map" | "screen";
 }
 
 /** What `start` adds: everything a replay needs besides the inputs. */
@@ -82,7 +84,6 @@ export class Recorder {
   private anchor: [number, number] | null = null;
   private lastInput: Input = { dx: 0, dy: 0 };
   private lastPos = "";
-  private lastDecision = "";
   private lastHint = "";
   private readonly piles = new Map<string, Pile>();
   private readonly pays = new Map<string, Pay>();
@@ -117,7 +118,7 @@ export class Recorder {
   }
 
   /** Call once after every `sim.step`, with the input that step was given. */
-  tick(events: readonly SimEvent[], input: Input, decision?: Decision): void {
+  tick(events: readonly SimEvent[], input: Input): void {
     if (this.closed) return;
     const st = this.sim.state, cp = this.sim.compiled, t = st.tick, w = this.now();
     this.clock(t, w);
@@ -128,10 +129,6 @@ export class Recorder {
     if (t % POS_TICKS === 0) {
       const x = Math.round(st.player.pos.x / FP), y = Math.round(st.player.pos.y / FP), key = `${x},${y}`;
       if (key !== this.lastPos) { this.lastPos = key; this.pos.push(t, x, y); }
-    }
-    if (decision && this.meta.src === "bot") {
-      const key = `${decision.rule}|${decision.planStep ?? ""}|${decision.reason}`;
-      if (key !== this.lastDecision) { this.lastDecision = key; this.push("act", { decision }); }
     }
     for (let i = 0; i < st.nodes.length; i++) {
       const n = st.nodes[i]!;
@@ -165,6 +162,11 @@ export class Recorder {
     for (const [key, p] of this.pays) if (t - p.last >= IDLE_TICKS) this.endPay(key, p);
     if (this.fight && t - this.fight.last >= 2 * TPS) this.endFight();
     if (this.core && t - this.core.t0 >= TPS) this.endCore();
+  }
+
+  /** A bot started an action (bot records only). `decided`: the tick it chose it, before its reaction delay. */
+  act(action: string, decision: Decision, decided: number): void {
+    if (!this.closed && this.meta.src === "bot") this.push("act", { action, decided, decision });
   }
 
   /** A finger went down or came up. */

@@ -81,14 +81,16 @@ describe("play records", () => {
     expect(replay(L10, records)).toMatchObject({ sameLevel: true, hash: sim.hash(), recorded: sim.hash() });
   });
 
-  it("keeps a bot's decision on bot records only", () => {
-    const d = { rule: "gather", reason: "scrap short", score: 2, usedLevelData: false };
-    for (const src of ["bot", "player"] as const) {
-      const sim = createSim({ ...L10, seed: 1 });
-      const rec = new Recorder(sim, { ...meta, src });
-      for (let i = 0; i < 3; i++) rec.tick(sim.step({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, d);
-      expect(rec.drain()!.r.filter((r) => r.k === "act").map((r) => r["decision"])).toEqual(src === "bot" ? [d] : []);
-    }
+  it("keeps a bot's decisions on bot records only, with what the bot could see", () => {
+    const acts = run.records.filter((r) => r.k === "act");
+    expect(acts.length).toBeGreaterThan(20);
+    expect(acts[0]!["decision"]).toMatchObject({ rule: expect.any(String), reason: expect.any(String), score: expect.any(Number), usedLevelData: expect.any(Boolean) });
+    expect(run.meta.view).toBe("full-map");
+    expect(recordBotRun(L10, "human", 1).meta.view).toBe("screen");
+    const sim = createSim({ ...L10, seed: 1 });
+    const rec = new Recorder(sim, meta);
+    rec.act("gather", { rule: "r", reason: "x", score: 1, usedLevelData: false }, 0);
+    expect(rec.drain()!.r.filter((r) => r.k === "act")).toEqual([]);
   });
 
   it("cuts uploads by bytes as well as by count", () => {

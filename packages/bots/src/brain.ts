@@ -4,6 +4,7 @@ import { DEFAULT_POLICIES, warlordCard, type Plan, type PlanStep, type Policies 
 import type { BotProfile, Strategy } from "./profiles.js";
 import type { Content, Manifest } from "@fo/content";
 import { Judge } from "./judgment.js";
+import type { Decision, DecisionSink } from "./decisionLog.js";
 
 // Utility controller. Every few ticks it scores the tasks the state offers, picks the best
 // (the profile's priority error sometimes takes the runner-up), and after the reaction delay
@@ -26,6 +27,9 @@ export interface Task {
 }
 
 export interface Target { pos: Vec; r: number }
+
+/** A task's explanation, kept beside the task only while a decision log is attached. */
+type Why = Pick<Decision, "rule" | "planStep" | "reason" | "usedLevelData">;
 
 /** Step kinds the client's guide arrows name. "gate" means: leave the ring through a gate first; "gateIn": come back in through one. */
 export type SuggestKind = "gather" | "feed" | "stock" | "register" | "pile" | "pay" | "tow" | "gate" | "gateIn" | "barrier" | "operate"
@@ -70,7 +74,11 @@ export class Brain {
   readonly nav: Nav;
   current: Task = { kind: "wait", score: 0, key: "", want: 0 };
   /** Decision waiting out the reaction delay. */
-  private pending: { task: Task; at: number } | null = null;
+  private pending: { task: Task; at: number; tick: number; why?: Decision | undefined } | null = null;
+  /** Decision log sink (decisionLog.ts). Off by default; the bot builds no explanation without it. */
+  onDecision?: DecisionSink;
+  /** Explanations of the last score() call's tasks; null while no sink is attached. */
+  private whys: Map<Task, Why> | null = null;
   private since = 0;
   private lasso: LassoMem | null = null;
   /** Commander pulled out of the fight to heal (#171): sticks until he is healed, so he doesn't dither at the threshold. */
@@ -593,9 +601,18 @@ export class Brain {
     const cp = this.cp, p = st.player, tasks: Task[] = [];
     const T = (kind: TaskKind, score: number, key = "", want = 0, nodeOnly = false) => tasks.push({ kind, score, key, want, ...(nodeOnly ? { nodeOnly } : {}) });
     this.refreshSkips(st);
+    // Decision log: every log?.(...) explains the task pushed just before it. With no sink the arguments are never evaluated.
+    const whys = this.onDecision ? new Map<Task, Why>() : null;
+    this.whys = whys;
+    const log = whys ? (rule: string, reason: string, usedLevelData = false, planStep?: string): void => {
+      whys.set(tasks[tasks.length - 1]!, { rule, reason, usedLevelData, ...(planStep !== undefined ? { planStep } : {}) });
+    } : undefined;
 
     // Lasso in progress: finish it.
-    if (this.lasso || p.tow.length > 0) T("lasso", p.tow.length > 0 ? 78 : 60, "cont");
+    if (this.lasso || p.tow.length > 0) {
+      T("lasso", p.tow.length > 0 ? 78 : 60, "cont");
+      log?.("finish the lasso trip", p.tow.length > 0 ? `${p.tow.length} captive(s) are on the rope and must be brought home` : "a lasso loop is already under way");
+    }
 
     // #171: a hurt commander leaves the fight. Self mode: out of reach until his own regen has run; bay mode: to the med bay;
     // medic mode: back toward the medic (or the core) before the down line, where the medic patches him up.
@@ -607,7 +624,10 @@ export class Brain {
       const full = K.mode === "self" ? 70 : 100;
       if (this.retreating && (p.hp * 100 >= full * K.hp || (K.mode === "self" && !st.hostiles.some((h) => near(h.pos, p.pos, 330 * U))))) this.retreating = false;
       else if (K.mode !== "medic" && K.mode !== "legacy" && !this.retreating && p.down === undefined && p.hp * 100 < hurtMax * K.hp && st.hostiles.some((h) => near(h.pos, p.pos, 260 * U))) this.retreating = true;
-      if (this.retreating && p.down === undefined && p.hp < K.hp) T("retreat", 97);
+      if (this.retreating && p.down === undefined && p.hp < K.hp) {
+        T("retreat", 97);
+        log?.("pull back to heal", `the commander is hurt (${Math.round((p.hp * 100) / K.hp)}% health) with attackers close by or not healed yet`);
+      }
     }
     // Fight hostiles that threaten the base.
     // Any hostile on the map: hostiles hitting walls or the base are urgent, the rest are met at the line.
@@ -618,14 +638,17 @@ export class Brain {
     // worker: fights only until the first defence is owned (a tower, a guard or the drone bay), then never; surge: see surgeOn
     const owned = cmd === "worker" && (st.structures.some((x) => x.type.startsWith("struct.ranged_defense") || x.type === "struct.barracks.t2") || st.residents.some((g) => g.status === "ok" && this.cp.roles[g.role]?.behavior === "guard"));
     if (!owned && surgeOn) {
-      if (threat.length > 0) T("fight", 85);
-      else if (st.hostiles.length > 0) T("fight", 66);
+      if (threat.length > 0) { T("fight", 85); log?.("fight attackers at the base", `${threat.length} attacker(s) are on the base, a wall or close to the core`); }
+      else if (st.hostiles.length > 0) { T("fight", 66); log?.("meet attackers on the way in", `${st.hostiles.length} attacker(s) are on the map, none at the base yet`); }
     }
     // random sides: after wave_warning, stand on the warned side (nothing else is urgent: no attacker is on the field yet)
-    if (cp.defense.sideRandom && st.waves.nextSide && st.hostiles.length === 0) T("post", 70, st.waves.nextSide.side);
+    if (cp.defense.sideRandom && st.waves.nextSide && st.hostiles.length === 0) {
+      T("post", 70, st.waves.nextSide.side);
+      log?.("wait on the warned side", `the wave warning points ${st.waves.nextSide.side} and no attacker is out yet`);
+    }
     // #92: a guard shot down has 15 s; stand beside it (no medic, or the medic will be late) while no attacker is near it
     const down = this.reviveTarget(st);
-    if (down) T("revive", 88, String(down.id));
+    if (down) { T("revive", 88, String(down.id)); log?.("revive a downed guard", "a guard is down, no attacker is next to it, and no medic will be there in time"); }
 
     // Fuel.
     const cap = this.coreCap(st), fuel = st.core.fuel, frac = fuel / cap;
@@ -642,7 +665,10 @@ export class Brain {
       if (this.pol.heatFloor > 0 && frac < this.pol.heatFloor + 0.2) sc = Math.max(sc, 76);
       if (this.pol.fillCore) sc = Math.max(sc, 72);
       if (this.handsOff(st) && ttl > toCore + 10 * TPS) sc = 0;
-      if (sc > 0) T("feed", sc);
+      if (sc > 0) {
+        T("feed", sc);
+        log?.("put carried fuel in the reactor", `the commander carries fuel and the reactor is at ${Math.round(frac * 100)}%${ttl < toCore + 6 * TPS ? ", about to go out" : hazard && frac < 0.9 ? ", with a storm on" : ""}`);
+      }
     }
     {
       const fuels = Object.entries(cp.core.accepts).sort((a, b) => b[1] - a[1]);
@@ -672,22 +698,25 @@ export class Brain {
           if (this.pol.fillCore && fuel + carriedFuel < cap) sc = Math.max(sc, 62);
           if (this.handsOff(st) && sc < 92) sc = 0;
         }
-        if (sc > 0) T("fuel", sc, String(bi), want);
+        if (sc > 0) {
+          T("fuel", sc, String(bi), want);
+          log?.("fetch fuel for the reactor", `the reactor is at ${Math.round(frac * 100)}%${sc >= 92 ? " and would go out before a trip could finish" : hazard ? " with a storm on" : this.pol.heatFloor > 0 && frac < this.pol.heatFloor + 0.15 ? " and the level wants it kept warm" : !this.coreSupplied(st) ? " and no worker feeds it" : ""}`);
+        }
       }
     }
 
     // Gate arrivals.
     if (st.gateQueue.length > 0 && cp.gate) {
       const base = cp.manifest.goal.type === "population" ? 70 : 62;
-      if (!this.guardsDie) T("admit", base);
+      if (!this.guardsDie) { T("admit", base); log?.("let arrivals in at the gate", `${st.gateQueue.length} settler(s) wait at the gate`); }
       else {
         // Bit 16 (S6): a settler admitted with no free slot only waits inside, so the trip waits for room (a roof still to buy or a population goal
         // keeps the old rule). With room and a guard hire open, the settler is the dead guard's replacement: worth leaving a far-off fight for
         // (over fight 66, pay 70 and post 70; under fight 85, the attackers at the base).
         const room = freeSlots(st, cp) - st.residents.filter((r) => r.status === "waiting").length > 0;
         const roof = cp.manifest.goal.type === "population" || this.plan.steps.some((s) => s.reason === "housing" && !this.stepDone(st, s));
-        if (room && this.replacementWanted(st)) T("admit", ADMIT_REPLACEMENT);
-        else if (room || roof) T("admit", base);
+        if (room && this.replacementWanted(st)) { T("admit", ADMIT_REPLACEMENT); log?.("let in a replacement guard", "a guard post has a free place and a settler waits at the gate"); }
+        else if (room || roof) { T("admit", base); log?.("let arrivals in at the gate", `${st.gateQueue.length} settler(s) wait at the gate${room ? " and there is room" : ", and a roof or a population goal still needs them"}`); }
       }
     }
 
@@ -696,7 +725,11 @@ export class Brain {
     if (nb) {
       const have = cp.resources[nb.res]?.cap === null ? st.currency : count(p.stack, nb.res);
       // A section behind rubble or another wall cannot be walked to yet; the plan moves on meanwhile.
-      if (have >= Math.min(nb.cost - nb.paid, 1) && have >= nb.cost - nb.paid && this.nav.reachable(p.pos, this.barrierSpot(st, nb).pos)) T("barrier", st.waves.idx < cp.waves.length ? 80 : 55);
+      if (have >= Math.min(nb.cost - nb.paid, 1) && have >= nb.cost - nb.paid && this.nav.reachable(p.pos, this.barrierSpot(st, nb).pos)) {
+        T("barrier", st.waves.idx < cp.waves.length ? 80 : 55);
+        const byWaveSide = log !== undefined && this.wallsOrderedByWaves();
+        log?.("build the next wall section", `the cost is in hand${st.waves.idx < cp.waves.length ? " and waves are still to come" : ""}${byWaveSide ? "; sections facing the level's attack sides are built first" : ""}`, byWaveSide, `wall ${nb.line} section ${nb.section}`);
+      }
     }
 
     // Pads on the plan.
@@ -714,7 +747,13 @@ export class Brain {
         if (capR !== null && have >= Math.min(n, capR)) items = true;
       }
       // The med bay is urgent once someone is hurt.
-      if (all || items) T("pay", nx.step.reason === "medical" ? 84 : 70, nx.step.pad);
+      if (all || items) {
+        T("pay", nx.step.reason === "medical" ? 84 : 70, nx.step.pad);
+        if (log) {
+          const e = this.explainPay(st, nx.step);
+          log("pay for the next step on the build plan", `${all ? "the full cost" : "a full load of it"} is in hand and ${e.reason}`, e.usedLevelData, this.stepName(nx.step));
+        }
+      }
     }
 
     // Currency at the register.
@@ -722,6 +761,8 @@ export class Brain {
     if (sales && sales.pileN > 0) {
       const needIt = currencyNeed > st.currency && currencyNeed <= st.currency + sales.pileN;
       T("pile", needIt ? 72 : 20 + Math.min(30, sales.pileN));
+      log?.("collect coins at the register", needIt ? "the coins there complete the price of the next purchase" : `${sales.pileN} coin(s) lie there`,
+        needIt && nx !== null && log !== undefined && this.explainPay(st, nx.step).usedLevelData, needIt && nx ? this.stepName(nx.step) : undefined);
     }
 
     // Selling.
@@ -738,11 +779,12 @@ export class Brain {
         });
         const wanted = stockable.some((r) => sales.queue.some((q) => q.res === r && (sales.shelf[r] ?? 0) < q.want));
         T("stock", !load ? 25 : wanted ? (this.pol.serveFirst ? 68 : 58) : this.pol.holdShelf ? 60 : 48);
+        log?.("stock the shop shelf", !load ? "goods are in the backpack, less than a full load" : wanted ? "a waiting customer asks for goods in the backpack" : "the backpack holds a load the shelf has room for");
       }
       if (!this.cashier(st) && !this.pol.holdShelf) {
         const urgent = this.pol.serveFirst && sales.queue.some((q) => q.patience < q.patienceMax / 2);
-        if (servable) T("register", this.pol.serveFirst ? (urgent ? 79 : 66) : 55);
-        else if (sales.queue.length > 0 && stockable.length === 0) T("register", 12);
+        if (servable) { T("register", this.pol.serveFirst ? (urgent ? 79 : 66) : 55); log?.("serve at the register", `no cashier, and a customer can be served${urgent ? " who is losing patience" : ""}`); }
+        else if (sales.queue.length > 0 && stockable.length === 0) { T("register", 12); log?.("stand at the register", "no cashier, customers queue, and there is nothing to stock"); }
       }
       for (const r of this.sellable(st)) {
         const onShelf = (sales.shelf[r] ?? 0) + count(p.stack, r);
@@ -754,9 +796,10 @@ export class Brain {
         const i = this.bestNode(st, r, 6);
         let sc = supplied ? (asked ? 30 : 15) : (asked || onShelf === 0 ? 46 : 36);
         if (this.pol.holdShelf || (this.pol.serveFirst && asked)) sc += 10;
-        if (i >= 0) T("gather", sc, `${i}`, Math.min(6, (cp.resources[r]?.cap ?? 6)));
+        const whyShop = asked ? `a customer asks for ${r}` : onShelf === 0 ? `the shelf has no ${r}` : `the shelf wants more ${r}`;
+        if (i >= 0) { T("gather", sc, `${i}`, Math.min(6, (cp.resources[r]?.cap ?? 6))); log?.("gather goods to sell", whyShop); }
         for (const cv of st.converters) {
-          if (cp.converters[cv.type]!.output === r && cv.out > 0 && count(p.stack, r) < (cp.resources[r]?.cap ?? 6)) T("fetch", sc + 2, cv.id);
+          if (cp.converters[cv.type]!.output === r && cv.out > 0 && count(p.stack, r) < (cp.resources[r]?.cap ?? 6)) { T("fetch", sc + 2, cv.id); log?.("fetch goods to sell from a machine", `${whyShop} and the machine tray has some`); }
         }
       }
     }
@@ -767,7 +810,11 @@ export class Brain {
       if (n <= 0 || Object.values(cp.converters).some((d) => d.output === r)) continue;
       const want = Math.min(n, playerCap(cp, r) ?? n);
       const i = this.bestNode(st, r, want);
-      if (i >= 0) T("gather", 47, `${i}`, want);
+      if (i >= 0) {
+        T("gather", 47, `${i}`, want);
+        const hidden = log !== undefined && this.needOnlyHidden(st, r);
+        log?.("gather a resource the build plan costs", `the plan still needs ${n} ${r}${hidden ? ", all of it for pads not yet shown" : ""}`, hidden);
+      }
     }
     // Converters: operate, feed and fetch for plan costs or sales.
     for (const cv of st.converters) {
@@ -777,38 +824,41 @@ export class Brain {
       const sells = this.sellable(st).includes(def.output);
       const forSale = sells || this.wantedOut(st, def.output);
       // Keep a tray from sitting full: collect from a nearly full pile first, even an unwanted one, and stop operating one short of the cap.
-      if (tidy && cv.out >= def.outCap - 2 && count(p.stack, def.output) < (cp.resources[def.output]?.cap ?? 6)) T("fetch", 85, cv.id);
+      if (tidy && cv.out >= def.outCap - 2 && count(p.stack, def.output) < (cp.resources[def.output]?.cap ?? 6)) { T("fetch", 85, cv.id); log?.("empty a nearly full machine tray", `${cv.id} holds ${cv.out} of ${def.outCap} and would stop`); }
+      // Decision log: the plan cost behind this machine's work, and whether only pads not yet shown ask for it.
+      const hid = log !== undefined && forPlan > 0 && this.needOnlyHidden(st, def.output);
+      const forWhy = log === undefined ? "" : forPlan > 0 ? `the plan needs ${forPlan} ${def.output}${hid ? " (only for pads not yet shown)" : ""}` : sells ? `the shop sells ${def.output}` : `${def.output} is wanted further down the chain`;
       if (forPlan <= 0 && !forSale) continue;
       const opByWorker = st.residents.some((r) => r.status === "ok" && r.role === def.role && r.assign.to === cv.type && near(r.pos, cv.operatorPos, cp.convParams.operatorRange));
       // Working a machine by hand restarts the hands-off clock.
-      if (cv.inQ.length > 0 && cv.out < (tidy ? def.outCap - 1 : def.outCap) && !opByWorker && !this.handsOff(st)) T("operate", forPlan > 0 ? 45 : 38, cv.id);
+      if (cv.inQ.length > 0 && cv.out < (tidy ? def.outCap - 1 : def.outCap) && !opByWorker && !this.handsOff(st)) { T("operate", forPlan > 0 ? 45 : 38, cv.id); log?.("work a machine by hand", `it is loaded, no worker runs it, and ${forWhy}`, hid); }
       const served = st.residents.some((r) => r.status === "ok" && r.assign.from === cv.type && this.cp.roles[r.role]?.behavior === "collect_deliver");
       // Intermediate goods (refined material for a tier-2 converter) and outputs about to overflow.
       if (forPlan <= 0 && cv.out > 0 && !served && count(p.stack, def.output) < (cp.resources[def.output]?.cap ?? 6)) {
-        if (!sells) T("fetch", 50, cv.id);
-        else if (this.pol.noOverload && cv.out >= def.outCap - 4) T("fetch", 72, cv.id);
+        if (!sells) { T("fetch", 50, cv.id); log?.("carry an in-between good onward", `${cv.id} has output waiting and no worker carries it`); }
+        else if (this.pol.noOverload && cv.out >= def.outCap - 4) { T("fetch", 72, cv.id); log?.("empty a filling machine tray", `${cv.id} is filling up with goods the shop sells`); }
       }
       if (forPlan <= 0 && !sells && !this.handsOff(st)) {
         const pipeline = cv.inQ.length + cv.out;
         const carryIn = def.inputs.find((r) => count(p.stack, r) > 0);
         const fed = st.residents.some((r) => r.status === "ok" && r.assign.to === cv.type && this.cp.roles[r.role]?.behavior !== "stand_at");
-        if (carryIn && cv.inQ.length < def.inCap) T("deposit", 46, cv.id);
+        if (carryIn && cv.inQ.length < def.inCap) { T("deposit", 46, cv.id); log?.("load a machine", `the backpack holds ${carryIn} and ${forWhy}`); }
         else if (!carryIn && !fed && pipeline < 3) {
           for (const r of def.inputs) {
             const i = this.bestNode(st, r, 6);
-            if (i >= 0) { T("gather", 40, `${i}`, 6); break; }
+            if (i >= 0) { T("gather", 40, `${i}`, 6); log?.("gather input for an idle machine", `${cv.id} is running low and ${forWhy}`); break; }
           }
         }
       }
       if (forPlan > 0) {
         const pipeline = cv.inQ.length + cv.out;
-        if (cv.out > 0 && count(p.stack, def.output) < (cp.resources[def.output]?.cap ?? 6)) T("fetch", 52, cv.id);
+        if (cv.out > 0 && count(p.stack, def.output) < (cp.resources[def.output]?.cap ?? 6)) { T("fetch", 52, cv.id); log?.("fetch a resource the build plan costs", forWhy, hid); }
         const carryIn = def.inputs.find((r) => count(p.stack, r) > 0 && !(r in cp.core.accepts && false));
-        if (carryIn && cv.inQ.length < def.inCap && pipeline < forPlan) T("deposit", 47, cv.id);
+        if (carryIn && cv.inQ.length < def.inCap && pipeline < forPlan) { T("deposit", 47, cv.id); log?.("load a machine for the build plan", `the backpack holds ${carryIn} and ${forWhy}`, hid); }
         else if (!carryIn && pipeline < forPlan) {
           for (const r of def.inputs) {
             const i = this.bestNode(st, r, 6);
-            if (i >= 0) { T("gather", 43, `${i}`, Math.min(6, forPlan - pipeline)); break; }
+            if (i >= 0) { T("gather", 43, `${i}`, Math.min(6, forPlan - pipeline)); log?.("gather input for the build plan", forWhy, hid); break; }
           }
         }
       }
@@ -822,6 +872,8 @@ export class Brain {
         const sell = this.sellable(st).includes(d.res) || this.converterFor(st, d.res) !== null;
         if (!need && !sell) continue;
         T("drop", need ? 60 : 47, String(d.id));
+        const hid = log !== undefined && need && !this.pol.collect.includes(d.res) && this.needOnlyHidden(st, d.res);
+        log?.("pick up a dropped item", `${d.res} lies on the ground and ${need ? "the plan or a star needs it" : "it can be sold"}`, hid);
         break;
       }
     }
@@ -834,23 +886,24 @@ export class Brain {
     const hurt = st.player.hp * 2 < cp.player.hp && (st.hostiles.length > 0 || st.prey.some((d) => d.alive && isDangerousAnimal(cp, st.preyZones[d.zone]!.animal)));
     if (hurt) {
       // stay out of reach until healed
-    } else if (this.pol.hunt && st.prey.some((d) => d.alive) && (hres === null || count(p.stack, hres) < (cp.resources[hres]?.cap ?? 6))) { T("hunt", 50); huntWanted = true; }
+    } else if (this.pol.hunt && st.prey.some((d) => d.alive) && (hres === null || count(p.stack, hres) < (cp.resources[hres]?.cap ?? 6))) { T("hunt", 50); log?.("hunt for the goal", "the goal asks for hunting and prey is out"); huntWanted = true; }
     else if (hres !== null && (!this.huntedBy(st, hres) || this.starNeedsSale(st, hres)) && count(p.stack, hres) < Math.min(cp.resources[hres]?.cap ?? 6, 4)
       && st.prey.some((d) => d.alive)) {
       // an open star that asks for this good sells it first, once the shop is open and the reactor is not low (story level 3: protein)
       T("hunt", this.starNeedsSale(st, hres) && st.sales?.opened && frac >= 0.6 && st.prey.some((d) => d.alive && this.nav.reachable(p.pos, d.pos)) ? 56 : 34);
+      log?.("hunt for something to sell or make", `${hres} is wanted and prey is out`);
       huntWanted = true;
     }
     // rock lying over a node (level 1: the fuel cells under rock, outpost-ops#352) is dug first: nothing else can reach it
     if (cp.zones.digTicks > 0) {
       const over = st.zones.find((z) => z.type === "zone.blocked" && !z.cleared && !digLocked(st, z) && st.nodes.some((n) => n.enabled && n.pos.x >= z.rect.x && n.pos.x <= z.rect.x + z.rect.w && n.pos.y >= z.rect.y && n.pos.y <= z.rect.y + z.rect.h));
-      if (over) T("dig", 90, over.id);
+      if (over) { T("dig", 90, over.id); log?.("dig out a buried source", `rock ${over.id} covers a resource the bot knows is underneath`, true); }
     }
     // Rockslides dug by hand (zones.digSeconds): stand against one a clear-zones goal or star names until it is gone.
     // Right after the hunt's own rank when the prey wait behind it, otherwise at the bottom of the list (spare minutes only).
     if (cp.zones.digTicks > 0 && [cp.manifest.goal.type, ...(cp.manifest.objectives ?? []).map((o) => o.kind)].includes("clear_zones")) {
       const slide = st.zones.find((z) => z.type === "zone.blocked" && !z.cleared && !digLocked(st, z));
-      if (slide) T("dig", huntWanted ? 52 : 22, slide.id);
+      if (slide) { T("dig", huntWanted ? 52 : 22, slide.id); log?.("clear a rockslide", huntWanted ? "a goal or star asks for it and the prey are behind it" : "a goal or star asks for it and there is spare time"); }
     }
 
     // Raw inputs in the backpack go into the converter that turns them into something sold.
@@ -859,7 +912,7 @@ export class Brain {
       if ((capped[def.output] ?? 0) > 0 || !this.sellable(st).includes(def.output) || this.handsOff(st)) continue;
       const carryIn = def.inputs.find((r) => !this.sellable(st).includes(r) && count(p.stack, r) > 0);
       const room = this.pol.noOverload ? def.outCap - 4 : def.outCap + 2;
-      if (carryIn && cv.inQ.length < def.inCap && cv.inQ.length + cv.out < room) T("deposit", 41, cv.id);
+      if (carryIn && cv.inQ.length < def.inCap && cv.inQ.length + cv.out < room) { T("deposit", 41, cv.id); log?.("load raw goods into a machine", `the backpack holds ${carryIn} and the shop sells ${def.output}`); }
     }
 
     // Lasso: rescue reachable containers when someone can house them.
@@ -874,7 +927,11 @@ export class Brain {
       // on a crates goal with only items left out there (no pods waiting), the fetch is all that remains to do:
       // it outranks routine serving at the register (the story's flight recorder)
       const fetch = cp.manifest.goal.type === "crates" && idle.every((c) => cp.lassoables[c.type]?.result === "item");
-      if (idle.length > 0) T("lasso", fetch ? 70 : timed || this.pol.rescueAll ? 64 : 52, "start");
+      if (idle.length > 0) {
+        T("lasso", fetch ? 70 : timed || this.pol.rescueAll ? 64 : 52, "start");
+        const skippedDecoy = log !== undefined && !this.decoysCount() && st.captures.some((c) => c.state === "idle" && c.decoy);
+        log?.("go and lasso a captive or crate", `${idle.length} can be brought home${timed ? ", one is freezing" : ""}${skippedDecoy ? "; it already knows which pod is empty and leaves it" : ""}`, skippedDecoy);
+      }
     }
 
     // Manual first (docs/ECONOMY-PLAN.md): a planned hire pad that waits only for its job to be done by
@@ -890,10 +947,18 @@ export class Brain {
       // The first such job with something to do now (another may wait on a full hopper or an empty tray).
       const n = tasks.length;
       this.manualTask(st, job, T);
-      if (tasks.length > n) break;
+      if (tasks.length > n) {
+        const unseen = !pad.visible || pad.locked === true;
+        for (let i = n; i < tasks.length; i++) whys?.set(tasks[i]!, {
+          rule: "do a job by hand before hiring for it", usedLevelData: unseen, planStep: `${e.id} (hire, needs the job done once)`,
+          reason: `the hire pad ${e.id} opens after the job "${job}" is done once${unseen ? ", and that pad is not shown yet" : ""}`,
+        });
+        break;
+      }
     }
 
     T("wait", 1);
+    log?.("wait", "no task scores higher than doing nothing");
     return tasks;
   }
 
@@ -966,6 +1031,79 @@ export class Brain {
     return sorted[0]!;
   }
 
+  // ---------- decision log (read only; never call from the scoring or steering path) ----------
+
+  private explainPick(tasks: Task[], pick: Task): Decision | undefined {
+    const why = this.whys?.get(pick);
+    if (!why) return undefined;
+    let next: Task | undefined, best = 0;
+    for (const t of tasks) {
+      best = Math.max(best, t.score);
+      if (t !== pick && t.kind !== "wait" && (!next || t.score > next.score)) next = t;
+    }
+    const slip = pick.score < best ? "; the profile's deliberate priority mistake: it took the second-best task" : "";
+    const other = next && this.whys?.get(next);
+    return { ...why, reason: why.reason + slip, score: pick.score, ...(next && other ? { runnerUp: { rule: other.rule, score: next.score } } : {}) };
+  }
+
+  private actionName(st: State, t: Task): string {
+    if (t.kind === "gather" || t.kind === "fuel") {
+      const n = st.nodes[Number(t.key)];
+      return n ? `${t.kind} ${this.cp.nodes[n.type]!.yields} from node ${t.key}` : t.kind;
+    }
+    if (t.kind === "drop") return `drop ${st.drops.find((d) => String(d.id) === t.key)?.res ?? "item"} #${t.key}`;
+    return t.key ? `${t.kind} ${t.key}` : t.kind;
+  }
+
+  private stepName(s: PlanStep): string {
+    const e = this.cp.entityById[s.pad] as { build?: string; role?: { role: string } } | undefined;
+    const what = s.kind === "hire" ? `hire ${e?.role?.role ?? "worker"}` : `build ${e?.build ?? "structure"}`;
+    return `${s.pad}: ${what} (${s.reason})`;
+  }
+
+  /** The level's wave sides ordered the wall sections (plan.ts "Barrier sections"): a player does not know them. */
+  private wallsOrderedByWaves(): boolean {
+    return this.cp.waves.some((w) => w.sides.length > 0);
+  }
+
+  /** No pad on screen asks for this resource: the whole need comes from pads not yet shown. */
+  private needOnlyHidden(st: State, res: string): boolean {
+    if (this.plan.barriers.some((b) => b.res === res && !st.barriers.find((l) => l.id === b.line)?.sections[b.section]?.built)) return false;
+    return !this.plan.steps.some((s) => {
+      if ((s.when !== "always" && !this.whenHolds(st, s)) || this.stepDone(st, s) || this.skip.has(s.pad)) return false;
+      const pad = st.pads.find((p) => p.id === s.pad)!;
+      return pad.visible && !pad.locked && (this.remaining(st, pad, s)[res] ?? 0) > 0;
+    });
+  }
+
+  /** Why nextStep() put this step first, and whether that order needed knowledge a player does not have. */
+  private explainPay(st: State, s: PlanStep): { reason: string; usedLevelData: boolean } {
+    if (s.reason === "medical") return { reason: "someone needs care, so the medical purchase jumps the queue", usedLevelData: false };
+    const e = this.cp.entityById[s.pad] as { build?: string } | undefined;
+    const upgrade = s.reason === "upgrade" && e?.build !== "conv.level" && this.cp.waves.length > 0;
+    const rank = this.ladderRank(s, st);
+    if (rank < 0) return { reason: `it is next in plan order (${s.reason})`, usedLevelData: upgrade };
+    const reasons: string[] = [];
+    let data = upgrade;
+    const counter = this.counterNow(st);
+    const cardFromWaves = this.card && this.cp.manifest.goal.type !== "boss" && !(this.cp.manifest.objectives ?? []).some((o) => o.kind === "boss");
+    if (counter !== undefined) {
+      reasons.push(`it is picked against the incoming wave's attacker types (${counter})`);
+      data = true;
+    } else if (this.standIn) {
+      reasons.push("it follows the stand-in player's order: the goal card, then towers and the drone bay, then the rest");
+      const hiddenPads = this.prof.counterTarget !== undefined || st.pads.some((p) => !p.visible && (this.cp.entityById[p.id] as { build?: string } | undefined)?.build?.startsWith("struct.ranged_defense"));
+      if (hiddenPads || cardFromWaves) data = true;
+    } else {
+      const strat = this.strat();
+      reasons.push(strat === undefined ? "it is next on the defence list (cheapest first)" : `it is next for the ${strat} defence strategy (${this.judge ? "ordered by price and attack side" : "cheapest first"})`);
+      if (this.judge && this.prof.strategy === undefined && (cardFromWaves || this.prof.counterAware)) data = true;
+    }
+    if (s.goalPath) reasons.push("it is on the path to the goal");
+    if (st.waves.nextSide) reasons.push(`pads on the warned side (${st.waves.nextSide.side}) come first`);
+    return { reason: reasons.join(", "), usedLevelData: data };
+  }
+
   // ---------- per tick ----------
 
   /** One input per tick. */
@@ -988,12 +1126,14 @@ export class Brain {
       else if (better && (!this.pending || pick.score > this.pending.task.score + 15)) {
         // A decision already waiting out the reaction delay is kept unless something clearly more urgent appears.
         const jitter = P.reactionTicks > 1 ? Math.floor(this.rand() * (P.reactionTicks / 2 + 1)) : 0;
-        this.pending = { task: pick, at: st.tick + (finished && P.reactionTicks <= 3 ? 0 : P.reactionTicks + jitter) };
+        this.pending = { task: pick, at: st.tick + (finished && P.reactionTicks <= 3 ? 0 : P.reactionTicks + jitter), tick: st.tick };
+        if (this.onDecision) this.pending.why = this.explainPick(tasks, pick);
       }
     }
     if (this.pending && st.tick >= this.pending.at) {
       if (this.pending.task.kind === "lasso" && this.pending.task.key === "start") this.startLasso(st);
       this.current = this.pending.task;
+      if (this.onDecision && this.pending.why) this.onDecision({ tick: this.pending.tick, action: this.actionName(st, this.current), decision: this.pending.why });
       this.pending = null;
       this.since = 0;
     }
