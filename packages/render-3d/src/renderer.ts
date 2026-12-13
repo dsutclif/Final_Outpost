@@ -494,8 +494,6 @@ export class Renderer3D implements Renderer {
   private stockMax = new Map<string, number>();
   private hintEl: HTMLElement | null = null;
   private bannerEl: HTMLElement | null = null;
-  /** Random attack side (S2): the edge arrow shown from wave_warning until the wave starts. */
-  private sideArrowEl: HTMLElement | null = null;
   private vignetteEl: HTMLElement | null = null;
   private pointers: DomPointers | null = null;
   private coachDom: DomCoach | null = null;
@@ -836,7 +834,6 @@ export class Renderer3D implements Renderer {
     }
     this.hintEl?.remove();
     this.bannerEl?.remove();
-    this.sideArrowEl?.remove();
     this.vignetteEl?.remove();
     this.pointers?.dispose();
     this.coachDom?.dispose();
@@ -856,7 +853,7 @@ export class Renderer3D implements Renderer {
     this.coach = null;
     this.env = null; this.fx = null; this.crowd = null; this.rigged = null; this.blobs = null; this.items = null; this.walls = null;
     this.lasso = null; this.bctx = null; this.gl = null; this.mount = null; this.world = null;
-    this.hintEl = null; this.bannerEl = null; this.sideArrowEl = null; this.vignetteEl = null;
+    this.hintEl = null; this.bannerEl = null; this.vignetteEl = null;
     this.scene = new Scene();
   }
 
@@ -928,8 +925,6 @@ export class Renderer3D implements Renderer {
     this.hintEl = el("fo-hint", "");
     this.hintCls = "fo-hint";
     this.bannerEl = el("fo-banner", "display:none");
-    this.sideArrowEl = el("fo-side-arrow", "display:none;position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:3;font:900 34px/44px sans-serif;text-align:center;color:#fff;text-shadow:0 0 6px rgba(0,0,0,.8),0 2px 0 rgba(0,0,0,.6)");
-    this.sideArrowEl.textContent = "➤";
     this.shownBanner = "";
     this.shownKind = "";
     void t;
@@ -4006,7 +4001,6 @@ export class Renderer3D implements Renderer {
     }
     this.updatePointers(w);
     this.updateCoach(w, hero);
-    this.updateSideArrow(w);
     if (!this.bannerEl) return;
     let text = "", kind = "";
     const hz = w.hazard;
@@ -4027,22 +4021,6 @@ export class Renderer3D implements Renderer {
       this.bannerEl.style.background = kind === "ok" ? pal.ok : kind === "hazard" ? mix(this.tokens.storm, this.tokens.accent, 0.3) : kind === "danger" ? pal.danger : pal.accent;
       this.bannerEl.style.color = kind === "ok" ? pal.ink : "#ffffff";
     }
-  }
-
-  /** Random sides: an arrow at the screen edge pointing toward the warned side, from the warning until the wave starts. */
-  private updateSideArrow(w: State): void {
-    const a = this.sideArrowEl;
-    if (!a) return;
-    const ns = w.waves.nextSide;
-    if (!ns || w.over) { if (a.style.display !== "none") a.style.display = "none"; return; }
-    const mw = this.manifest.map.w, mh = this.manifest.map.h;
-    const far = ns.side === "n" ? { x: mw / 2, y: -mh } : ns.side === "s" ? { x: mw / 2, y: mh * 2 } : ns.side === "w" ? { x: -mw, y: mh / 2 } : { x: mw * 2, y: mh / 2 };
-    const c = this.worldToScreen({ x: w.core.pos.x / FP, y: w.core.pos.y / FP }), p = this.worldToScreen(far);
-    const dx = p.x - c.x, dy = p.y - c.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-    const cx = this.cssW / 2, cy = this.cssH / 2, m = 36;
-    const k = Math.min(ux !== 0 ? (cx - m) / Math.abs(ux) : 1e9, uy !== 0 ? (cy - m) / Math.abs(uy) : 1e9);
-    a.style.display = "block";
-    a.style.transform = `translate(${(cx + ux * k).toFixed(1)}px,${(cy + uy * k).toFixed(1)}px) rotate(${Math.atan2(uy, ux).toFixed(3)}rad)`;
   }
 
   private updateCoach(w: State, hero: V): void {
