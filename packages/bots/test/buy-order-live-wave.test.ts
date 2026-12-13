@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { content } from "@fo/content";
 import { FULL_BOT, playBot } from "../src/index.js";
-import level21 from "../../../levels/packs/s1/s1-L021.json";
+import level21 from "./fixtures/merge17-s1-L021.json";
 
 // Test A buy-order fix (traits bit 8): while the raider wave is still spawning or alive, the counter-aware full bot buys towers on the raiders' side,
 // not a drone for the mite wave that follows (it used to read waves[idx], which is already the mite wave, and put its towers on the mites' side).

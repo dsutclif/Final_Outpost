@@ -244,21 +244,24 @@
       "at": [
         572,
         324
-      ]
+      ],
+      "stock": 8
     },
     {
       "type": "node.salvage_pile",
       "at": [
         160,
         730
-      ]
+      ],
+      "stock": 8
     },
     {
       "type": "node.salvage_pile",
       "at": [
         911,
         1118
-      ]
+      ],
+      "stock": 8
     },
     {
       "type": "struct.barracks",
@@ -554,17 +557,19 @@
         "hostile.swarmling": 40
       },
       "side": "e",
-      "gap": 0.12,
-      "shape": "swarm"
+      "shape": "swarm",
+      "rate": 19.82
     },
     {
       "t": 95,
       "counts": {
-        "hostile.raider_humanoid": 21
+        "hostile.raider_humanoid": 17,
+        "hostile.creature": 5,
+        "hostile.swarmling": 1
       },
       "side": "e",
-      "gap": 0.7,
-      "shape": "raider"
+      "shape": "raider",
+      "rate": 11.151
     },
     {
       "t": 150,
@@ -572,17 +577,19 @@
         "hostile.swarmling": 160
       },
       "side": "e",
-      "gap": 0.05,
-      "shape": "swarm"
+      "shape": "swarm",
+      "rate": 30
     },
     {
       "t": 215,
       "counts": {
-        "hostile.raider_humanoid": 250
+        "hostile.raider_humanoid": 200,
+        "hostile.creature": 66,
+        "hostile.swarmling": 2
       },
       "side": "e",
-      "gap": 0.3,
-      "shape": "raider"
+      "shape": "raider",
+      "rate": 16.818
     },
     {
       "t": 300,
@@ -591,8 +598,8 @@
         "hostile.creature": 130
       },
       "side": "e",
-      "gap": 0.27,
-      "shape": "warlord"
+      "shape": "warlord",
+      "rate": 8.809
     }
   ],
   "events": [],
@@ -666,6 +673,14 @@
       "goodAll": 1,
       "human": 3,
       "humanAll": 1
+    }
+  },
+  "modes": {
+    "cadet": {
+      "rateScale": 0.9999
+    },
+    "captain": {
+      "rateScale": 0.9999
     }
   }
 }

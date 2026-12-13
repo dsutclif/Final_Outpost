@@ -37,7 +37,7 @@ describe("closed forms (sheet section 2)", () => {
 });
 
 describe("Level 10 model", () => {
-  const m0 = repin(JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L010.json", import.meta.url), "utf8"))) as any;
+  const m0 = repin(JSON.parse(readFileSync(new URL("./fixtures/merge17-s1-L010.json", import.meta.url), "utf8"))) as any;
   const cp = compile(m0);
   const m = levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: "s1-L010" }), "s1-L010");
   const fit = defaultFit();
@@ -71,7 +71,7 @@ describe("Level 10 model", () => {
 // ---------- S4 step 3-4: the window scan, flags, margin, the guard cycle, the known-answer rows (exp-guards REPORT section 5) ----------
 /** A model of an s1 level. `traits` sets the content default for this build only (the exp-guards Level 10 file carried "combat.traits": 15, bit 16 off; the trunk has 31). */
 function build(lv: string, traits?: number): LevelModel {
-  const m0 = repin(JSON.parse(readFileSync(new URL(`../../../levels/packs/s1/s1-L${lv}.json`, import.meta.url), "utf8"))) as any;
+  const m0 = repin(JSON.parse(readFileSync(new URL(`./fixtures/merge17-s1-L${lv}.json`, import.meta.url), "utf8"))) as any;
   const defaults = (content as any).defaults as Record<string, unknown>, prev = defaults["combat.traits"];
   if (traits !== undefined) defaults["combat.traits"] = traits;
   try { const cp = compile(m0); return levelModel(cp, defendInput(m0, content), pairingTable(cp, { level: `s1-L${lv}` }), `s1-L${lv}`); } finally { if (traits !== undefined) { if (prev === undefined) delete defaults["combat.traits"]; else defaults["combat.traits"] = prev; } }

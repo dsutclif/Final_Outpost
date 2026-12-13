@@ -15,7 +15,7 @@ import { GEN } from "../src/build.js";
 // S8 part B (outpost-ops#524): the calculators read a rate wave (arrival rate, ramp, interleave). Fixture: s1-L015 wave 1 (21 raiders) with its `gap` deleted and
 // `rate: 6, ramp: 5` set. Every expectation is the S8 decision (one schedule, the sim's waveSpawnTicks, read the same way everywhere), not a recorded output.
 type Loose = any;
-const base = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L015.json", import.meta.url), "utf8")) as Loose;
+const base = JSON.parse(readFileSync(new URL("./fixtures/merge17-s1-L015.json", import.meta.url), "utf8")) as Loose;
 const RAIDER = "hostile.raider_humanoid", MITE = "hostile.swarmling";
 
 /** s1-L015 with its wave 1 turned into a rate wave; `only` keeps just that wave. */

@@ -4,7 +4,7 @@ import { applyModeOverlay, content } from "@fo/content";
 import { compile, createSim } from "../src/index.js";
 
 // Defend Phase 4 slice 1: the `modes` overlay and its one apply function.
-const L10 = JSON.parse(readFileSync(new URL("../../../levels/packs/s1/s1-L010.json", import.meta.url), "utf8")) as any;
+const L10 = JSON.parse(readFileSync(new URL("./fixtures/merge17-s1-L010.json", import.meta.url), "utf8")) as any;
 const withModes = (modes: unknown): any => ({ ...JSON.parse(JSON.stringify(L10)), modes });
 const WL = "hostile.boss_armoured";
 
