@@ -8,6 +8,7 @@ import { marsGreenhouse as skin } from "../skins/src/mars_greenhouse";
 import { PROGRESS_EPOCH } from "./src/epoch";
 import { findTitleFonts, findTitleVideo, fontPreloadTag, titleVideoPreloadTag } from "./src/titlepreload";
 import { PRECACHE_GLOBS } from "./src/precache-globs";
+import { stampLevelRevs } from "./src/levelrevs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PACKS = resolve(here, "../../levels/packs");
@@ -46,7 +47,8 @@ function levelPacks(): Plugin {
       for (const id of packIds()) {
         for (const f of walk(join(PACKS, id))) {
           if (extname(f) !== ".json") continue;
-          this.emitFile({ type: "asset", fileName: `levels/packs/${relative(PACKS, f).split(sep).join("/")}`, source: readFileSync(f) });
+          const fileName = `levels/packs/${relative(PACKS, f).split(sep).join("/")}`;
+          this.emitFile({ type: "asset", fileName, source: f.endsWith(`${sep}pack.json`) ? stampLevelRevs(readFileSync(f, "utf8"), (lf) => (existsSync(join(dirname(f), lf)) ? readFileSync(join(dirname(f), lf), "utf8") : null)) : readFileSync(f) });
         }
       }
     },
