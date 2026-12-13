@@ -15,7 +15,7 @@ const bytes = (c: Chunk): number => JSON.stringify(c).length;
 const meta: RunMeta = { session: "s", run: "r", level: "s1-L010", build: "b", engine: "e", content: "c", src: "player" };
 
 describe("play records", () => {
-  const run = recordBotRun(L10, "good", 1);
+  const run = recordBotRun(L10, "average", 1);
   const kinds = new Set(run.records.map((r) => r.k));
   const minutes = run.records.at(-1)!.t / 30 / 60;
 
