@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { isMode, type Mode } from "./modes.js";
-import { PROGRESS_EPOCH } from "./epoch.js";
+import { PROGRESS_EPOCH, WIPE_EPOCH } from "./epoch.js";
 import { normalizeTimeTargetPct } from "./timetarget.js";
 
 // Saves in IndexedDB: progress, settings and the telemetry queue. Every read merges with
@@ -36,7 +36,7 @@ export interface Progress {
   epoch?: number;
 }
 
-export { PROGRESS_EPOCH };
+export { PROGRESS_EPOCH, WIPE_EPOCH };
 
 /** What happens to level progress from an older epoch; the player picks on the first boot after the update. */
 export type ProgressMode = "keep" | "reset";
@@ -100,6 +100,8 @@ export interface SaveStore {
   getProgress(mode?: ProgressMode): Promise<Progress>;
   /** The save holds level progress from an older epoch, so the player should choose a ProgressMode. */
   progressChoicePending(): Promise<boolean>;
+  /** A save from before the wipe epoch is waiting for the one-time Beta reset. */
+  progressWipePending(): Promise<boolean>;
   setProgress(p: Progress): Promise<void>;
   getSettings(): Promise<Settings>;
   setSettings(s: Settings): Promise<void>;
@@ -109,23 +111,31 @@ export interface SaveStore {
   readonly persistent: boolean;
 }
 
-/** True when `raw` is an older-epoch save with level progress worth asking about. */
-export function needsProgressChoice(raw: unknown): boolean {
+/** True when `raw` is a save from before the wipe epoch (the Beta reset): it starts over as a first-time player. */
+export function needsWipe(raw: unknown, wipe: number = WIPE_EPOCH): boolean {
   if (!raw || typeof raw !== "object") return false;
-  const r = raw as Partial<Progress>;
-  return r.epoch !== PROGRESS_EPOCH && (Object.keys(r.cleared ?? {}).length > 0 || typeof r.current === "string");
+  const e = (raw as Partial<Progress>).epoch;
+  return !(typeof e === "number" && e >= wipe);
 }
 
-export function mergeProgress(raw: unknown, mode: ProgressMode = "reset"): Progress {
-  const r0 = (raw && typeof raw === "object" ? raw : {}) as Partial<Progress>;
+/** True when `raw` is an older-epoch save with level progress worth asking about. */
+export function needsProgressChoice(raw: unknown, current: number = PROGRESS_EPOCH, wipe: number = WIPE_EPOCH): boolean {
+  if (!raw || typeof raw !== "object" || needsWipe(raw, wipe)) return false;
+  const r = raw as Partial<Progress>;
+  return r.epoch !== current && (Object.keys(r.cleared ?? {}).length > 0 || typeof r.current === "string");
+}
+
+export function mergeProgress(raw: unknown, mode: ProgressMode = "reset", current: number = PROGRESS_EPOCH, wipe: number = WIPE_EPOCH): Progress {
+  // before the wipe epoch nothing carries over, not even learned hints or films
+  const r0 = (raw && typeof raw === "object" && !needsWipe(raw, wipe) ? raw : {}) as Partial<Progress>;
   // an older pack generation: what the player has learned stays; "keep" also carries which levels are
   // cleared and where Play continues, but not times, stars or tries earned on the old layouts
   const learned: Partial<Progress> = { ...(r0.coach ? { coach: r0.coach } : {}), ...(r0.discovered ? { discovered: r0.discovered } : {}) };
-  const r: Partial<Progress> = !raw || r0.epoch === PROGRESS_EPOCH ? r0
+  const r: Partial<Progress> = !raw || r0.epoch === current || Object.keys(r0).length === 0 ? r0
     : mode === "keep" ? { ...learned, ...(r0.cinematics ? { cinematics: r0.cinematics } : {}), cleared: r0.cleared ?? {}, skipped: r0.skipped ?? {}, current: r0.current ?? null }
     : learned;
   return {
-    epoch: PROGRESS_EPOCH,
+    epoch: current,
     cleared: { ...(r.cleared ?? {}) },
     skipped: { ...(r.skipped ?? {}) },
     best: { ...(r.best ?? {}) },
@@ -149,6 +159,10 @@ function filmVersions(raw: unknown): Record<string, number> {
   return out;
 }
 
+/** The Beta reset on settings: the first-launch question and the difficulty pick are asked again; sound,
+ * vibration, graphics and the play-data id stay. */
+export function wipeSettings(s: Settings): Settings { return { ...s, newPlayer: null, mode: null }; }
+
 export function mergeSettings(raw: unknown): Settings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Settings> & Record<string, unknown>;
   // fields from the 2D/3D era (renderer, rendererChosen, benchFps) are dropped
@@ -163,6 +177,7 @@ class IdbStore implements SaveStore {
   constructor(private readonly db: IDBPDatabase<FoDB>, readonly persistent: boolean) {}
   async getProgress(mode?: ProgressMode): Promise<Progress> { return mergeProgress(await this.db.get("kv", "progress"), mode); }
   async progressChoicePending(): Promise<boolean> { return needsProgressChoice(await this.db.get("kv", "progress")); }
+  async progressWipePending(): Promise<boolean> { return needsWipe(await this.db.get("kv", "progress")); }
   async setProgress(p: Progress): Promise<void> { await this.db.put("kv", p, "progress"); }
   async getSettings(): Promise<Settings> { return mergeSettings(await this.db.get("kv", "settings")); }
   async setSettings(s: Settings): Promise<void> { await this.db.put("kv", s, "settings"); }
@@ -185,6 +200,7 @@ export class MemoryStore implements SaveStore {
   readonly persistent = false;
   async getProgress(mode?: ProgressMode): Promise<Progress> { return mergeProgress(this.progress, mode); }
   async progressChoicePending(): Promise<boolean> { return needsProgressChoice(this.progress); }
+  async progressWipePending(): Promise<boolean> { return needsWipe(this.progress); }
   async setProgress(p: Progress): Promise<void> { this.progress = structuredClone(p); }
   async getSettings(): Promise<Settings> { return mergeSettings(this.settings); }
   async setSettings(s: Settings): Promise<void> { this.settings = { ...s }; }

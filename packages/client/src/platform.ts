@@ -87,6 +87,8 @@ export class MirroredStore implements SaveStore {
 
   /** Restore progress and settings from the mirror when IndexedDB has none. */
   async restore(): Promise<boolean> {
+    // a pre-Beta save waiting for its one-time reset is not empty either
+    if (await this.inner.progressWipePending()) return false;
     // "keep": an older-epoch save still waiting for the player's choice is not empty
     const p = await this.inner.getProgress("keep");
     const empty = !p.current && !Object.keys(p.cleared).length;
@@ -108,6 +110,7 @@ export class MirroredStore implements SaveStore {
 
   getProgress(mode?: ProgressMode): Promise<Progress> { return this.inner.getProgress(mode); }
   progressChoicePending(): Promise<boolean> { return this.inner.progressChoicePending(); }
+  progressWipePending(): Promise<boolean> { return this.inner.progressWipePending(); }
   async setProgress(p: Progress): Promise<void> { await this.inner.setProgress(p); await this.mirror(); }
   getSettings(): Promise<Settings> { return this.inner.getSettings(); }
   async setSettings(s: Settings): Promise<void> { await this.inner.setSettings(s); await this.mirror(); }

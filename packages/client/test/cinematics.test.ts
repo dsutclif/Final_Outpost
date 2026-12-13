@@ -27,8 +27,10 @@ describe("story cinematics", () => {
     expect(filmDue("not_a_film", seen, true)).toBe(false);
   });
   it("plays again after a level reset for an update, not when progress is kept", () => {
-    const old = { epoch: PROGRESS_EPOCH - 1, cinematics: { crash_open: true }, cleared: {} };
-    expect(mergeProgress(old, "reset").cinematics).toEqual({});
-    expect(mergeProgress(old, "keep").cinematics).toEqual({ crash_open: 1 });
+    const old = { epoch: PROGRESS_EPOCH, cinematics: { crash_open: true }, cleared: {} };
+    expect(mergeProgress(old, "reset", PROGRESS_EPOCH + 1).cinematics).toEqual({});
+    expect(mergeProgress(old, "keep", PROGRESS_EPOCH + 1).cinematics).toEqual({ crash_open: 1 });
+    // the Beta reset plays every film again
+    expect(mergeProgress({ ...old, epoch: PROGRESS_EPOCH - 1 }, "keep").cinematics).toEqual({});
   });
 });

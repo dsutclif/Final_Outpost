@@ -19,6 +19,7 @@ import { progressReport, reportProgress } from "./supply.js";
 import { chapters, isUnlocked, nextLevel, starText, starTotalOf } from "./progress.js";
 import { PROBE_SEC, autoTier, createRenderer, thumbnails, warm3D, warmFilms, webglAvailable, type GameRenderer, type Tier } from "./render.js";
 import { fetchRelease, type ReleaseInfo } from "./pwa.js";
+import { wipeSettings } from "./save.js";
 import { DEFAULT_PROGRESS, PROGRESS_EPOCH, type Progress, type ProgressMode, type SaveStore, type Settings } from "./save.js";
 import type { TelemetryQueue } from "./telemetry.js";
 import { formatTicks, levelText } from "./text.js";
@@ -237,6 +238,15 @@ export class App {
     this.last = performance.now();
     requestAnimationFrame(this.frame);
     if (!webglAvailable(this.el.app.ownerDocument)) { this.show("unsupported"); return; }
+    // the one-time Beta reset: a pre-Beta save starts over as a first-time player, then one welcome line
+    if (await this.deps.store.progressWipePending()) {
+      this.progress = await this.deps.store.getProgress();
+      await this.deps.store.setProgress(this.progress);
+      this.settings = wipeSettings(this.settings);
+      await this.deps.store.setSettings(this.settings);
+      this.reporter.emit("lifecycle", { what: "beta_reset", screen: "title" });
+      await this.showBetaWelcome();
+    }
     // first boot after an update that changed the levels: nothing is written until the player picks
     if (await this.deps.store.progressChoicePending()) {
       this.progress = await this.deps.store.getProgress(await this.askProgressChoice());
@@ -464,6 +474,17 @@ export class App {
           <button class="wide-btn go" data-a="take">Take it on</button><button class="wide-btn" data-a="pilot">Play on Pilot</button></div>
       </div>`;
     return new Promise((done) => this.wire(ov, { take: () => { this.reporter?.emit("lifecycle", { what: "veteran_take", levelId }); done(true); }, pilot: () => { this.reporter?.emit("lifecycle", { what: "veteran_pilot", levelId }); done(false); } }));
+  }
+
+  /** One line after the Beta reset; one button. */
+  private showBetaWelcome(): Promise<void> {
+    const ov = this.el.ov["title"]!, s = this.skin;
+    for (const [k, el] of Object.entries(this.el.ov)) el.hidden = k !== "title";
+    ov.innerHTML = `<div class="title-wrap">
+        <div class="card center choice"><h2>${esc(uiText(s, "betaTitle"))}</h2><p>${esc(uiText(s, "betaBody"))}</p>
+          <button class="go wide-btn" data-a="ok">${esc(uiText(s, "betaGo"))}</button></div>
+      </div>`;
+    return new Promise((done) => this.wire(ov, { ok: () => done() }));
   }
 
   /** Keep level progress from the older pack, or start the levels over. */

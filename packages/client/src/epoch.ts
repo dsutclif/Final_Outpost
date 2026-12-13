@@ -8,5 +8,10 @@
  * 3: Story levels 1-5 and the plot layout (engine 0.14.0): levels 6-50 regenerated.
  * 4: Backlog round 5 rules (engine 0.15.0): levels 6-50 regenerated.
  * 5: Enemy drops match HP (engine 0.16.0): levels 6-50 regenerated.
+ * 6: Beta (engine 0.38.0, defend rework, Levels 6-25 rebuilt, 26+ removed): a one-time full reset, no choice.
  */
-export const PROGRESS_EPOCH = 5;
+export const PROGRESS_EPOCH = 6;
+
+/** Saves from before this epoch are wiped once, learned hints, discoveries and films included, so every player
+ * gets the first-time experience (Doug 2026-12-12, Alpha to Beta). Later epochs go back to keep/reset. */
+export const WIPE_EPOCH = 6;

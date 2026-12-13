@@ -78,42 +78,48 @@ describe("native save mirror", async () => {
 describe("progress epoch (alpha rule: a regenerated pack restarts at L1)", () => {
   it("clears level progress from an older epoch but keeps coach marks and discoveries", async () => {
     const { mergeProgress, PROGRESS_EPOCH } = await import("../src/save.js");
-    const old = { cleared: { "s1-L001": true }, best: { "s1-L001": 900 }, stars: { "s1-L001": 3 }, current: "s1-L002", coach: { move: 3 }, discovered: { "node.food_source": true } };
-    const m = mergeProgress(old);
-    expect(m.epoch).toBe(PROGRESS_EPOCH);
+    // a later (post-Beta) epoch change: the save is at today's epoch, the game one ahead
+    const NEXT = PROGRESS_EPOCH + 1;
+    const old = { epoch: PROGRESS_EPOCH, cleared: { "s1-L001": true }, best: { "s1-L001": 900 }, stars: { "s1-L001": 3 }, current: "s1-L002", coach: { move: 3 }, discovered: { "node.food_source": true } };
+    const m = mergeProgress(old, "reset", NEXT);
+    expect(m.epoch).toBe(NEXT);
     expect(m.cleared).toEqual({});
     expect(m.stars).toEqual({});
     expect(m.current).toBeNull();
     expect(m.coach).toEqual({ move: 3 });
     expect(m.discovered).toEqual({ "node.food_source": true });
-    const same = mergeProgress({ ...old, epoch: PROGRESS_EPOCH });
+    const same = mergeProgress(old);
     expect(same.cleared).toEqual({ "s1-L001": true });
   });
 
   it("keep mode carries cleared levels and Play's level, not times, stars or tries", async () => {
     const { mergeProgress, PROGRESS_EPOCH } = await import("../src/save.js");
-    const old = { epoch: PROGRESS_EPOCH - 1, cleared: { "s1-L001": true }, best: { "s1-L001": 900 }, stars: { "s1-L001": 3 }, starSet: { "s1-L001": ["main"] }, tries: { "s1-L001": 2 }, quits: { "s1-L002": 1 }, current: "s1-L002", coach: { move: 3 }, discovered: { "node.food_source": true } };
-    const m = mergeProgress(old, "keep");
-    expect(m.epoch).toBe(PROGRESS_EPOCH);
+    const NEXT = PROGRESS_EPOCH + 1;
+    const old = { epoch: PROGRESS_EPOCH, cleared: { "s1-L001": true }, best: { "s1-L001": 900 }, stars: { "s1-L001": 3 }, starSet: { "s1-L001": ["main"] }, tries: { "s1-L001": 2 }, quits: { "s1-L002": 1 }, current: "s1-L002", coach: { move: 3 }, discovered: { "node.food_source": true } };
+    const m = mergeProgress(old, "keep", NEXT);
+    expect(m.epoch).toBe(NEXT);
     expect(m.cleared).toEqual({ "s1-L001": true });
     expect(m.current).toBe("s1-L002");
     expect([m.best, m.stars, m.starSet, m.tries, m.quits]).toEqual([{}, {}, {}, {}, {}]);
     expect(m.coach).toEqual({ move: 3 });
     expect(m.discovered).toEqual({ "node.food_source": true });
     // a current-epoch save ignores the mode
-    expect(mergeProgress({ ...old, epoch: PROGRESS_EPOCH }, "keep").stars).toEqual({ "s1-L001": 3 });
+    expect(mergeProgress(old, "keep").stars).toEqual({ "s1-L001": 3 });
   });
 
   it("asks only for an older-epoch save that has level progress", async () => {
     const { needsProgressChoice, PROGRESS_EPOCH } = await import("../src/save.js");
     expect(needsProgressChoice(null)).toBe(false); // fresh install
-    expect(needsProgressChoice({ cleared: {}, current: null, coach: { move: 1 } })).toBe(false); // nothing cleared
-    expect(needsProgressChoice({ cleared: { L0: true } })).toBe(true); // no epoch field: the first generation
-    expect(needsProgressChoice({ epoch: PROGRESS_EPOCH - 1, cleared: {}, current: "L0" })).toBe(true);
+    const NEXT = PROGRESS_EPOCH + 1;
+    expect(needsProgressChoice({ epoch: PROGRESS_EPOCH, cleared: {}, current: null, coach: { move: 1 } }, NEXT)).toBe(false); // nothing cleared
+    expect(needsProgressChoice({ epoch: PROGRESS_EPOCH, cleared: {}, current: "L0" }, NEXT)).toBe(true);
     expect(needsProgressChoice({ epoch: PROGRESS_EPOCH, cleared: { L0: true } })).toBe(false);
+    // pre-Beta saves are wiped, never asked
+    expect(needsProgressChoice({ cleared: { L0: true } })).toBe(false);
+    expect(needsProgressChoice({ epoch: PROGRESS_EPOCH - 1, cleared: {}, current: "L0" })).toBe(false);
   });
 
-  it("the native mirror does not overwrite an older-epoch save waiting for the choice", async () => {
+  it("the native mirror does not overwrite a pre-Beta save waiting for its reset", async () => {
     const { MirroredStore } = await import("../src/platform.js");
     const { MemoryStore, PROGRESS_EPOCH } = await import("../src/save.js");
     const kv = new Map<string, string>([["fo-save-v1", JSON.stringify({ progress: { cleared: { other: true }, epoch: PROGRESS_EPOCH } })]]);
@@ -121,8 +127,44 @@ describe("progress epoch (alpha rule: a regenerated pack restarts at L1)", () =>
     await inner.setProgress({ ...prog({ cleared: { L0: true }, current: "L1" }), epoch: PROGRESS_EPOCH - 1 });
     const store = new MirroredStore(inner, { get: async (k) => kv.get(k) ?? null, set: async (k, v) => { kv.set(k, v); } });
     expect(await store.restore()).toBe(false);
-    expect(await store.progressChoicePending()).toBe(true);
-    expect((await store.getProgress("keep")).cleared).toEqual({ L0: true });
+    expect(await store.progressWipePending()).toBe(true);
+    expect(await store.progressChoicePending()).toBe(false);
+  });
+});
+
+describe("Beta reset (epoch 6): every pre-Beta save starts over as a first-time player", () => {
+  it("wipes level progress, hints, discoveries and films; the choice is never asked", async () => {
+    const { mergeProgress, needsWipe, PROGRESS_EPOCH, WIPE_EPOCH } = await import("../src/save.js");
+    expect(WIPE_EPOCH).toBe(PROGRESS_EPOCH);
+    const alpha = { epoch: 5, cleared: { "s1-L001": true, "s1-L030": true }, skipped: { "s1-L007": true }, best: { "s1-L001": 900 }, stars: { "s1-L001": 3 }, starSet: { "s1-L001": ["main"] }, tries: { "s1-L001": 2 }, quits: { "s1-L001": 1 }, current: "s1-L031", coach: { move: 3 }, discovered: { "node.food_source": true }, cinematics: { crash_open: 2 }, fails: { "s1-L010": 4 }, stepped: { "s1-L010": "cadet" } };
+    for (const raw of [alpha, { ...alpha, epoch: undefined }]) {
+      expect(needsWipe(raw)).toBe(true);
+      for (const mode of ["keep", "reset"] as const) {
+        const m = mergeProgress(raw, mode);
+        expect(m.epoch).toBe(PROGRESS_EPOCH);
+        expect(m.current).toBeNull();
+        for (const k of ["cleared", "skipped", "best", "stars", "starSet", "tries", "quits", "coach", "discovered", "cinematics", "fails", "stepped"] as const) expect(m[k]).toEqual({});
+      }
+    }
+    expect(needsWipe(null)).toBe(false); // fresh install
+    expect(needsWipe(mergeProgress(alpha))).toBe(false); // once only
+  });
+
+  it("asks the first-launch question and the difficulty pick again; keeps sound, vibration, graphics and the play-data id", async () => {
+    const { mergeSettings, wipeSettings } = await import("../src/save.js");
+    const s = wipeSettings(mergeSettings({ newPlayer: "returning", mode: "captain", sound: false, haptics: false, quality: "low", installId: "abc" }));
+    expect([s.newPlayer, s.mode]).toEqual([null, null]);
+    expect([s.sound, s.haptics, s.quality, s.installId]).toEqual([false, false, "low", "abc"]);
+  });
+
+  it("the store reports the reset pending once, and not after the wiped save is written", async () => {
+    const { MemoryStore } = await import("../src/save.js");
+    const store = new MemoryStore();
+    await store.setProgress({ ...prog({ cleared: { L0: true }, current: "L1" }), epoch: 5 });
+    expect(await store.progressWipePending()).toBe(true);
+    await store.setProgress(await store.getProgress());
+    expect(await store.progressWipePending()).toBe(false);
+    expect((await store.getProgress()).cleared).toEqual({});
   });
 });
 

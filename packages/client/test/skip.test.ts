@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LevelMeta } from "../src/levels.js";
 import { isUnlocked, nextLevel } from "../src/progress.js";
-import { DEFAULT_PROGRESS, mergeProgress, type Progress } from "../src/save.js";
+import { DEFAULT_PROGRESS, PROGRESS_EPOCH, mergeProgress, type Progress } from "../src/save.js";
 import { progressReport } from "../src/supply.js";
 import { LOG_MAX, logText, pushLog, type LogLine } from "../src/levellog.js";
 import { getSkin } from "@fo/skins";
@@ -20,7 +20,7 @@ describe("skipped levels (R5 #12)", () => {
 
   it("loads old saves with no skipped field, and keeps it across a keep-progress epoch change", () => {
     expect(mergeProgress({ epoch: 99, cleared: { L0: true } }).skipped).toEqual({});
-    expect(mergeProgress({ cleared: {}, skipped: { L3: true } }, "keep").skipped).toEqual({ L3: true });
+    expect(mergeProgress({ epoch: PROGRESS_EPOCH, cleared: {}, skipped: { L3: true } }, "keep", PROGRESS_EPOCH + 1).skipped).toEqual({ L3: true });
   });
 
   it("is excluded from the tuning report and the level supply count", () => {
