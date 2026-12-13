@@ -54,6 +54,7 @@ import { disposeGeo, getAnchor, mesh, model, type BuildCtx, type Model } from ".
 import { createBuildCtx, disposeBuildCtx } from "./assets/context.js";
 import { buildTurret } from "./assets/buildings.js";
 import { markOccluder } from "./materials.js";
+import { commanderFall } from "./commanderFall.js";
 import { converterCue, padPulse } from "./converterCue.js";
 import { PAD_FILL_STEPS, padFillStep, padPinFillKey } from "./padring.js";
 import { FALL_CAM_IN, FALL_CAM_OUT, FALL_LEAD, FALL_PITCH, FALL_ZOOM, ROLL_S, helmetMiddle, rollPose, wearHelmet, type Pose } from "./scene/fallstage.js";
@@ -3162,9 +3163,10 @@ export class Renderer3D implements Renderer {
     const ks = prig && this.kneelStage?.dur ? this.kneelStage : null;
     if (ks) this.kneelDraw(ks, ART_M * look.scale * this.devCharScale * this.heroK);
     else if (prig) {
-      // knocked down (medic levels): the guards' fall, lie and get-up on the spot where he fell
+      // knocked down: the guards' fall, lie and get-up on the spot where he fell (every level; commanderFall)
       let px = pl.x, py = pl.y, pyw = pyaw;
-      const isDownNow = s.player.down !== undefined;
+      const fall = commanderFall(s.player, TPS);
+      const isDownNow = fall.down;
       if (prig.clips?.["fall"] && prig.clips["getup"]) {
         const was = this.fallen.get("player");
         if (isDownNow && !was) this.fallen.set("player", { x: pl.x, y: pl.y, yaw: pyaw });
@@ -3172,7 +3174,7 @@ export class Renderer3D implements Renderer {
         if (f && (isDownNow || this.rigged!.downed("player"))) { px = f.x; py = f.y; pyw = f.yaw; this.yaw.set("player", f.yaw); }
         else if (f) { this.fallen.delete("player"); this.yaw.set("player", f.yaw + this.rigged!.takeTurn("player")); }
       }
-      this.rigged!.add("player", "unit.player", prig, { moving: pmove && !isDownNow, hurried: false, run: true, cheer: anim.cheer > 0, act: isDownNow ? undefined : this.actOf("player")?.act, speed: isDownNow ? 0 : this.moving, down: isDownNow }, px, py, pyw, ART_M * look.scale * this.devCharScale * this.heroK / 0.9);
+      this.rigged!.add("player", "unit.player", prig, { moving: pmove && !isDownNow, hurried: false, run: true, cheer: anim.cheer > 0, act: isDownNow ? undefined : this.actOf("player")?.act, speed: isDownNow ? 0 : this.moving, down: isDownNow, fallRate: fall.fallRate, getupRate: fall.getupRate }, px, py, pyw, ART_M * look.scale * this.devCharScale * this.heroK / 0.9);
       this.blobs!.add(pl.x, pl.y, 10 * look.scale * this.devCharScale * this.heroK);
     } else this.addCharacter(look, anim, pl, yaw, t.frost);
     this.backStack(s.player.stack, pl, pyaw, look.scale * this.devCharScale, this.moving, v, true);
