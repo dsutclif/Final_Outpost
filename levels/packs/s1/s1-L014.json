@@ -219,8 +219,8 @@
       "type": "pad.hire",
       "id": "hire_cashier",
       "at": [
-        387,
-        760
+        333,
+        791
       ],
       "cost": {
         "res.currency": 18
@@ -291,8 +291,8 @@
       "type": "pad.hire",
       "id": "server",
       "at": [
-        418,
-        706
+        191,
+        795
       ],
       "cost": {
         "res.currency": 10
@@ -428,8 +428,8 @@
       "type": "pad.hire",
       "id": "component_server",
       "at": [
-        333,
-        791
+        445,
+        251
       ],
       "cost": {
         "res.currency": 10

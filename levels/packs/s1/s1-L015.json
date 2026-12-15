@@ -293,7 +293,7 @@
       "id": "tower_e1",
       "at": [
         825,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 8
@@ -301,7 +301,7 @@
       "build": "struct.ranged_defense",
       "site": [
         825,
-        695
+        745
       ]
     },
     {
@@ -309,7 +309,7 @@
       "id": "tower_e1_up",
       "at": [
         825,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 16
@@ -325,7 +325,7 @@
       "id": "tower_e1_up3",
       "at": [
         825,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 32
@@ -341,7 +341,7 @@
       "id": "tower_e2",
       "at": [
         825,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 8
@@ -349,7 +349,7 @@
       "build": "struct.ranged_defense",
       "site": [
         825,
-        925
+        869
       ]
     },
     {
@@ -357,7 +357,7 @@
       "id": "tower_e2_up",
       "at": [
         825,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 16
@@ -373,7 +373,7 @@
       "id": "tower_e2_up3",
       "at": [
         825,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 32
@@ -389,7 +389,7 @@
       "id": "tower_e3",
       "at": [
         900,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 8
@@ -397,7 +397,7 @@
       "build": "struct.ranged_defense",
       "site": [
         900,
-        695
+        745
       ],
       "requires": {
         "wave": 1
@@ -408,7 +408,7 @@
       "id": "tower_e3_up",
       "at": [
         900,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 16
@@ -424,7 +424,7 @@
       "id": "tower_e3_up3",
       "at": [
         900,
-        745
+        695
       ],
       "cost": {
         "res.salvage": 32
@@ -440,7 +440,7 @@
       "id": "tower_e4",
       "at": [
         900,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 8
@@ -448,7 +448,7 @@
       "build": "struct.ranged_defense",
       "site": [
         900,
-        925
+        869
       ],
       "requires": {
         "wave": 1
@@ -459,7 +459,7 @@
       "id": "tower_e4_up",
       "at": [
         900,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 16
@@ -475,7 +475,7 @@
       "id": "tower_e4_up3",
       "at": [
         900,
-        869
+        925
       ],
       "cost": {
         "res.salvage": 32
