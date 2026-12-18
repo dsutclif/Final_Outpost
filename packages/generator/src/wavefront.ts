@@ -138,7 +138,7 @@ export interface WfResult {
 }
 
 const T = occ as unknown as { future: Record<string, OccShape & { scale: number[] }>; types: Record<string, OccShape & { scale: number[] }> };
-const GEN = genData as unknown as { footprints: Record<string, Box4> };
+const GEN = genData as unknown as { footprints: Record<string, Box4>; padDirs: Record<string, readonly Pt[]> };
 export const PAD_BOX: Box4 = GEN.footprints["pad"]!;
 export const STEP = 6;
 export const ORIGIN_BACK = 120;
@@ -271,7 +271,7 @@ export class WfState {
    * centre of the settlement placed so far, then 40 degrees either side. Salvage piles and other side buildings do not count as settlement.
    */
   dirsFor(b: WfBuilding, at: Pt): readonly Pt[] {
-    if (b.side !== "settlement") return REPAIR_DIRS;
+    if (b.side !== "settlement") return GEN.padDirs[b.kind] ?? REPAIR_DIRS;
     let sx = 0, sy = 0, n = 0;
     for (const p of this.placed.values()) if (!p.b.side && p.b.kind !== SALVAGE_KIND) { sx += p.at[0]; sy += p.at[1]; n++; }
     if (!n) return REPAIR_DIRS;
