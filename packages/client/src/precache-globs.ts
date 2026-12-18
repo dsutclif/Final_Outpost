@@ -5,7 +5,7 @@
  * player reaches while possibly offline. The other films stay out to keep the install small.
  */
 export const PRECACHE_GLOBS: string[] = [
-  "**/*.{js,css,html,svg,png,webmanifest,woff2}",
+  "**/*.{js,css,html,svg,png,webp,jpg,webmanifest,woff2}",
   "models/**/*.glb",
   "assets/crash_open-*.mp4",
 ];

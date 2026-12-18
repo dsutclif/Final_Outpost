@@ -30,4 +30,27 @@ describe("offline download list", () => {
     expect(hit("assets/crash_open-AbC123.mp4")).toBe(true);
     expect(hit("assets/helmet_reveal-AbC123.mp4")).toBe(false);
   });
+  it("precaches dialogue portraits and the title poster, but no other film", async () => {
+    // tiny brace-aware matcher: {a,b} expands to alternatives, ** = anything incl. slashes, * = anything but "/"
+    const expand = (g: string): string[] => {
+      const m = g.match(/\{([^{}]*)\}/);
+      if (!m) return [g];
+      return m[1]!.split(",").flatMap((alt) => expand(g.slice(0, m.index) + alt + g.slice((m.index ?? 0) + m[0].length)));
+    };
+    const toRe = (g: string) => {
+      let re = "";
+      for (let i = 0; i < g.length; i++) {
+        if (g.startsWith("**/", i)) { re += "(?:.*/)?"; i += 2; }
+        else if (g.startsWith("**", i)) { re += ".*"; i += 1; }
+        else if (g[i] === "*") re += "[^/]*";
+        else re += g[i]!.replace(/[.+^${}()|[\]\\?]/g, "\\$&");
+      }
+      return new RegExp("^" + re + "$");
+    };
+    const { PRECACHE_GLOBS } = await import("../src/precache-globs");
+    const matches = (f: string) => PRECACHE_GLOBS.flatMap(expand).some((g) => toRe(g).test(f));
+    expect(matches("busts/commander.webp")).toBe(true);
+    expect(matches("assets/title_loop.poster-abc123.jpg")).toBe(true);
+    expect(matches("assets/other_film-abc.mp4")).toBe(false);
+  });
 });
