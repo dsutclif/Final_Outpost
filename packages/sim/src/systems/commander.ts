@@ -7,6 +7,7 @@ import { endLevel } from "./common.js";
 /**
  * Commander knock-down rules (backlog #167). Opt-in per level with the param `player.commanderRules` = 1; cp.player.mode:
  *  - "legacy" (param 0, the default; every pack and golden level): hp 0 = a ~2 s knock-down (player.downSeconds), the pack spills, hp refills.
+ *    With player.medicHeal (outpost-ops#482, Levels 6+ only) a hurt commander standing beside a free medic also heals, as in "medic" mode.
  *  - "self": no med bay, no medic. He heals himself once out of the fight; hp 0 fails the level; the pack does not spill.
  *  - "bay": a med bay, no medic. Only the med bay heals him (to full); hp 0 fails the level; no spill.
  *  - "medic": a medic. No self-heal; at downPct of his health he is knocked down (the pack spills), lies
@@ -77,8 +78,9 @@ export function stepCommander(st: State, cp: Compiled, out: SimEvent[]): void {
   }
   if (atBay) return;
   // medic levels: a hurt commander who is still up heals standing beside a medic who is free, by the med bay's rule
-  // (within guards.commanderHealRange for the med bay's heal time, then full hp); healBy is who is at work (the renderer kneels her)
-  const medic = K.mode === "medic" && p.hp < K.hp
+  // (within guards.commanderHealRange for the med bay's heal time, then full hp); healBy is who is at work (the renderer kneels her).
+  // Legacy mode does the same when player.medicHeal is on (#482); there a downed guard comes first (medicStep lets her go).
+  const medic = (K.mode === "medic" || (K.mode === "legacy" && K.medicHeal)) && p.hp < K.hp
     ? st.residents.find((m) => m.status === "ok" && (m.target === null || m.target === undefined || m.target === "player") && cp.roles[m.role]?.behavior === "medic" && within(m.pos, p.pos, cp.guards.reviveRange))
     : undefined;
   if (medic) {

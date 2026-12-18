@@ -79,6 +79,10 @@ function killGuard(st: State, cp: Compiled, g: ResidentState, out: SimEvent[]): 
   if (guardsDie(cp)) guardDeathSettler(st, cp, g, out);
 }
 
+/** A downed guard that can be healed and that no other medic has taken. */
+const guardWaiting = (st: State, cp: Compiled, r: ResidentState): boolean =>
+  st.residents.some((g) => healable(cp, g) && !st.residents.some((m) => m !== r && m.target === String(g.id) && cp.roles[m.role]?.behavior === "medic"));
+
 const hasMedic = (st: State, cp: Compiled): boolean => st.residents.some((m) => m.status === "ok" && cp.roles[m.role]?.behavior === "medic");
 
 /**
@@ -113,8 +117,12 @@ export function medicStep(st: State, cp: Compiled, r: ResidentState, role: Compi
   // once the patch-up has begun the medic stays kneeling beside him until he is on his feet (commanderHealable is false
   // from then on, so she used to walk straight back home as the heal started; story level 5 only: commanderRules is opt-in)
   if (r.target === "player" && st.player.down !== undefined && st.player.healT !== undefined) return;
-  // a hurt commander standing at her is being healed: she stays put (stepCommander runs the clock)
-  if (st.player.healBy === r.id) return;
+  // a hurt commander standing at her is being healed: she stays put (stepCommander runs the clock). Under the Levels 6+ rule
+  // (#482, legacy mode) a downed guard nobody is treating comes first: she leaves him and his clock starts again.
+  if (st.player.healBy === r.id) {
+    if (cp.player.mode !== "legacy" || guardsDie(cp) || !guardWaiting(st, cp, r)) return;
+    delete st.player.healBy; st.player.bayT = 0;
+  }
   // the downed commander first: a medic beside him patches him up in place
   if (commanderHealable(st, cp) && (r.target === "player" || !st.residents.some((m) => m !== r && m.target === "player" && cp.roles[m.role]?.behavior === "medic"))) {
     r.target = "player";

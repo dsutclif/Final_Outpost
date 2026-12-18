@@ -594,3 +594,7 @@ Attackers now appear `defense.spawnDistance` beyond the map edge (real metres by
 - Bots retreat when hurt (brain.ts "retreat"). Story levels 1-5 have no medic as authored unless people list one; check Level 5 on the phone.
 
 - **2026-11-29 (outpost-ops#481):** Level 5 only (commanderRules=1, medic mode): a hurt commander heals standing beside a free medic by the med bay rule (commanderHealRange, med bay healTime); the knock-down heal and the standing heal both draw the guard-heal look (care kneel, green cross, facing). New hint key `kiln_see_rhee` (medic mode) leaves `kiln_pull_back` for other levels; guide rule `hpAtMost` + `toRole`. State field `player.healBy`. No engine bump (folds into defend bump, #264).
+
+### 2026-12-17 (day build, nightly/R43-482-p1, outpost-ops#482): engine 0.39.0 / content 0.25.0, medics heal the commander on Levels 6+. Version strings re-pinned only.
+- New content param `player.medicHeal` (default 1): in legacy commander mode (Levels 6+) a hurt commander standing beside a free medic heals to full after the med bay heal time, the same rule and look as Level 5 (`healBy`, care kneel, green cross). Always off on legacy-combat levels (story Levels 1-5 via `isLegacyLevel`), so Levels 1-5 are unchanged. The 2 s knock-down and refill at 0 hp are unchanged.
+- A downed guard nobody is treating comes first: under this rule the medic leaves the commander for it (`medicStep`). Moot while combat bit 16 is on (guards die, medics treat the commander only). Tests: `packages/sim/test/medic-heal-l6.test.ts`.

@@ -133,8 +133,8 @@ describe("commander modes", () => {
     expect(st.player.hp).toBe(2);
   });
 
-  it("medic: no heal beside a medic without commanderRules (legacy) or when she is not within the heal range", () => {
-    const legacy = createSim({ ...base, id: "test-legacy-nomedic", waves: [{ t: 9999, counts: { "hostile.creature": 1 }, side: "n", gap: 1 }], people: [{ role: "role.medic" }] } as never);
+  it("medic: no heal beside a medic in legacy mode with player.medicHeal off, or when she is not within the heal range", () => {
+    const legacy = createSim({ ...base, id: "test-legacy-nomedic", params: { ...base.params, "player.medicHeal": 0 }, waves: [{ t: 9999, counts: { "hostile.creature": 1 }, side: "n", gap: 1 }], people: [{ role: "role.medic" }] } as never);
     quiet(legacy as never);
     const m = legacy.state.residents.find((r) => legacy.compiled.roles[r.role]?.behavior === "medic")!;
     legacy.state.player.pos = { x: m.pos.x + 8 * FP, y: m.pos.y }; legacy.state.player.hp = 2; legacy.state.player.healCd = 1e9;

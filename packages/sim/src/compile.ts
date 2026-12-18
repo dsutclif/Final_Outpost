@@ -273,6 +273,9 @@ export interface Compiled {
   player: { speed: number; radius: number; actTicks: number; attackTicks: number; attackRange: number; attackDamage: number; rangedRange: number; rangedTicks: number; hp: number; healDelayTicks: number; healTicks: number; downTicks: number;
     /** Commander knock-down rules: self = heals itself, hp 0 fails; bay = only a med bay heals, hp 0 fails; medic = knocked down at downPct of hp, lies knockTicks until a medic heals, else fails. */
     mode: "legacy" | "self" | "bay" | "medic"; knockTicks: number; downPct: number;
+    /** outpost-ops#482: in legacy mode (Levels 6+) a hurt commander standing beside a free medic heals to full like at a med bay.
+     *  The param player.medicHeal (default on); always off on legacy-combat levels (story Levels 1-5, golden), which keep their rules. */
+    medicHeal: boolean;
     /** Loadout (backlog R4): gathering speed in percent of each node's rate, and extra carry per resource. */
     gatherSpeed: number; carryBonus: number;
     /** true: the player walks through buildings (core included); walls, gates and turrets stay solid. false: the core keeps its exclusion radius. */
@@ -621,6 +624,7 @@ export function compile(manifestIn: unknown, c: Content = defaultContent, mode?:
       healTicks: ticks(param("player.healInterval")),
       downTicks: ticks(param("player.downSeconds")),
       mode: int("player.commanderRules") === 0 ? "legacy" : commanderMode(manifest, roles), knockTicks: ticks(param("player.knockSeconds")), downPct: int("player.downPct"),
+      medicHeal: int("player.medicHeal") !== 0 && !isLegacyLevel(manifest.id, manifest.params as Record<string, number>),
       gatherSpeed: Math.max(1, int("player.gatherSpeed")),
       carryBonus: int("player.carryBonus"),
       walkThrough: int("player.walkThrough") !== 0,
