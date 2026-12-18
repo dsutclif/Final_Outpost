@@ -1,0 +1,5 @@
+{
+  "note": "Rows for known gaps between the defend calculator and the sim. Bias flags (direction, size, evidence link) are recorded in the ops repo's docs/decisions/models.md; add a row here with known: true once one is recorded. See tools/CHECKS.md.",
+  "limit": 1.25,
+  "rows": []
+}
