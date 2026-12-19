@@ -48,7 +48,17 @@ export function flowModel(m: Manifest, plan: Plan, c: Content, budgetSeconds: nu
   const burnRate = 1 / burn;
 
   const playerMatRate = 6 / ((2 * Math.max(0, dMat - 50)) / vp + 6 * nodeDef("node.material_source").rate + 0.6 + 1.5);
-  const playerDenseRate = Number.isFinite(dFuel) ? 24 / ((2 * Math.max(0, dFuel - 50)) / vp + 6 * nodeDef("node.fuel_deposit").rate + 0.6 + 1.5) : 0;
+  // A fuel crate is used up (stock cells, no regrow; outpost-ops#379). A trip carries at most the cells the crates
+  // hold (6 max, 4 fuel each), and over the whole level the crates give no more than all their cells, so dense income
+  // is capped by stock x fuel per cell over the level's time instead of counting the crates as endless.
+  const coreSink = c.sinks["sink.core"];
+  const cellFuel = (coreSink && "accepts" in coreSink ? coreSink.accepts["res.fuel_dense"] : undefined) ?? 4;
+  const crateCells = nodes.filter((n) => n.type === "node.fuel_deposit" && n.enabled !== false)
+    .reduce((a, n) => a + ((n as { stock?: number | null }).stock ?? nodeDef("node.fuel_deposit").stock ?? Infinity), 0);
+  const tripCells = Math.min(6, crateCells);
+  const denseTripRate = Number.isFinite(dFuel) && tripCells > 0
+    ? (tripCells * cellFuel) / ((2 * Math.max(0, dFuel - 50)) / vp + tripCells * nodeDef("node.fuel_deposit").rate + 0.6 + 1.5) : 0;
+  const playerDenseRate = Math.min(denseTripRate, (crateCells * cellFuel) / Math.max(1, budgetSeconds));
   const playerFuelRate = Math.max(playerMatRate, playerDenseRate);
   const supplier = roles["role.supplier"]!;
   const supRate = (dist: number, workerRate: number) =>

@@ -594,11 +594,12 @@ describe("defense, defenders, salvage upgrades, medical and hazards (level 4)", 
     expect(sim.safeRadius()).toBe(fp(95));
   });
 
-  it("dense fuel from a deposit adds four fuel per item", () => {
+  it("dense fuel from a deposit adds four fuel per item (a crate holds 3 cells)", () => {
+    // a default crate holds 3 cells and is then empty (outpost-ops#379)
     const sim = newSim({}, LEVEL_4);
     walkTo(sim, at(425, 400), 20);
     idle(sim, 120, (e) => all(e, "hint").some((h) => h.key === "carry_max"));
-    expect(sim.state.player.stack.filter((r) => r === "res.fuel_dense").length).toBe(6);
+    expect(sim.state.player.stack.filter((r) => r === "res.fuel_dense").length).toBe(3);
     idle(sim, 10 * TPS); // let the core burn down a little
     const before = sim.state.core.fuel;
     const ev = [...walkTo(sim, at(240, 520), 50), ...idle(sim, 30)];

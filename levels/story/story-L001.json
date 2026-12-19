@@ -1,8 +1,8 @@
 {
  "id": "story-L001",
  "seed": 1001,
- "engineVersion": "0.39.0",
- "contentVersion": "0.25.0",
+ "engineVersion": "0.40.0",
+ "contentVersion": "0.26.0",
  "map": {
   "w": 980,
   "h": 800,
@@ -42,8 +42,7 @@
    "at": [
     548,
     318
-   ],
-   "stock": 3
+   ]
   },
   {
    "type": "node.fuel_deposit",
@@ -51,8 +50,7 @@
    "at": [
     330,
     315
-   ],
-   "stock": 3
+   ]
   },
   {
    "type": "zone.blocked",
