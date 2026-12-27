@@ -1,3 +1,4 @@
+import { dropContext, trackContext } from "../gpuBytes.js";
 import {
   AdditiveBlending, Color, Group, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2,
   type Object3D,
@@ -240,7 +241,7 @@ export function createSpiritPortrait(
   canvas: HTMLCanvasElement,
   px = 64,
 ): SpiritPortrait {
-  const gl = createGL(canvas);
+  const gl = trackContext(createGL(canvas));
   gl.setPixelRatio(1);
   gl.setSize(px, px, false);
   const scene = new Scene();
@@ -267,6 +268,6 @@ export function createSpiritPortrait(
       drv.step(t);
       gl.render(scene, cam);
     },
-    dispose() { quad.dispose(); mat.dispose(); gl.dispose(); gl.forceContextLoss?.(); },
+    dispose() { quad.dispose(); mat.dispose(); dropContext(gl); gl.dispose(); gl.forceContextLoss?.(); },
   };
 }

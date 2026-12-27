@@ -1,5 +1,5 @@
 import type { Object3D } from "three";
-import type { CameraBeat, FallScene, KneelScene, RidgeSide, SceneHold, StoryPresentation, StoryVehicleSpec, TallySlots } from "../contract.js";
+import type { CameraBeat, FallScene, KneelScene, RidgeSide, SceneHold, ShownModel, StoryPresentation, StoryVehicleSpec, TallySlots } from "../contract.js";
 import { StoryProps } from "./storyprop.js";
 import type { RideExit } from "./selaride.js";
 import type { Interp } from "../interp.js";
@@ -72,6 +72,8 @@ export class StoryPresent implements StoryPresentation {
 
   private readonly props = new StoryProps((o) => this.lights.attach(o), (o) => this.lights.detach(o));
   vehicle(id: string, spec: StoryVehicleSpec | null): void { this.props.vehicle(id, spec); }
+  vehicleShown(id: string): ShownModel | null { return this.props.shown(id); }
+  riderFigure(id: number): Object3D | null { return this.props.riderFigure(id); }
   /** Where a caption for customer `id` sits while she rides (see StoryProps.riderRoot). */
   riderRoot(id: number): Object3D | null { return this.props.riderRoot(id); }
   /** Captures hidden by a manifest `hiddenUntil` are drawn dark where they lie; the renderer reads it. */

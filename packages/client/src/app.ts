@@ -1,7 +1,7 @@
 import { CONTENT_VERSION, type Manifest } from "@fo/content";
 import { ENGINE_VERSION, FP, defendWarn, type DefendWarn, padCost, IMPLEMENTED_MODULES, METER_MAX, createSim, mainGoalDead, starsOf, type Sim, type SimEvent } from "@fo/sim";
 import { MISSION_CONTROL_FAILS, MODES, MODE_BLURB, MODE_LABEL, acceptStep, effectiveMode, isVeteranTrial, levelForMode, needsPicker, recordFail, recordWin, refuseStep, type Mode } from "./modes.js";
-import { viewWFor, createCamera, worldToScreenPlane, type Camera } from "@fo/render-3d";
+import { viewWFor, createCamera, worldToScreenPlane, type Camera, type GpuBytes, type GpuFacts } from "@fo/render-3d";
 import { getSkin, levelTitle, nameOf, purposeOf, uiText, type Skin } from "@fo/skins";
 import { Coach, toWorld } from "./coach.js";
 import { isNew, nearbyPassive, touchedBy } from "./discovery.js";
@@ -31,6 +31,7 @@ import { TITLE_VIDEO_HOLD_MS, createGate, type Gate } from "./gate.js";
 import { KilnCloud, StoryStage, directorFor, type StoryDirector } from "./story/index.js";
 import { KilnIntro, kilnLines } from "./kilnintro.js";
 import { Reporter, deviceFacts, navigationType, randomId, type AttemptEnd, type GpuRow } from "./report.js";
+import { PresentLog } from "./story/presentlog.js";
 import { TEST_BUILD, nextSpeed, runToWave, startWaveParam } from "./testbuild.js";
 import type { LivePortrait } from "./story/view.js";
 
@@ -54,6 +55,8 @@ interface Session {
   coach: Coach;
   /** Story presentation for this level; null on levels without story data. Never touches the sim. */
   director: StoryDirector | null;
+  /** What was drawn when each story cue fired (test builds only). */
+  presentLog?: PresentLog;
   stage?: StoryStage | null;
   ended: boolean;
   /** A won level_end whose fanfare and confetti wait for the story to finish (see handleEvent). */
@@ -172,6 +175,9 @@ export class App {
   private last = 0;
   private hidden = false;
   private fps = 60;
+  /** Main-thread time a frame takes, smoothed like fps (the debug overlay). */
+  private jsMs = 0;
+  private gpuLine = { left: 0, text: "" };
   /** Play data (report.ts): null until start() has the settings that hold the install id. */
   private reporter: Reporter | null = null;
   private hashCache = { tick: -1, hash: "" };
@@ -1002,6 +1008,11 @@ export class App {
 
   private storyDirector(s: Session, fromRetrySpot: boolean): StoryDirector | null {
     const id = s.meta.id;
+    if (TEST_BUILD) s.presentLog = new PresentLog({
+      shown: (k) => s.renderer.shown(k),
+      castKey: (w, st) => s.director?.castKey(w, st) ?? null,
+      customerOf: (w) => s.director?.customerOf(w) ?? null,
+    }, () => performance.now());
     return directorFor(this.skin, id, this.el.ftoast.parentElement!, {
       cam: s.cam,
       entityAt: (eid) => {
@@ -1029,6 +1040,7 @@ export class App {
         const ok = (await s.renderer.story()?.fall(o)) ?? false;
         if (!ok && o.film && filmDue(o.film, this.progress.cinematics)) await this.cinematic(o.film as CinematicId);
       },
+      ...(s.presentLog ? { note: (n) => { if ("fired" in n) s.presentLog!.cue(n.fired, s.sim.state); } } : {}),
       kneel: async (at) => { await s.renderer.story()?.kneel({ at }); },
       inFrame: (p, margin) => this.inFrame(s, p, margin ?? 0.04),
       drawnAt: (k) => { const a = s.renderer.story()?.actorAt(k); return a ? { x: a.x, y: a.z } : null; },
@@ -1440,9 +1452,9 @@ export class App {
   get debugSim(): Sim | null { return this.session?.sim ?? null; }
 
   /** Dev hook (review probes, dev/review.ts): what the running level draws with and which screen is up; read-only use. */
-  get debugView(): { screen: string; levelId: string; renderer: GameRenderer; director: StoryDirector | null; cam: Camera; ended: boolean; guide: GuideTarget | null } | null {
+  get debugView(): { screen: string; levelId: string; renderer: GameRenderer; director: StoryDirector | null; cam: Camera; ended: boolean; guide: GuideTarget | null; presentLog: PresentLog | null } | null {
     const s = this.session;
-    return s ? { screen: this.screen, levelId: s.meta.id, renderer: s.renderer, director: s.director, cam: s.cam, ended: s.ended, guide: s.guideTarget } : null;
+    return s ? { screen: this.screen, levelId: s.meta.id, renderer: s.renderer, director: s.director, cam: s.cam, ended: s.ended, guide: s.guideTarget, presentLog: s.presentLog ?? null } : null;
   }
 
   /** Dev hook: the screen that is up (title, levels, intro, playing, ...), also when no level is open. */
@@ -1468,6 +1480,12 @@ export class App {
 
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame);
+    const from = performance.now();
+    this.drawFrame(now);
+    this.jsMs += (performance.now() - from - this.jsMs) * 0.05;
+  };
+
+  private drawFrame(now: number): void {
     const dt = now - this.last;
     this.last = now;
     if (dt > 0) this.fps += (1000 / dt - this.fps) * 0.05;
@@ -1505,11 +1523,12 @@ export class App {
       s.stage.frame(s.sim.state, heatOf(s.sim.state, s.sim.compiled), now / 1000, r.width, r.height);
     }
     s.renderer.sync(s.sim.state, playing ? s.stepper.alpha : 0, s.cam);
+    s.presentLog?.frame(s.sim.state);
     this.updateHud(s);
     this.hud.tick(Math.min(0.1, dt / 1000));
     this.updateAlert(s, playing, now);
     if (this.settings.debug) this.updateDebug(s);
-  };
+  }
 
   /** Frame the whole base: the bounding box of everything placed, as the turned camera sees it, fit to the stage. */
   private startOverview(s: Session): void {
@@ -1761,8 +1780,17 @@ export class App {
     if (st.tick - this.hashCache.tick >= 30 || st.tick < this.hashCache.tick) this.hashCache = { tick: st.tick, hash: s.sim.hash().slice(0, 12) };
     const mods = s.manifest.modules.map((m) => `<span class="${IMPLEMENTED_MODULES.has(m) ? "on" : "off"}">${esc(nameOf(this.skin, `module.${m}`))}</span>`).join(" ");
     const rfps = s.renderer.fps();
-    this.el.debug.innerHTML = `${Math.round(this.fps)} fps (3D ${rfps}) · ${this.qualityTier()} · tick ${st.tick} · drop ${s.stepper.dropped}<br>hash ${this.hashCache.hash}<br>${esc(s.meta.id)} · ${mods}`;
+    // walking the scene for the estimate every frame would slow the frames it is shown beside
+    if (this.gpuLine.left-- <= 0) this.gpuLine = { left: 30, text: gpuText(s.renderer.gpuFacts(), s.renderer.gpuBytes(), s.renderer.liveContexts()) };
+    this.el.debug.innerHTML = `${Math.round(this.fps)} fps (3D ${rfps}) · ${this.qualityTier()} · tick ${st.tick} · drop ${s.stepper.dropped}<br>frame ${(1000 / Math.max(1, this.fps)).toFixed(1)} ms · JS ${this.jsMs.toFixed(1)} ms<br>${this.gpuLine.text}<br>hash ${this.hashCache.hash}<br>${esc(s.meta.id)} · ${mods}`;
   }
+}
+
+/** The debug overlay's graphics line: the estimate by kind, what the picture is drawn at, and how many WebGL contexts are open. */
+export function gpuText(f: GpuFacts | null, b: GpuBytes | null, contexts: number): string {
+  if (!f || !b) return "GPU: no level";
+  const mb = (n: number): string => (n / 1e6).toFixed(0);
+  return `GPU ~${mb(b.total)} MB (targets ${mb(b.target)}, textures ${mb(b.texture)}, geometry ${mb(b.geometry)}) · canvas ${f.cw}x${f.ch}${f.lookDpr === null ? "" : ` · ratio ${f.lookDpr}`} · contexts ${contexts}${f.lost ? ` · lost ${f.lost}` : ""}`;
 }
 
 /** Field guide order: resources, sources, sinks and converters, buildings, people, threats. */

@@ -1,3 +1,4 @@
+import { dropContext, trackContext } from "./gpuBytes.js";
 import type { Skin } from "@fo/skins";
 import { Box3, Color, DirectionalLight, HemisphereLight, Mesh, Object3D, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from "three";
 import { createBuildCtx, disposeBuildCtx } from "./assets/context.js";
@@ -27,7 +28,7 @@ export async function renderThumbnails(ids: readonly string[], skin: Skin, px = 
   const dpr = 2;
   canvas.width = canvas.height = px * dpr;
   let gl: WebGLRenderer;
-  try { gl = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch { return out; }
+  try { gl = trackContext(new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })); } catch { return out; }
   gl.outputColorSpace = SRGBColorSpace;
   gl.setClearColor(0x000000, 0);
   const ctx = createBuildCtx(skin);
@@ -64,6 +65,7 @@ export async function renderThumbnails(ids: readonly string[], skin: Skin, px = 
     }
   } finally {
     disposeBuildCtx(ctx);
+    dropContext(gl);
     gl.dispose();
     gl.forceContextLoss();
   }

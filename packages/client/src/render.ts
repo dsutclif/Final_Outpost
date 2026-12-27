@@ -1,6 +1,6 @@
 import type { Manifest } from "@fo/content";
 import type { SimEvent, State } from "@fo/sim";
-import { loadRenderer3D, preloadLiveScenes, preloadRenderer3D, type AlertMark, type Camera, type CoachMark, type DebugScene, type GpuFacts, type GuideMark, type LiveLook, type StoryPresentation } from "@fo/render-3d";
+import { loadRenderer3D, preloadLiveScenes, preloadRenderer3D, type AlertMark, type Camera, type CoachMark, type DebugScene, type GpuBytes, type GpuFacts, type GuideMark, type LiveLook, type ShownModel, type StoryPresentation } from "@fo/render-3d";
 import type { Skin } from "@fo/skins";
 
 // The client's face of the 3D renderer. three.js stays in its own chunk: only
@@ -41,6 +41,10 @@ export interface GameRenderer {
   fps(): number;
   /** Canvas size, pixel ratio and GPU counts now, for the play data; null before a level is built. */
   gpuFacts(): GpuFacts | null;
+  gpuBytes(): GpuBytes | null;
+  liveContexts(): number;
+  /** What is drawn for a character key or "vehicle:<id>" now (the presentation log). */
+  shown(key: string): ShownModel | null;
   /** The WebGL context was lost or came back: the nth time this level, ms since it opened. */
   onContext: ((what: "lost" | "restored", n: number, sinceMs: number) => void) | null;
 }
@@ -91,6 +95,9 @@ class Wrap3D implements GameRenderer {
   liveLook(): LiveLook | null { return this.r.liveLook(); }
   fps(): number { return this.r.stats().fps; }
   gpuFacts(): GpuFacts | null { return this.r.gpuFacts(); }
+  gpuBytes(): GpuBytes | null { return this.r.gpuBytes(); }
+  liveContexts(): number { return this.r.liveContexts(); }
+  shown(key: string): ShownModel | null { return this.r.shown(key); }
   get onContext(): GameRenderer["onContext"] { return this.r.onContext; }
   set onContext(fn: GameRenderer["onContext"]) { this.r.onContext = fn; }
 }

@@ -49,6 +49,19 @@ export interface RenderStats {
   quality: string;
 }
 
+/** Estimated bytes on the GPU (gpuBytes.ts): render targets with the canvas, textures, geometry. */
+export interface GpuBytes { target: number; texture: number; geometry: number; total: number }
+
+/** What the renderer shows for one character or story vehicle now (the presentation log reads it). */
+export interface ShownModel {
+  model: string | null;
+  /** Its model file is in. */
+  loaded: boolean;
+  /** The model itself is drawn, not a stand-in. */
+  drawn: boolean;
+  at: { x: number; z: number } | null;
+}
+
 /** The graphics side of a level on this device, for the play data (gpuFacts.ts). */
 export interface GpuFacts {
   /** Canvas size, device pixels. */
@@ -61,6 +74,8 @@ export interface GpuFacts {
   texs: number;
   /** Textured meshes in view whose texture is not on the GPU (null when it cannot be read). */
   texMissing: number | null;
+  /** Estimated GPU megabytes (GpuBytes total). */
+  estMB: number;
   /** Contexts lost since the level opened. */
   lost: number;
 }

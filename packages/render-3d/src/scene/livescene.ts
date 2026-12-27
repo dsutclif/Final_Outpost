@@ -1,3 +1,4 @@
+import { dropContext, trackContext } from "../gpuBytes.js";
 import {
   AmbientLight, AnimationMixer, Box3, LoopOnce, Matrix4, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
   ACESFilmicToneMapping, CircleGeometry, DoubleSide, Fog, HemisphereLight, PlaneGeometry, PointLight, Quaternion, Scene, SphereGeometry, SpotLight, Vector3, WebGLRenderer, type Material, type Object3D,
@@ -961,7 +962,7 @@ export async function playLiveScene(host: HTMLElement, id: string, o: LiveSceneO
   const doc = host.ownerDocument;
   let gl: WebGLRenderer;
   // a held dev frame keeps its buffer so it can be read back
-  try { gl = new WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: o.at !== undefined }); } catch { return "failed"; }
+  try { gl = trackContext(new WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: o.at !== undefined })); } catch { return "failed"; }
   await loadMeshy(undefined, new Set(def.models), undefined, true);
   const wrap = doc.createElement("div");
   wrap.className = o.inset ? "cine live inset" : "cine live";
@@ -1023,7 +1024,7 @@ export async function playLiveScene(host: HTMLElement, id: string, o: LiveSceneO
       cancelAnimationFrame(raf);
       removeEventListener("resize", size);
       wrap.classList.add("out");
-      setTimeout(() => { staged.dispose(); gl.dispose(); gl.forceContextLoss(); wrap.remove(); done(r); }, 300);
+      setTimeout(() => { staged.dispose(); dropContext(gl); gl.dispose(); gl.forceContextLoss(); wrap.remove(); done(r); }, 300);
     };
     if (!o.inset) wrap.addEventListener("click", () => end("skipped"));
     addEventListener("resize", size);

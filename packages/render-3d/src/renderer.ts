@@ -64,8 +64,9 @@ import { buildModel, hasModel } from "./assets/registry.js";
 import { BELT_TOP, buildCrateGeo } from "./assets/props.js";
 import { PadIcons, buildIcon, hireIcon, resourceIcon } from "./scene/padicons.js";
 import { buildRubble, buildTerrain, buildWallPanel, buildBarrierDash, hash01 } from "./assets/scatter.js";
-import { type FallScene, type LiveLook, type StoryPresentation, type AlertMark, type Camera, type CoachMark, type GpuFacts, type GuideMark, type RenderStats, type Renderer } from "./contract.js";
+import { type FallScene, type LiveLook, type StoryPresentation, type AlertMark, type Camera, type CoachMark, type GpuBytes, type GpuFacts, type GuideMark, type RenderStats, type Renderer, type ShownModel } from "./contract.js";
 import { ContextWatch, gpuFacts } from "./gpuFacts.js";
+import { dropContext, gpuBytes, liveContexts, trackContext } from "./gpuBytes.js";
 import { GeoBuilder, ROCKS } from "./geom.js";
 import { ghostSpec, type GhostSpec } from "./ghost.js";
 import { Interp, type V } from "./interp.js";
@@ -625,7 +626,7 @@ export class Renderer3D implements Renderer {
     const canvas = doc.createElement("canvas") as HTMLCanvasElement;
     canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
     mount.appendChild(canvas);
-    this.gl = this.createGL(canvas);
+    this.gl = trackContext(this.createGL(canvas));
     glLog().opened++;
     this.ctxWatch = new ContextWatch(canvas, this.nowFn, (what, n, ms) => this.onContext?.(what, n, ms));
     this.gl.outputColorSpace = SRGBColorSpace;
@@ -837,6 +838,7 @@ export class Renderer3D implements Renderer {
       log.loads.push({ programs: info.programs?.length ?? 0, geometries: info.memory?.geometries ?? 0, textures: info.memory?.textures ?? 0 });
       this.ctxWatch?.stop();
       this.ctxWatch = null;
+      dropContext(this.gl);
       this.gl.dispose();
       this.gl.forceContextLoss?.();
       this.gl.domElement.remove?.();
@@ -4789,7 +4791,26 @@ export class Renderer3D implements Renderer {
   }
 
   gpuFacts(): GpuFacts | null {
-    return this.gl && gpuFacts(this.gl, this.scene, this.camera, this.lookT?.pixelRatio ?? null, this.ctxWatch?.lost ?? 0);
+    return this.gl && gpuFacts(this.gl, this.scene, this.camera, this.lookT?.pixelRatio ?? null, this.ctxWatch?.lost ?? 0, this.gpuBytes()?.total ?? 0);
+  }
+
+  gpuBytes(): GpuBytes | null {
+    const c = this.gl?.domElement;
+    // the canvas asks for antialiasing, which phones and desktops give as 4 samples
+    return this.gl && c ? gpuBytes(this.gl.properties, this.scene, { width: c.width ?? 0, height: c.height ?? 0, samples: 4 }, this.lookT?.targets ?? []) : null;
+  }
+
+  liveContexts(): number { return liveContexts(); }
+
+  shown(key: string): ShownModel | null {
+    if (key.startsWith("vehicle:")) return this.storyP?.vehicleShown(key.slice(8)) ?? null;
+    const drawn = this.rigged?.entries().find((e) => e.key === key);
+    if (drawn) return { model: drawn.id, loaded: true, drawn: true, at: { x: drawn.root.position.x, z: drawn.root.position.z } };
+    const cust = key.startsWith("c:") ? Number(key.slice(2)) : null;
+    const model = key === "player" ? "unit.player" : cust === null ? null : this.storyP?.customerModels.get(cust) ?? null;
+    // a trader still in her vehicle is that vehicle's figure
+    const root = cust === null ? null : this.storyP?.riderFigure(cust) ?? null;
+    return { model, loaded: !!root || (!!model && !!this.rigged?.entryFor(model)), drawn: !!root, at: root ? { x: root.position.x, z: root.position.z } : null };
   }
 
   /** Visible draw calls and triangles from the scene graph (frustum-tested, no shadow pass). */

@@ -178,6 +178,11 @@ export class LookTest {
     });
   }
 
+  /** Its render targets, for the GPU estimate. */
+  get targets(): WebGLRenderTarget[] {
+    return [this.composer.renderTarget1, this.composer.renderTarget2, this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal, ...this.bloom.renderTargetsVertical];
+  }
+
   /** The pixel ratio it draws at now. */
   get pixelRatio(): number { return this.dpr; }
 

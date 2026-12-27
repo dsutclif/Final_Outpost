@@ -21,6 +21,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - `units.ts`: `ART_M`, `TIERS`, `QUALITY_TIERS`, `textSprite`. `sizes.ts` holds model sizes.
 - `scene/livescene.ts`: `playLiveScene`, `LIVE_SCENES`, and the `SCENES` table of staged scenes.
 - `scene/` also holds `environment.ts`, `fx.ts`, `rigged.ts`, `labels.ts`, `storypresent.ts`, `corespirit.ts`.
+- `gpuBytes.ts`: estimated GPU bytes (targets, textures, geometry) and `trackContext`/`dropContext`. Every new `WebGLRenderer` must use them, or the open-context count is wrong. `gpuFacts.ts` puts the estimate on the play data.
 - `ghost.ts`, `padring.ts`, `probe.ts` (`DebugScene`), `lookTest.ts`, `lab.ts` support pads, tests and dev tools.
 
 ## Invariants

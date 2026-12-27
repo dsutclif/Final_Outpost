@@ -11,11 +11,11 @@ export interface GpuSource {
   properties?: { get(o: unknown): unknown };
 }
 
-export function gpuFacts(gl: GpuSource, scene: Scene, camera: Camera, lookDpr: number | null, lost: number): GpuFacts {
+export function gpuFacts(gl: GpuSource, scene: Scene, camera: Camera, lookDpr: number | null, lost: number, bytes: number): GpuFacts {
   return {
     cw: gl.domElement.width ?? 0, ch: gl.domElement.height ?? 0, lookDpr,
     geos: gl.info.memory?.geometries ?? 0, texs: gl.info.memory?.textures ?? 0,
-    texMissing: gl.properties ? texturesMissing(gl.properties, scene, camera) : null, lost,
+    texMissing: gl.properties ? texturesMissing(gl.properties, scene, camera) : null, estMB: Math.round(bytes / 1e5) / 10, lost,
   };
 }
 

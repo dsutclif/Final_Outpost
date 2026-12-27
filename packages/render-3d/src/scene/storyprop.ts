@@ -1,10 +1,10 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, SphereGeometry, SpotLight, type Object3D } from "three";
 import RIG from "../assets/buggy.json";
 import { TURN_TAU } from "../facing.js";
-import { loadMeshy, meshyScene } from "../assets/meshy.js";
+import { loadMeshy, meshyLoaded, meshyScene } from "../assets/meshy.js";
 import { SIZES } from "../sizes.js";
 import { ART_M } from "../units.js";
-import type { StoryVehicleSpec } from "../contract.js";
+import type { ShownModel, StoryVehicleSpec } from "../contract.js";
 import { SelaRide, type RideExit } from "./selaride.js";
 
 // Story vehicles: Sela's buggy (docs/BACKLOG.md #5), drawn in the game world by the story director's `vehicle`
@@ -82,6 +82,20 @@ export class StoryProps {
       if (r.exit >= 1 && !r.boardReq) continue;
       if (r.group?.visible !== false && r.group) return r.group;
     }
+    return null;
+  }
+
+  /** The vehicle as shown now, for the presentation log; null when the story has not asked for it. */
+  shown(id: string): ShownModel | null {
+    const r = this.runs.get(id);
+    if (!r) return null;
+    const drawn = !!r.group?.visible;
+    return { model: MODELS[0]!, loaded: MODELS.every(meshyLoaded), drawn, at: drawn ? { x: r.group!.position.x, z: r.group!.position.z } : null };
+  }
+
+  /** Customer `id`'s own figure in a vehicle, while it is drawn. */
+  riderFigure(id: number): Object3D | null {
+    for (const r of this.runs.values()) if (r.spec.rider === id && r.ride?.root.visible && r.group?.visible) return r.ride.root;
     return null;
   }
 
