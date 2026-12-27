@@ -34,6 +34,8 @@ const FILM_S = 6;
 const RESULT_WAIT_S = 1.5;
 /** A frozen stretch longer than this with nothing to read is a failure (c). */
 export const MAX_DEAD_FREEZE_S = 4;
+/** How long play may run with the commander still held at a scene's spot (i). */
+const MAX_ASTRAY_S = 0.2;
 const IN_FRAME_MARGIN = 0.04; // app.ts inFrame for the director
 const SPEAKER_INSET = 0.06; // a trader speaker's feet point must sit this far inside the frame (the body is drawn above it)
 const VEHICLE_HALF_W = 0.2; // a parked story vehicle is about 0.4 of the phone width wide: its centre keeps this far from the side edges
@@ -43,7 +45,7 @@ const MAX_SECONDS = 1500;
 const FACE_CHECK_S = 1;
 
 export interface TraceRow { tick: number; t: number; cue: string; what: string; detail: string }
-export interface TraceFailure { check: "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h"; tick: number; t: number; cue: string; message: string }
+export interface TraceFailure { check: "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i"; tick: number; t: number; cue: string; message: string }
 export interface StoryTrace { level: string; seed: number; won: boolean | null; rows: TraceRow[]; failures: TraceFailure[] }
 
 export interface TraceOpts {
@@ -397,6 +399,18 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
     }
   };
 
+  // ---- the commander drawn where the sim has him (i): a scene may walk the drawn one off, play may not resume with him still there
+  let astraySince = -1;
+  const checkCommander = (sceneOn: boolean): void => {
+    if (ended || sceneOn || !interp.isStaged("player")) { astraySince = -1; return; }
+    if (astraySince < 0) astraySince = clock;
+    else if (astraySince !== Infinity && clock - astraySince > MAX_ASTRAY_S) {
+      const at = interp.pos("player", st.player.pos, 1);
+      fail("i", `play runs with the commander drawn at ${Math.round(at.x)},${Math.round(at.y)} while the sim has him at ${Math.round(st.player.pos.x / FP)},${Math.round(st.player.pos.y / FP)}`);
+      astraySince = Infinity;
+    }
+  };
+
   // ---- the loop
   const stepper = { acc: 0 };
   let ended = false, won: boolean | null = null, endAt = -1, resultShown = false, resultAsked = false;
@@ -448,6 +462,7 @@ export async function traceStory(levelId: string, manifestIn: unknown, opts: Tra
       checkStill();
       checkFacing();
       checkFreeze();
+      checkCommander(sc.on);
       if (!ended) checkArrow(sc.on);
       if (opts.follow) {
         const a = arrowNow();

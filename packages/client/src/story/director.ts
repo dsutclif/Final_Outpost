@@ -159,7 +159,7 @@ type Active =
   | { k: "timed"; left: number; end: () => void; freezes: boolean; why: SceneWhy; until?: StoryPlace | { hostile: string } }
   | { k: "wait"; freezes: boolean; why: SceneWhy }
   /** The stage step: waits for a cast member to be beside the commander (`key`) or, for one the story cannot walk, in frame. */
-  | { k: "stage"; who: string; key: string | null; spot: StoryPlace | null; left: number; freezes: boolean; seen?: { x: number; y: number } }
+  | { k: "stage"; who: string; key: string | null; spot: StoryPlace | null; /** Walking back to where the sim has them. */ home?: boolean; left: number; freezes: boolean; seen?: { x: number; y: number } }
   | { k: "camera"; beat: CameraBeatPlayer; freezes: boolean };
 
 export class StoryDirector {
@@ -546,9 +546,24 @@ export class StoryDirector {
   private pump(): void {
     if (this.disposed) return;
     while (!this.active && !this.promptOpen && this.queue.length) this.start(this.queue.shift()!);
-    if (this.active || this.promptOpen) return;
+    if (this.active || this.promptOpen || this.sendCommanderHome()) return;
     this.explicitFreeze = false; // a forgotten { freeze: true } must not hang the level
     if (this.held) { const h = this.held; this.held = null; h(); }
+  }
+
+  /**
+   * The story is out of things to do and play goes on: a commander a scene walked off (a drawn walk, the sim kept his place)
+   * walks back first, play held, so the player never steers one who is drawn elsewhere. Once the level is over he stays put.
+   */
+  private sendCommanderHome(): boolean {
+    const st = this.st, out = this.world.actors.find((x) => x.who === "commander" && x.to);
+    if (!out || !st || st.over || this.over) return false;
+    this.following.delete("commander");
+    this.world = { ...this.world, actors: this.world.actors.map((x) => (x === out ? { who: x.who, to: null } : x)) };
+    const w: Extract<Active, { k: "stage" }> = { k: "stage", who: "commander", key: "player", spot: null, home: true, left: STAGE_TIMEOUT_S, freezes: true };
+    if (this.staged(w, st)) return false;
+    this.active = w;
+    return true;
   }
 
   private start(a: QueueItem): void {
@@ -744,6 +759,10 @@ export class StoryDirector {
 
   /** True once the stage step's cast member is where the next line needs them. */
   private staged(a: Extract<Active, { k: "stage" }>, st: State): boolean {
+    if (a.home) {
+      const at = this.host.drawnAt?.("player"), p = st.player.pos;
+      return !at || (at.x - p.x / FP) ** 2 + (at.y - p.y / FP) ** 2 < 0.25;
+    }
     if (!a.key || !a.spot) {
       const at = this.castAt(a.who, st);
       // a trader walking in by herself counts as on stage once she is well inside the frame, not when her feet touch the edge (half a figure is cut)

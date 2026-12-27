@@ -24,6 +24,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - The director never changes sim state. A freeze means the frame loop does not step.
 - Bots, replays and stars are unaffected by story code.
 - While `SceneMode.on` is true, the sim does not step and input is ignored. Only `movers` may move.
+- Play never resumes with the commander drawn away from his sim spot: when the story queue empties and the level is not over, `sendCommanderHome` walks him back, play held. Trace check (i) fails otherwise.
 - Every wait must end: a stage step times out after `STAGE_TIMEOUT_S`, counted in frame-capped time (`STAGE_FRAME_CAP_S`).
 - A tap inside `TAP_GUARD_MS` of a wait start is ignored. A line still typing completes first (`finishLine`).
 - All words and images come from the skin (`SkinStory`). No user-facing text in code.

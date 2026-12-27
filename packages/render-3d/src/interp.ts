@@ -38,12 +38,12 @@ export class Interp {
   /** Keys the scene still moves while holding (a stage step's walker). */
   private movers: ReadonlySet<string> = NONE;
   /** Movers the story holds at a drawn place (the sim keeps its own); `to` null walks back to the sim's spot, then lets go. */
-  private readonly staged = new Map<string, { at: V | null; to: V | null; v: V; face: boolean }>();
+  private readonly staged = new Map<string, { at: V | null; to: V | null; v: V; face: boolean; /** On the way back: where the sim had it last frame. */ home?: V }>();
 
   /** Walk a mover to `to` and hold it there (drawn only); null walks it back. */
   stage(key: string, to: V | null, opts?: { from?: V; face?: boolean }): void {
     const s = this.staged.get(key);
-    if (s) { s.to = to; s.face = !!opts?.face && !!to; }
+    if (s) { s.to = to; delete s.home; s.face = !!opts?.face && !!to; }
     else if (to) this.staged.set(key, { at: opts?.from ? { ...opts.from } : null, to, v: { x: 0, y: 0 }, face: !!opts?.face });
   }
 
@@ -67,6 +67,12 @@ export class Interp {
       s.at ??= home ? { ...home } : null;
       const goal = s.to ?? home;
       if (!s.at || !goal) { this.staged.delete(key); continue; }
+      // going back to one the sim walks on with: carried along with it, so the gap always closes however fast it walks
+      const was = { ...s.at };
+      if (!s.to) {
+        if (s.home) { s.at.x += goal.x - s.home.x; s.at.y += goal.y - s.home.y; }
+        s.home = { ...goal };
+      }
       const dx = goal.x - s.at.x, dy = goal.y - s.at.y, d = Math.hypot(dx, dy), step = WALK * dt;
       if (d <= step) {
         s.at = { ...goal };
@@ -76,7 +82,7 @@ export class Interp {
       }
       s.at = { x: s.at.x + (dx / d) * step, y: s.at.y + (dy / d) * step };
       // per-tick velocity, as vel() reports the sim's
-      s.v = { x: (dx / d) * WALK / 30, y: (dy / d) * WALK / 30 };
+      s.v = dt > 0 ? { x: (s.at.x - was.x) / dt / 30, y: (s.at.y - was.y) / dt / 30 } : { x: 0, y: 0 };
     }
   }
 

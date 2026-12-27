@@ -55,6 +55,21 @@ describe("the trace catches what it must", () => {
     expect(g.some((m) => m.startsWith("vehicle buggy stands inside a built struct.landmark"))).toBe(true);
   }, 180_000);
 
+  it("the commander is not left at the hub exit when play goes on after Level 3's hub scene (i)", async () => {
+    // a player who builds the hub with stars still open plays on after the scene; the trace's bot settles its stars first, so the
+    // same scene is fired here when it first walks by the hub's pad, with the level still to play
+    const real = marsGreenhouse.story!.levels["story-L003"]!;
+    const walked = real.cues.find((c) => c.id === "hubDone")!;
+    expect(walked.do.some((a) => "walk" in a && a.walk === "commander" && !!a.to)).toBe(true);
+    const level: StoryLevel = { ...real, cues: [...real.cues.filter((c) => c !== walked), { ...walked, on: { near: { at: [670, 400] }, r: 60 } }] };
+    const t = await traceStory("story-L003", manifest("story-L003"), { level });
+    const scene = t.rows.findIndex((r) => r.what === "walk" && r.detail.startsWith("commander"));
+    const end = t.rows.find((r) => r.what === "level_end");
+    expect(scene).toBeGreaterThan(-1);
+    expect(end!.tick).toBeGreaterThan(t.rows[scene]!.tick + 60); // play did go on after it
+    expect(t.failures.filter((f) => f.check === "i" || f.check === "c" || f.check === "f").map((f) => f.message)).toEqual([]);
+  }, 180_000);
+
   const base = (cues: StoryLevel["cues"], cast: StoryLevel["cast"]): StoryLevel => ({ goals: [], cues, ...(cast ? { cast } : {}) });
 
   it("flags a speaker off screen (a) and a closing cue that can never fire (e)", async () => {
