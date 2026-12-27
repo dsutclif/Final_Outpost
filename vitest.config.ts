@@ -10,6 +10,8 @@ export default defineConfig({
     // (battery power) the worker-to-main RPC times out ("Timeout calling onTaskUpdate") even though
     // every test passes. Three workers keep the suite at about a minute and the RPC healthy.
     maxWorkers: 3,
+    // Yields to the event loop after every test; the real fix for the same timeout (see the file's comment).
+    setupFiles: ["./vitest.setup.ts"],
     minWorkers: 1,
   },
 });

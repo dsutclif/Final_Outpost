@@ -1,1 +1,1 @@
-{"notes":["Fuel crates now run out after three fuel cells, so plan your fuel runs."]}
+{"notes":["Behind the scenes: our automatic test run no longer fails on long tests when every test passes, so nightly builds and fixes can ship again."]}

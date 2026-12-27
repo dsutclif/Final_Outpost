@@ -4,13 +4,16 @@ import { rate, type Rating } from "../src/index.js";
 
 // Hand-made Cadet / Captain copies of three shipped levels (made by tools/make-mode-fixtures.ts; outpost-ops#104).
 // Pilot is the shipped level. Ratings use the default deterministic bot seeds, so D is reproducible.
-// Each rating is its own hook so no single synchronous block runs long enough to starve the vitest worker.
+// Each rating is its own hook and yields to the event loop first. Hooks that only await resolved promises never reach the
+// I/O phase, so nine back-to-back ~10 s ratings ran as one ~90 s block: the worker could not read vitest's onTaskUpdate reply
+// within its 60 s RPC timeout and vitest exited 1 with "Timeout calling onTaskUpdate" although every test passed.
+const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 const load = (family: string, mode: string) => JSON.parse(readFileSync(new URL(`./fixtures/modes/${family}-${mode}.json`, import.meta.url), "utf8"));
 const MODES = ["cadet", "pilot", "captain"] as const;
 const rated: Record<string, Rating> = {};
 
 describe.each(["harvest", "rescue", "defend"])("hand-made difficulty modes: %s", (family) => {
-  for (const mode of MODES) beforeAll(() => { rated[`${family}-${mode}`] = rate(load(family, mode), { refSeeds: 4, otherSeeds: 1 }); }, 300_000);
+  for (const mode of MODES) beforeAll(async () => { await yieldToLoop(); rated[`${family}-${mode}`] = rate(load(family, mode), { refSeeds: 4, otherSeeds: 1 }); }, 300_000);
   const get = () => MODES.map((m) => rated[`${family}-${m}`]!) as [Rating, Rating, Rating];
 
   if (family !== "defend") {
