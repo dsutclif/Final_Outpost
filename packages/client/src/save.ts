@@ -57,6 +57,9 @@ export interface Settings {
   probeFps: number | null;
   /** Anonymous random id for play data (telemetry); null until first launch, replaced by "Reset play-data id". */
   installId: string | null;
+  /** App starts and page reloads of this install (countBoot), for play data: a phone that drops the page reloads it. */
+  boots: number;
+  reloads: number;
   /** The first-launch "New to the game?" answer; null until asked. */
   newPlayer: NewPlayer | null;
   /** Difficulty mode picked at Level 11 (Levels 1-10 are always Cadet); null until picked. */
@@ -65,7 +68,7 @@ export interface Settings {
 
 export type NewPlayer = "new" | "returning" | "skip";
 
-export const TELEMETRY_KINDS = ["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec"] as const;
+export const TELEMETRY_KINDS = ["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec", "gl"] as const;
 export type TelemetryKind = (typeof TELEMETRY_KINDS)[number];
 
 /** One play-data event (docs/review/CONTRACT.md §1). Rows from before v2 have no `v` and are never sent. */
@@ -86,7 +89,7 @@ export interface TelemetryEvent {
 export interface TelemetryRow extends TelemetryEvent { seq?: number; sent: boolean }
 
 export const DEFAULT_PROGRESS: Progress = { cleared: {}, skipped: {}, best: {}, quits: {}, tries: {}, current: null, coach: {}, stars: {}, starSet: {}, discovered: {}, cinematics: {}, fails: {}, stepped: {}, epoch: PROGRESS_EPOCH };
-export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, quality: "auto", skin: "mars_greenhouse", debug: false, guide: false, stuckArrow: true, timeTargetPct: 100, probeFps: null, installId: null, newPlayer: null, mode: null };
+export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, quality: "auto", skin: "mars_greenhouse", debug: false, guide: false, stuckArrow: true, timeTargetPct: 100, probeFps: null, installId: null, boots: 0, reloads: 0, newPlayer: null, mode: null };
 
 interface FoDB extends DBSchema {
   kv: { key: string; value: unknown };
@@ -162,6 +165,11 @@ function filmVersions(raw: unknown): Record<string, number> {
 
 /** The Beta reset on settings: the first-launch question and the difficulty pick are asked again; sound,
  * vibration, graphics and the play-data id stay. */
+/** One more app start; a reload the browser made or the player asked for counts apart (not the one that applies an update). */
+export function countBoot(s: Settings, navType: string | undefined, updated: boolean): Settings {
+  return { ...s, boots: s.boots + 1, reloads: s.reloads + (navType === "reload" && !updated ? 1 : 0) };
+}
+
 export function wipeSettings(s: Settings): Settings { return { ...s, newPlayer: null, mode: null }; }
 
 export function mergeSettings(raw: unknown): Settings {

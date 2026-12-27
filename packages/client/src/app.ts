@@ -19,7 +19,7 @@ import { progressReport, reportProgress } from "./supply.js";
 import { chapters, isUnlocked, nextLevel, starText, starTotalOf } from "./progress.js";
 import { PROBE_SEC, autoTier, createRenderer, thumbnails, warm3D, warmFilms, webglAvailable, type GameRenderer, type Tier } from "./render.js";
 import { fetchRelease, type ReleaseInfo } from "./pwa.js";
-import { wipeSettings } from "./save.js";
+import { countBoot, wipeSettings } from "./save.js";
 import { DEFAULT_PROGRESS, PROGRESS_EPOCH, type Progress, type ProgressMode, type SaveStore, type Settings } from "./save.js";
 import type { TelemetryQueue } from "./telemetry.js";
 import { formatTicks, levelText } from "./text.js";
@@ -30,7 +30,7 @@ import { fallFilms } from "./storypreload.js";
 import { TITLE_VIDEO_HOLD_MS, createGate, type Gate } from "./gate.js";
 import { KilnCloud, StoryStage, directorFor, type StoryDirector } from "./story/index.js";
 import { KilnIntro, kilnLines } from "./kilnintro.js";
-import { Reporter, deviceFacts, randomId, type AttemptEnd } from "./report.js";
+import { Reporter, deviceFacts, navigationType, randomId, type AttemptEnd, type GpuRow } from "./report.js";
 import { TEST_BUILD, nextSpeed, runToWave, startWaveParam } from "./testbuild.js";
 import type { LivePortrait } from "./story/view.js";
 
@@ -230,7 +230,9 @@ export class App {
   async start(): Promise<void> {
     this.settings = await this.deps.store.getSettings();
     this.progress = await this.deps.store.getProgress();
-    if (!this.settings.installId) { this.settings.installId = randomId(); void this.deps.store.setSettings(this.settings); }
+    this.settings = countBoot(this.settings, navigationType(), !!this.deps.justUpdated);
+    this.settings.installId ??= randomId();
+    void this.deps.store.setSettings(this.settings);
     this.reporter = new Reporter(this.deps.telemetry, () => ({ install: this.settings.installId ?? "", np: this.settings.newPlayer }), BUILD_ID);
     this.skin = getSkin(this.settings.skin);
     this.applySettings();
@@ -258,7 +260,7 @@ export class App {
       void this.deps.store.setSettings(this.settings);
       this.reporter.emit("new_player", { answer: this.settings.newPlayer });
     }
-    this.reporter.emit("session", { coldStartMs: Math.round(performance.now()), tier: this.qualityTier(), probeFps: this.settings.probeFps, ...deviceFacts(navigator, window) });
+    this.reporter.emit("session", { coldStartMs: Math.round(performance.now()), tier: this.qualityTier(), probeFps: this.settings.probeFps, boots: this.settings.boots, reloads: this.settings.reloads, ...deviceFacts(navigator, window) });
     if (this.deps.justUpdated) this.reporter.emit("lifecycle", { what: "updated", screen: "title" });
     this.show("title");
     if (this.deps.justUpdated) void this.continueToast();
@@ -541,6 +543,7 @@ export class App {
       return;
     }
     r.hudAnchor = (res) => this.coinTarget(res);
+    r.onContext = (what, n, ms) => this.reporter?.gl(what, n, ms, this.gpuRow(s));
     r.onCoinLanded = (res) => this.hud.pulse(res);
     r.setQuality(this.qualityTier());
     s.renderer = r;
@@ -1203,7 +1206,7 @@ export class App {
   }
 
   private endSession(): void {
-    if (this.session) this.reporter?.abandon(this.session.sim.state.tick);
+    if (this.session) this.reporter?.abandon(this.session.sim.state.tick, this.gpuRow(this.session));
     this.kiln?.dispose();
     this.kiln = null;
     this.el.tapstart.hidden = true;
@@ -1217,7 +1220,12 @@ export class App {
 
   /** Play data for a finished attempt: its end, play shape and frame times (report.ts). */
   private recordEnd(s: Session, end: Omit<AttemptEnd, "ticks">): void {
-    this.reporter?.levelEnd({ ...end, ticks: s.sim.state.tick });
+    this.reporter?.levelEnd({ ...end, ticks: s.sim.state.tick }, this.gpuRow(s));
+  }
+
+  /** Canvas, pixel ratio and GPU counts for the play data; never lets a failed read lose the row. */
+  private gpuRow(s: Session): GpuRow | null {
+    try { const g = s.renderer.gpuFacts(); return g && { ...g }; } catch { return null; }
   }
 
   private finish(won: boolean, reason: string): void {

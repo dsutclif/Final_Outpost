@@ -54,8 +54,8 @@ export class TelemetryQueue {
           keepalive: true,
         });
         if (!res.ok) {
-          // an endpoint that refuses play records (400/413) must not block the other events for good
-          const recs = part.filter((r) => r.kind === "rec");
+          // an endpoint that refuses play records or graphics events (400/413: an older one) must not block the other events for good
+          const recs = part.filter((r) => r.kind === "rec" || r.kind === "gl");
           if ((res.status === 400 || res.status === 413) && recs.length) await this.store.markSent(recs.map((r) => r.seq!));
           throw new Error(`HTTP ${res.status}`);
         }

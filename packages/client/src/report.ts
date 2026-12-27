@@ -24,6 +24,9 @@ const MAX_FRAMES = 72_000;
 
 export interface AttemptEnd { outcome: "win" | "lose" | "quit" | "skip"; reason: string; ticks: number; quits: number; stars: number }
 
+/** Graphics facts of a level at its end (render-3d GpuFacts): numbers only. */
+export type GpuRow = Readonly<Record<string, number | null>>
+
 export class Reporter {
   readonly session = randomId();
   private cur: { levelId: string; attempt: number; mode?: string; version?: string; shape: ShapeAcc; frames: number[]; worstMs: number; worstAfter: string; lastEvent: string } | null = null;
@@ -103,7 +106,13 @@ export class Reporter {
     if (ms > c.worstMs) { c.worstMs = ms; c.worstAfter = c.lastEvent; }
   }
 
-  levelEnd(end: AttemptEnd): void {
+  /** The WebGL context was lost or came back during play: sent at once, the page may not live long. */
+  gl(what: "lost" | "restored", n: number, sinceMs: number, gpu: GpuRow | null): void {
+    const c = this.cur;
+    this.emit("gl", { what, n, sinceMs, ...(c ? { levelId: c.levelId, attempt: c.attempt } : {}), ...(gpu ?? {}) }, 0);
+  }
+
+  levelEnd(end: AttemptEnd, gpu: GpuRow | null = null): void {
     this.stopRecords(end);
     const c = this.cur;
     if (!c) return;
@@ -111,13 +120,13 @@ export class Reporter {
     const base = { levelId: c.levelId, attempt: c.attempt, outcome: end.outcome, ...(c.mode ? { mode: c.mode, version: c.version } : {}) };
     this.emit("level_end", { ...base, reason: end.reason, ticks: end.ticks, quits: end.quits, stars: end.stars });
     this.emit("play_shape", { ...base, ...shapeResult(c.shape) });
-    if (c.frames.length) this.emit("perf", { ...base, ...frameStats(c.frames), worstAfter: c.worstAfter });
+    if (c.frames.length) this.emit("perf", { ...base, ...frameStats(c.frames), worstAfter: c.worstAfter, ...(gpu ?? {}) });
     this.ended = base;
   }
 
   /** The player left the attempt some other way (a new level, the title): it counts as a quit. */
-  abandon(ticks: number): void {
-    if (this.cur) this.levelEnd({ outcome: "quit", reason: "left", ticks, quits: 0, stars: 0 });
+  abandon(ticks: number, gpu: GpuRow | null = null): void {
+    if (this.cur) this.levelEnd({ outcome: "quit", reason: "left", ticks, quits: 0, stars: 0 }, gpu);
   }
 
   rate(thumb: "up" | "down", chips: readonly string[]): void {
@@ -136,13 +145,18 @@ export function frameStats(frames: readonly number[]): { frames: number; medMs: 
   return { frames: s.length, medMs: at(0.5), p95Ms: at(0.95), longFrames: s.filter((m) => m > LONG_FRAME_MS).length, worstMs: Math.round(s[s.length - 1]! * 10) / 10 };
 }
 
+/** How this page load came about ("reload", "navigate", ...), when the browser says. */
+export function navigationType(perf: Performance = performance): string | undefined {
+  return (perf.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type;
+}
+
 /** Coarse device facts for the session event: no user-agent string leaves the device. */
-export function deviceFacts(nav: Navigator, win: Window): { platform: string; browser: string; vw: number; vh: number; dpr: number; standalone: boolean; online: boolean } {
+export function deviceFacts(nav: Navigator, win: Window): { platform: string; browser: string; vw: number; vh: number; dpr: number; standalone: boolean; online: boolean; memGb: number | null } {
   const ua = nav.userAgent;
   const platform = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1) ? "ios" : /Android/.test(ua) ? "android" : /Windows|Macintosh|Linux|CrOS/.test(ua) ? "desktop" : "other";
   const browser = /CriOS|Chrome\//.test(ua) && !/Edg\//.test(ua) ? "chrome" : /FxiOS|Firefox\//.test(ua) ? "firefox" : /Safari\//.test(ua) ? "safari" : "other";
   const standalone = win.matchMedia?.("(display-mode: standalone)").matches || (nav as Navigator & { standalone?: boolean }).standalone === true;
-  return { platform, browser, vw: win.innerWidth, vh: win.innerHeight, dpr: Math.round(win.devicePixelRatio * 100) / 100, standalone: !!standalone, online: nav.onLine };
+  return { platform, browser, vw: win.innerWidth, vh: win.innerHeight, dpr: Math.round(win.devicePixelRatio * 100) / 100, standalone: !!standalone, online: nav.onLine, memGb: (nav as Navigator & { deviceMemory?: number }).deviceMemory ?? null };
 }
 
 export function randomId(): string {

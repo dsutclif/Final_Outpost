@@ -12,7 +12,7 @@ const api = (await import(/* @vite-ignore */ path)) as {
 
 const ev = (extra: Record<string, unknown> = {}) => ({ v: 2, kind: "level_end", ts: 1, install: "install-123", session: "s1", build: "abc", engine: "0.1", content: "0.1", np: null, levelId: "s1-L001", attempt: 1, outcome: "win", ...extra });
 
-const bare = (extra: Record<string, unknown>) => { const { levelId: _l, attempt: _a, outcome: _o, ...rest } = ev(extra); return rest; };
+const bare = (extra: Record<string, unknown>) => { const { levelId: _l, attempt: _a, outcome: _o, ...rest } = ev(); return { ...rest, ...extra }; };
 
 const fakeRes = () => {
   const r = { code: 0, body: null as unknown, headers: {} as Record<string, string> };
@@ -40,7 +40,7 @@ describe("play data endpoint", () => {
   });
 
   it("keeps a normal batch byte for byte", () => {
-    const events = [ev(), ev({ kind: "play_shape", acts: { gathered: 4, built: 1 } }), ev({ kind: "rating", thumb: "down", chips: ["boring", "laggy"] }), bare({ kind: "session", tier: "high", platform: "ios", browser: "safari", vw: 390, standalone: true }), bare({ kind: "lifecycle", what: "hidden", screen: "title" })];
+    const events = [ev(), ev({ kind: "play_shape", acts: { gathered: 4, built: 1 } }), ev({ kind: "rating", thumb: "down", chips: ["boring", "laggy"] }), bare({ kind: "session", tier: "high", platform: "ios", browser: "safari", vw: 390, standalone: true }), bare({ kind: "lifecycle", what: "hidden", screen: "title" }), bare({ kind: "gl", levelId: "story-L003", what: "lost", n: 1, sinceMs: 41000, cw: 1170, ch: 2532, lookDpr: 2.75, geos: 210, texs: 88, texMissing: null, lost: 1, })];
     expect(api.validate({ v: 2, events }).events).toEqual(events);
   });
 

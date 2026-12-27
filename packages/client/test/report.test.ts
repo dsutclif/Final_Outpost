@@ -3,7 +3,7 @@ import { marsGreenhouse } from "@fo/skins";
 import { describe, expect, it } from "vitest";
 import level1 from "../../../levels/golden/proto-L001.json";
 import { Reporter, deviceFacts, frameStats } from "../src/report.js";
-import { MemoryStore, TELEMETRY_KINDS, type TelemetryEvent } from "../src/save.js";
+import { MemoryStore, TELEMETRY_KINDS, countBoot, mergeSettings, type TelemetryEvent } from "../src/save.js";
 import { TelemetryQueue } from "../src/telemetry.js";
 
 const sink = () => { const rows: TelemetryEvent[] = []; return { rows, record: async (e: TelemetryEvent) => { rows.push(e); } }; };
@@ -64,7 +64,47 @@ describe("play data", () => {
   it("reduces the device to coarse facts", () => {
     const nav = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", maxTouchPoints: 5, onLine: true } as Navigator;
     const win = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3, matchMedia: () => ({ matches: true }) } as unknown as Window;
-    expect(deviceFacts(nav, win)).toEqual({ platform: "ios", browser: "safari", vw: 390, vh: 844, dpr: 3, standalone: true, online: true });
+    expect(deviceFacts(nav, win)).toEqual({ platform: "ios", browser: "safari", vw: 390, vh: 844, dpr: 3, standalone: true, online: true, memGb: null });
+    expect(deviceFacts({ ...nav, deviceMemory: 4 } as Navigator, win).memGb).toBe(4);
+  });
+
+  it("puts the graphics facts on a level's perf row and sends a lost context at once", () => {
+    const rows: { e: TelemetryEvent; settle: number | undefined }[] = [];
+    const r = new Reporter({ record: async (e, settle) => { rows.push({ e, settle }); } }, () => ({ install: "i", np: null }), "b");
+    const gpu = { cw: 1170, ch: 2532, lookDpr: 2.75, geos: 210, texs: 88, texMissing: 0, lost: 1 };
+    r.levelStart("story-L003", 2);
+    r.frame(16);
+    r.gl("lost", 1, 41_000, gpu);
+    r.abandon(30, gpu);
+    expect(rows.find((x) => x.e.kind === "gl")).toMatchObject({ settle: 0, e: { what: "lost", n: 1, sinceMs: 41_000, levelId: "story-L003", attempt: 2, texs: 88 } });
+    expect(rows.find((x) => x.e.kind === "perf")!.e).toMatchObject({ frames: 1, ...gpu });
+  });
+
+  it("counts app starts and page reloads per install, from an old save too", () => {
+    const old = mergeSettings({ haptics: true, installId: "abc" });
+    expect(old).toMatchObject({ boots: 0, reloads: 0 });
+    let s = countBoot(old, "navigate", false);
+    s = countBoot(s, "reload", false);
+    s = countBoot(s, "reload", true); // the reload that applies an update
+    expect(s).toMatchObject({ installId: "abc", boots: 3, reloads: 1 });
+  });
+
+  it("an endpoint that does not know graphics events yet does not block the rest", async () => {
+    const store = new MemoryStore();
+    const base = { v: 2, ts: 1, install: "i", session: "s", build: "b", engine: "e", content: "c", np: null } as const;
+    await store.appendTelemetry({ ...base, kind: "level_start", levelId: "a" });
+    await store.appendTelemetry({ ...base, kind: "gl", what: "lost" });
+    const got: string[][] = [];
+    const q = new TelemetryQueue(store, undefined, async (_u, init) => {
+      const kinds = (JSON.parse(String(init!.body)) as { events: TelemetryEvent[] }).events.map((e) => e.kind);
+      if (kinds.includes("gl")) return new Response("{}", { status: 400 });
+      got.push(kinds);
+      return new Response("{}", { status: 200 });
+    });
+    (q as unknown as { url: string }).url = "/api/telemetry";
+    await q.flush();
+    await q.flush();
+    expect(got).toEqual([["level_start"]]);
   });
 
   it("posts v2 batches, drops pre-v2 rows unsent, and retries after an error", async () => {

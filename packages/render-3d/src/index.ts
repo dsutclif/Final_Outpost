@@ -2,13 +2,13 @@
 // nothing, and loadRenderer3D() pulls three.js in a separate chunk, so the app shell boots
 // (title, menus, the unsupported-device screen) without downloading it.
 
-import type { AlertMark, LiveLook, RenderStats, Renderer, StoryPresentation } from "./contract.js";
+import type { AlertMark, GpuFacts, LiveLook, RenderStats, Renderer, StoryPresentation } from "./contract.js";
 import type { QualityTier } from "./units.js";
 import type { DebugScene } from "./probe.js";
 
 export type { DebugScene, DebugThing, DebugLabel, ScreenBox, ThingKind } from "./probe.js";
 
-export type { AlertMark, Camera, CameraBeat, CoachMark, FallScene, GuideMark, KneelScene, LiveLook, RenderStats, Renderer, RidgeSide, SceneHold, StoryPresentation, TallySlots } from "./contract.js";
+export type { AlertMark, Camera, CameraBeat, CoachMark, FallScene, GpuFacts, GuideMark, KneelScene, LiveLook, RenderStats, Renderer, RidgeSide, SceneHold, StoryPresentation, TallySlots } from "./contract.js";
 export { createCamera, LEAD_WEIGHT } from "./contract.js";
 export { followStep, cameraPose, projectPoint, onScreen, viewSize, DEFAULT_YAW, DEFAULT_PITCH, DEFAULT_FOV, type FrameOpts } from "./camframe.js";
 export { SIZES, POD_K, POD_CAVITY_M } from "./sizes.js";
@@ -20,6 +20,10 @@ export interface Renderer3DHandle extends Renderer {
   setQuality(tier: QualityTier): void;
   getQuality(): QualityTier;
   stats(): RenderStats;
+  /** Canvas size, pixel ratio and GPU counts now; null before a level is built. */
+  gpuFacts(): GpuFacts | null;
+  /** The WebGL context was lost or came back: the nth time this level, ms since it opened. */
+  onContext: ((what: "lost" | "restored", n: number, sinceMs: number) => void) | null;
   hudAnchor: (res?: string) => { x: number; y: number };
   onCoinLanded: ((res?: string) => void) | null;
   /** Contextual coach mark (world units), or null to hide it; drawn as a DOM overlay. */

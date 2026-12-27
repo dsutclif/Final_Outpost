@@ -178,6 +178,9 @@ export class LookTest {
     });
   }
 
+  /** The pixel ratio it draws at now. */
+  get pixelRatio(): number { return this.dpr; }
+
   resize(w: number, h: number): void {
     this.w = w; this.h = h;
     this.gl.setPixelRatio(this.dpr);

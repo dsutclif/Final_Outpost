@@ -1,1 +1,1 @@
-{"notes":["After a knock-down, the commander no longer lags behind where you walk him on slower phones: he sets off with you the moment he can move, and stays on screen."]}
+{"notes":["Behind the scenes: the game now notes when a phone drops its graphics or reloads the page, so we can find out why it happens and fix it.","After a knock-down, the commander no longer lags behind where you walk him on slower phones."]}

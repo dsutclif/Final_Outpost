@@ -9,7 +9,7 @@
 //   SUPABASE_SECRET_KEY   the project's secret key (sb_secret_…), or its legacy service_role key
 // Without them it answers 503 and the game keeps its events queued on the device.
 
-export const KINDS = new Set(["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec"]);
+export const KINDS = new Set(["new_player", "session", "level_start", "level_end", "rating", "play_shape", "perf", "film", "lifecycle", "error", "rec", "gl"]);
 export const MAX_EVENTS = 200;
 export const MAX_BYTES = 64 * 1024;
 const MAX_STR = 200;
@@ -79,6 +79,7 @@ const STRINGS = {
   film: { film: "id", result: "id" },
   lifecycle: { what: "id", screen: "id", code: "id" },
   error: { msg: "msg", screen: "id" },
+  gl: { what: "id", levelId: "id" },
 };
 
 /** The event with every string kept only when its field is known for the kind and its shape holds; other types pass as they are. */

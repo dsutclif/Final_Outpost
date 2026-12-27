@@ -64,7 +64,8 @@ import { buildModel, hasModel } from "./assets/registry.js";
 import { BELT_TOP, buildCrateGeo } from "./assets/props.js";
 import { PadIcons, buildIcon, hireIcon, resourceIcon } from "./scene/padicons.js";
 import { buildRubble, buildTerrain, buildWallPanel, buildBarrierDash, hash01 } from "./assets/scatter.js";
-import { type FallScene, type LiveLook, type StoryPresentation, type AlertMark, type Camera, type CoachMark, type GuideMark, type RenderStats, type Renderer } from "./contract.js";
+import { type FallScene, type LiveLook, type StoryPresentation, type AlertMark, type Camera, type CoachMark, type GpuFacts, type GuideMark, type RenderStats, type Renderer } from "./contract.js";
+import { ContextWatch, gpuFacts } from "./gpuFacts.js";
 import { GeoBuilder, ROCKS } from "./geom.js";
 import { ghostSpec, type GhostSpec } from "./ghost.js";
 import { Interp, type V } from "./interp.js";
@@ -98,6 +99,7 @@ const SHELF_K = 1.05 / ITEM_K;
 export interface GLLike {
   domElement: HTMLCanvasElement;
   info: { render: { calls: number; triangles: number }; memory?: { geometries: number; textures: number }; programs?: ArrayLike<unknown> | null };
+  properties?: { get(o: unknown): unknown };
   shadowMap: { enabled: boolean; type: ShadowMapType };
   outputColorSpace: ColorSpace;
   toneMapping: ToneMapping;
@@ -538,6 +540,8 @@ export class Renderer3D implements Renderer {
   private readonly createGL: (canvas: HTMLCanvasElement) => GLLike;
   /** Screen point (CSS px in the mount) the coins fly to; the client points it at the currency chip. */
   hudAnchor: (res?: string) => V = () => ({ x: 36, y: -14 });
+  onContext: ((what: "lost" | "restored", n: number, sinceMs: number) => void) | null = null;
+  private ctxWatch: ContextWatch | null = null;
 
   constructor(opts: Renderer3DOptions = {}) {
     this.nowFn = opts.now ?? (() => (globalThis.performance?.now?.() ?? Date.now()));
@@ -623,6 +627,7 @@ export class Renderer3D implements Renderer {
     mount.appendChild(canvas);
     this.gl = this.createGL(canvas);
     glLog().opened++;
+    this.ctxWatch = new ContextWatch(canvas, this.nowFn, (what, n, ms) => this.onContext?.(what, n, ms));
     this.gl.outputColorSpace = SRGBColorSpace;
     this.gl.toneMapping = ACESFilmicToneMapping;
     this.gl.toneMappingExposure = EXPOSURE;
@@ -830,6 +835,8 @@ export class Renderer3D implements Renderer {
       const log = glLog();
       const info = this.gl.info;
       log.loads.push({ programs: info.programs?.length ?? 0, geometries: info.memory?.geometries ?? 0, textures: info.memory?.textures ?? 0 });
+      this.ctxWatch?.stop();
+      this.ctxWatch = null;
       this.gl.dispose();
       this.gl.forceContextLoss?.();
       this.gl.domElement.remove?.();
@@ -4779,6 +4786,10 @@ export class Renderer3D implements Renderer {
       estTriangles: est.triangles,
       quality: this.quality,
     };
+  }
+
+  gpuFacts(): GpuFacts | null {
+    return this.gl && gpuFacts(this.gl, this.scene, this.camera, this.lookT?.pixelRatio ?? null, this.ctxWatch?.lost ?? 0);
   }
 
   /** Visible draw calls and triangles from the scene graph (frustum-tested, no shadow pass). */

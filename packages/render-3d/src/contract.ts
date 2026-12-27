@@ -49,6 +49,22 @@ export interface RenderStats {
   quality: string;
 }
 
+/** The graphics side of a level on this device, for the play data (gpuFacts.ts). */
+export interface GpuFacts {
+  /** Canvas size, device pixels. */
+  cw: number;
+  ch: number;
+  /** The look path's pixel ratio now (it steps down on slow frames); null when that path is off. */
+  lookDpr: number | null;
+  /** Geometries and textures three holds on the GPU. */
+  geos: number;
+  texs: number;
+  /** Textured meshes in view whose texture is not on the GPU (null when it cannot be read). */
+  texMissing: number | null;
+  /** Contexts lost since the level opened. */
+  lost: number;
+}
+
 /** A coach mark: target in world units and the line to show (same shape as render-2d's). */
 export interface CoachMark { key: string; at: { x: number; y: number }; text: string }
 
