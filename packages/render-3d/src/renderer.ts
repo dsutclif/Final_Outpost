@@ -54,7 +54,7 @@ import { disposeGeo, getAnchor, mesh, model, type BuildCtx, type Model } from ".
 import { createBuildCtx, disposeBuildCtx } from "./assets/context.js";
 import { buildTurret } from "./assets/buildings.js";
 import { markOccluder } from "./materials.js";
-import { commanderFall } from "./commanderFall.js";
+import { commanderFall, leftFallSpot, type FallSpot } from "./commanderFall.js";
 import { GuardCorpses } from "./guardCorpses.js";
 import { converterCue, padPulse } from "./converterCue.js";
 import { PAD_FILL_STEPS, padFillStep, padPinFillKey } from "./padring.js";
@@ -466,7 +466,7 @@ export class Renderer3D implements Renderer {
   /** What a rigged character is doing (a clip key: mine, reap, pick, dig, shoot), until when, and at what. */
   private acts = new Map<string, { act: string; until: number; at?: V }>();
   /** Guards shot down in the field (rigged fall and get-up): the spot and facing they fell with, held until they stand. */
-  private fallen = new Map<string, { x: number; y: number; yaw: number }>();
+  private fallen = new Map<string, FallSpot>();
   private corpses = new GuardCorpses<{ key: string; id: string; rig: MeshyEntry; x: number; y: number; yaw: number; scale: number }>();
   /** Stood up again: how far the drawn guard still trails where the sim has it (world units); it runs to close it. */
   private catchUp = new Map<string, V>();
@@ -3166,8 +3166,9 @@ export class Renderer3D implements Renderer {
       const isDownNow = fall.down;
       if (prig.clips?.["fall"] && prig.clips["getup"]) {
         const was = this.fallen.get("player");
-        if (isDownNow && !was) this.fallen.set("player", { x: pl.x, y: pl.y, yaw: pyaw });
+        if (isDownNow && !was) this.fallen.set("player", { x: pl.x, y: pl.y, yaw: pyaw, simX: s.player.pos.x, simY: s.player.pos.y });
         const f = this.fallen.get("player");
+        if (f && leftFallSpot(f, s.player)) this.rigged!.cutGetUp("player");
         if (f && (isDownNow || this.rigged!.downed("player"))) { px = f.x; py = f.y; pyw = f.yaw; this.yaw.set("player", f.yaw); }
         else if (f) { this.fallen.delete("player"); this.yaw.set("player", f.yaw + this.rigged!.takeTurn("player")); }
       }
@@ -3253,7 +3254,7 @@ export class Renderer3D implements Renderer {
       if (rrig?.clips?.["fall"] && rrig.clips["getup"] && !dead) {
         const was = this.fallen.get(key);
         if (lying && (was || r.status === "injured")) {
-          if (!was) this.fallen.set(key, { x: pos.x, y: pos.y, yaw: ryaw });
+          if (!was) this.fallen.set(key, { x: pos.x, y: pos.y, yaw: ryaw, simX: r.pos.x, simY: r.pos.y });
           down = true;
         }
         const f = this.fallen.get(key);

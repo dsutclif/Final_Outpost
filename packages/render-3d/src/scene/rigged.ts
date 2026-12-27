@@ -398,6 +398,16 @@ export class Rigged {
     return (this.pool.get(key)?.down ?? 0) !== 0;
   }
 
+  /** Ends `key`'s fall or get-up where it is: it walks off now, facing as far round as the get-up had turned it. */
+  cutGetUp(key: string): void {
+    const i = this.pool.get(key);
+    if (!i?.down) return;
+    const e = this.entryFor(i.id), rig = e && meshyRig(e.file);
+    const fall = i.actions.get(e?.clips?.["fall"] ?? ""), getup = i.actions.get(e?.clips?.["getup"] ?? "");
+    if (i.down === 2 && rig && fall && getup) i.yawOff = turnOf(rig.scene, getup.getClip(), fall.getClip()) * Math.min(1, getup.time / getup.getClip().duration);
+    i.down = 0;
+  }
+
   /**
    * Shot down: the fall once (held on its last frame), then the get-up once when `down` clears. True while this
    * owns the pose; false once the get-up has ended (the normal clips take over, from the turned stance).

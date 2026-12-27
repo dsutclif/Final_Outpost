@@ -18,3 +18,17 @@ export function commanderFall(p: { down?: number; stun: number; stunSlow: number
   // lying until what is left of the stun is just the get-up's length
   return { down: knocked && p.stun / ticksPerSecond > GETUP_S / KNOCK_GETUP_RATE, fallRate: KNOCK_FALL_RATE, getupRate: KNOCK_GETUP_RATE };
 }
+
+/** Where he fell (drawn there while down), and the sim's own spot for him when he last could not move. */
+export interface FallSpot { x: number; y: number; yaw: number; simX: number; simY: number }
+
+/**
+ * True once the sim has moved him since he could move again: he is drawn where he is from then on, get-up finished or not.
+ * On slow frames the clip runs behind the stun (the render dt is capped, the sim catches up), and a medic's heal lets him
+ * go before the get-up starts. While he cannot move, a shove only moves the remembered spot.
+ */
+export function leftFallSpot(f: FallSpot, p: { pos: { x: number; y: number }; down?: number; stun: number; stunSlow: number }): boolean {
+  const held = p.down !== undefined || (p.stun > 0 && p.stunSlow === 0);
+  if (held) { f.simX = p.pos.x; f.simY = p.pos.y; }
+  return !held && (p.pos.x !== f.simX || p.pos.y !== f.simY);
+}
