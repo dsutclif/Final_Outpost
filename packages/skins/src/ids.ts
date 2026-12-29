@@ -1,7 +1,8 @@
 import type { Content } from "@fo/content";
 
 // Ids that exist in the simulation contract (docs/PLAN.md, Contract 1) but are not
-// registry keys in content yet. Skins must name these too.
+// registry keys in content. Registry keys are supplied by `canonicalIds`, never listed here
+// (tools/concepts.test.ts fails on a duplicate). Skins must name these too.
 export const CONTRACT_IDS: readonly string[] = [
   "unit.player",
   "unit.resident",
@@ -12,22 +13,10 @@ export const CONTRACT_IDS: readonly string[] = [
   "pad.build",
   "sink.sales_point.register",
   "sink.sales_point.pile",
-  "struct.landmark",
-  "struct.housing",
-  "struct.medical",
-  "struct.ranged_defense",
   "struct.training",
-  "struct.barracks",
   "store.depot",
   "barrier.line",
   "zone.prey",
-  "event.hazard",
-  "struct.depot",
-  "struct.barrier",
-  "struct.gate",
-  "capture.recruit_container",
-  "hostile.raider_humanoid",
-  "hostile.creature",
   "zone.blocked",
   "zone.terrain",
   "zone.waiting",

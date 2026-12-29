@@ -1,0 +1,650 @@
+{
+ "skin": "mars_greenhouse",
+ "concepts": [
+  {
+   "id": "barrier.line",
+   "registry": "contract",
+   "name": "Wall line",
+   "linked": []
+  },
+  {
+   "id": "capture.helmet",
+   "registry": "lassoables",
+   "name": "Dropped helmet",
+   "linked": []
+  },
+  {
+   "id": "capture.recorder",
+   "registry": "lassoables",
+   "name": "Flight recorder",
+   "linked": []
+  },
+  {
+   "id": "capture.recruit_container",
+   "registry": "lassoables",
+   "name": "Stasis pod",
+   "linked": []
+  },
+  {
+   "id": "capture.supply_crate",
+   "registry": "lassoables",
+   "name": "Supply crate",
+   "linked": []
+  },
+  {
+   "id": "conv.alloy_works",
+   "registry": "converters",
+   "name": "Parts works",
+   "linked": [
+    "res.component",
+    "res.material_refined",
+    "role.operator"
+   ]
+  },
+  {
+   "id": "conv.food_processor",
+   "registry": "converters",
+   "name": "Galley",
+   "linked": [
+    "res.food_prepared",
+    "res.food_raw_1",
+    "res.food_raw_2",
+    "role.operator"
+   ]
+  },
+  {
+   "id": "conv.material_processor",
+   "registry": "converters",
+   "name": "Smelter",
+   "linked": [
+    "res.material_basic",
+    "res.material_refined",
+    "role.operator"
+   ]
+  },
+  {
+   "id": "event.hazard",
+   "registry": "events",
+   "name": "Dust storm",
+   "linked": []
+  },
+  {
+   "id": "goal.build",
+   "registry": "goals",
+   "name": "Build",
+   "linked": []
+  },
+  {
+   "id": "goal.currency",
+   "registry": "goals",
+   "name": "Bank credits",
+   "linked": []
+  },
+  {
+   "id": "goal.population",
+   "registry": "goals",
+   "name": "Grow the colony",
+   "linked": []
+  },
+  {
+   "id": "goal.serve_premium",
+   "registry": "goals",
+   "name": "Serve VIPs",
+   "linked": []
+  },
+  {
+   "id": "goal.waves",
+   "registry": "goals",
+   "name": "Hold the line",
+   "linked": []
+  },
+  {
+   "id": "hazard.event",
+   "registry": "contract",
+   "name": "Dust storm",
+   "linked": []
+  },
+  {
+   "id": "hostile.boss",
+   "registry": "hostiles",
+   "name": "Raider warlord",
+   "linked": []
+  },
+  {
+   "id": "hostile.boss_armoured",
+   "registry": "hostiles",
+   "name": "Armoured warlord",
+   "linked": []
+  },
+  {
+   "id": "hostile.creature",
+   "registry": "hostiles",
+   "name": "Dust crawler",
+   "linked": []
+  },
+  {
+   "id": "hostile.raider_humanoid",
+   "registry": "hostiles",
+   "name": "Raider",
+   "linked": []
+  },
+  {
+   "id": "hostile.swarmling",
+   "registry": "hostiles",
+   "name": "Dust mite",
+   "linked": []
+  },
+  {
+   "id": "meter.base_health",
+   "registry": "contract",
+   "name": "Colony HP",
+   "linked": []
+  },
+  {
+   "id": "meter.lifeline",
+   "registry": "contract",
+   "name": "Heat",
+   "linked": []
+  },
+  {
+   "id": "module.barrier_lines",
+   "registry": "modules",
+   "name": "Walls and gates",
+   "linked": []
+  },
+  {
+   "id": "module.blocked_zones",
+   "registry": "modules",
+   "name": "Rockslides",
+   "linked": []
+  },
+  {
+   "id": "module.build_pads",
+   "registry": "modules",
+   "name": "Build pads",
+   "linked": []
+  },
+  {
+   "id": "module.carry",
+   "registry": "modules",
+   "name": "Carry",
+   "linked": []
+  },
+  {
+   "id": "module.converters",
+   "registry": "modules",
+   "name": "Converters",
+   "linked": []
+  },
+  {
+   "id": "module.conveyors",
+   "registry": "modules",
+   "name": "Conveyors",
+   "linked": []
+  },
+  {
+   "id": "module.core",
+   "registry": "modules",
+   "name": "Reactor",
+   "linked": []
+  },
+  {
+   "id": "module.core_levels",
+   "registry": "modules",
+   "name": "Reactor levels",
+   "linked": []
+  },
+  {
+   "id": "module.customer_variety",
+   "registry": "modules",
+   "name": "Trader variety",
+   "linked": []
+  },
+  {
+   "id": "module.defenders",
+   "registry": "modules",
+   "name": "Guards",
+   "linked": []
+  },
+  {
+   "id": "module.defense",
+   "registry": "modules",
+   "name": "Defense",
+   "linked": []
+  },
+  {
+   "id": "module.gather",
+   "registry": "modules",
+   "name": "Gather",
+   "linked": []
+  },
+  {
+   "id": "module.hazard_events",
+   "registry": "modules",
+   "name": "Dust storms",
+   "linked": []
+  },
+  {
+   "id": "module.housing",
+   "registry": "modules",
+   "name": "Hab pods",
+   "linked": []
+  },
+  {
+   "id": "module.hunting",
+   "registry": "modules",
+   "name": "Hunting",
+   "linked": []
+  },
+  {
+   "id": "module.lasso",
+   "registry": "modules",
+   "name": "Tow line",
+   "linked": []
+  },
+  {
+   "id": "module.medical",
+   "registry": "modules",
+   "name": "Med bay",
+   "linked": []
+  },
+  {
+   "id": "module.sales",
+   "registry": "modules",
+   "name": "Kiosk",
+   "linked": []
+  },
+  {
+   "id": "module.salvage_upgrades",
+   "registry": "modules",
+   "name": "Scrap upgrades",
+   "linked": []
+  },
+  {
+   "id": "module.source_gating",
+   "registry": "modules",
+   "name": "Source unlocks",
+   "linked": []
+  },
+  {
+   "id": "module.supply_routing",
+   "registry": "modules",
+   "name": "Warehouse logistics",
+   "linked": []
+  },
+  {
+   "id": "module.workers",
+   "registry": "modules",
+   "name": "Workers",
+   "linked": []
+  },
+  {
+   "id": "node.food_source",
+   "registry": "nodes",
+   "name": "Grow dome",
+   "linked": [
+    "res.food_raw_1"
+   ]
+  },
+  {
+   "id": "node.fuel_deposit",
+   "registry": "nodes",
+   "name": "Fuel cell cache",
+   "linked": [
+    "res.fuel_dense"
+   ]
+  },
+  {
+   "id": "node.fuel_scrap",
+   "registry": "nodes",
+   "name": "Ore scrap",
+   "linked": [
+    "res.material_basic"
+   ]
+  },
+  {
+   "id": "node.material_source",
+   "registry": "nodes",
+   "name": "Ore pile",
+   "linked": [
+    "res.material_basic"
+   ]
+  },
+  {
+   "id": "node.prey",
+   "registry": "animals",
+   "name": "Rock hopper",
+   "linked": []
+  },
+  {
+   "id": "node.prey_dangerous",
+   "registry": "animals",
+   "name": "Spiked hopper",
+   "linked": [
+    "node.prey"
+   ]
+  },
+  {
+   "id": "node.salvage_pile",
+   "registry": "nodes",
+   "name": "Scrap heap",
+   "linked": [
+    "res.salvage"
+   ]
+  },
+  {
+   "id": "pad.build",
+   "registry": "contract",
+   "name": "Build",
+   "linked": []
+  },
+  {
+   "id": "pad.hire",
+   "registry": "contract",
+   "name": "Hire",
+   "linked": []
+  },
+  {
+   "id": "res.component",
+   "registry": "resources",
+   "name": "Parts",
+   "linked": []
+  },
+  {
+   "id": "res.currency",
+   "registry": "resources",
+   "name": "Credits",
+   "linked": []
+  },
+  {
+   "id": "res.food_prepared",
+   "registry": "resources",
+   "name": "Meal",
+   "linked": []
+  },
+  {
+   "id": "res.food_raw_1",
+   "registry": "resources",
+   "name": "Greens",
+   "linked": []
+  },
+  {
+   "id": "res.food_raw_2",
+   "registry": "resources",
+   "name": "Protein",
+   "linked": []
+  },
+  {
+   "id": "res.fuel_dense",
+   "registry": "resources",
+   "name": "Fuel cell",
+   "linked": []
+  },
+  {
+   "id": "res.material_basic",
+   "registry": "resources",
+   "name": "Ore",
+   "linked": []
+  },
+  {
+   "id": "res.material_refined",
+   "registry": "resources",
+   "name": "Alloy",
+   "linked": []
+  },
+  {
+   "id": "res.salvage",
+   "registry": "resources",
+   "name": "Scrap",
+   "linked": []
+  },
+  {
+   "id": "role.cashier",
+   "registry": "roles",
+   "name": "Clerk",
+   "linked": []
+  },
+  {
+   "id": "role.defender",
+   "registry": "roles",
+   "name": "Guard",
+   "linked": []
+  },
+  {
+   "id": "role.hauler",
+   "registry": "roles",
+   "name": "Courier",
+   "linked": []
+  },
+  {
+   "id": "role.hunter",
+   "registry": "roles",
+   "name": "Ranger",
+   "linked": []
+  },
+  {
+   "id": "role.idle",
+   "registry": "contract",
+   "name": "Colonist",
+   "linked": []
+  },
+  {
+   "id": "role.medic",
+   "registry": "roles",
+   "name": "Medic",
+   "linked": []
+  },
+  {
+   "id": "role.operator",
+   "registry": "roles",
+   "name": "Technician",
+   "linked": []
+  },
+  {
+   "id": "role.server",
+   "registry": "roles",
+   "name": "Runner",
+   "linked": []
+  },
+  {
+   "id": "role.supplier",
+   "registry": "roles",
+   "name": "Hauler",
+   "linked": []
+  },
+  {
+   "id": "sink.core",
+   "registry": "sinks",
+   "name": "Reactor heat core",
+   "linked": [
+    "meter.lifeline"
+   ]
+  },
+  {
+   "id": "sink.sales_point",
+   "registry": "sinks",
+   "name": "Kiosk",
+   "linked": []
+  },
+  {
+   "id": "sink.sales_point.pile",
+   "registry": "contract",
+   "name": "Credits",
+   "linked": []
+  },
+  {
+   "id": "sink.sales_point.register",
+   "registry": "contract",
+   "name": "Clerk pad",
+   "linked": []
+  },
+  {
+   "id": "store.depot",
+   "registry": "contract",
+   "name": "Warehouse",
+   "linked": []
+  },
+  {
+   "id": "struct.barracks",
+   "registry": "structures",
+   "name": "Guard post",
+   "linked": []
+  },
+  {
+   "id": "struct.barracks.t2",
+   "registry": "upgrades",
+   "name": "Guard post Lv2",
+   "linked": [
+    "struct.barracks"
+   ]
+  },
+  {
+   "id": "struct.barrier",
+   "registry": "structures",
+   "name": "Wall",
+   "linked": []
+  },
+  {
+   "id": "struct.barrier.reinforced",
+   "registry": "upgrades",
+   "name": "Reinforce walls",
+   "linked": []
+  },
+  {
+   "id": "struct.conveyor",
+   "registry": "structures",
+   "name": "Conveyor",
+   "linked": []
+  },
+  {
+   "id": "struct.depot",
+   "registry": "structures",
+   "name": "Warehouse",
+   "linked": []
+  },
+  {
+   "id": "struct.gate",
+   "registry": "structures",
+   "name": "Gate",
+   "linked": []
+  },
+  {
+   "id": "struct.housing",
+   "registry": "structures",
+   "name": "Hab pod",
+   "linked": []
+  },
+  {
+   "id": "struct.landmark",
+   "registry": "structures",
+   "name": "Habitat hub",
+   "linked": []
+  },
+  {
+   "id": "struct.medical",
+   "registry": "structures",
+   "name": "Med bay",
+   "linked": []
+  },
+  {
+   "id": "struct.ranged_defense",
+   "registry": "structures",
+   "name": "Turret",
+   "linked": []
+  },
+  {
+   "id": "struct.ranged_defense.t2",
+   "registry": "upgrades",
+   "name": "Turret Lv2",
+   "linked": [
+    "struct.ranged_defense"
+   ]
+  },
+  {
+   "id": "struct.ranged_defense.t3",
+   "registry": "upgrades",
+   "name": "Turret Lv3",
+   "linked": [
+    "struct.ranged_defense"
+   ]
+  },
+  {
+   "id": "struct.training",
+   "registry": "contract",
+   "name": "Guard post",
+   "linked": []
+  },
+  {
+   "id": "unit.customer",
+   "registry": "customers",
+   "name": "Trader",
+   "linked": []
+  },
+  {
+   "id": "unit.customer_bulk",
+   "registry": "customers",
+   "name": "Bulk trader",
+   "linked": []
+  },
+  {
+   "id": "unit.customer_impatient",
+   "registry": "customers",
+   "name": "Hurried trader",
+   "linked": []
+  },
+  {
+   "id": "unit.customer_premium",
+   "registry": "customers",
+   "name": "VIP trader",
+   "linked": []
+  },
+  {
+   "id": "unit.player",
+   "registry": "contract",
+   "name": "Commander",
+   "linked": []
+  },
+  {
+   "id": "unit.prey",
+   "registry": "contract",
+   "name": "Rock hopper",
+   "linked": []
+  },
+  {
+   "id": "unit.prey_dangerous",
+   "registry": "contract",
+   "name": "Spiked hopper",
+   "linked": []
+  },
+  {
+   "id": "unit.resident",
+   "registry": "contract",
+   "name": "Colonists",
+   "linked": []
+  },
+  {
+   "id": "zone.blocked",
+   "registry": "contract",
+   "name": "Rockslide",
+   "linked": []
+  },
+  {
+   "id": "zone.prey",
+   "registry": "contract",
+   "name": "Hopper flats",
+   "linked": []
+  },
+  {
+   "id": "zone.terrain",
+   "registry": "contract",
+   "name": "Rock ridge",
+   "linked": []
+  },
+  {
+   "id": "zone.waiting",
+   "registry": "contract",
+   "name": "Arrivals pad",
+   "linked": []
+  }
+ ]
+}

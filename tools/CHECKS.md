@@ -50,6 +50,8 @@ Reasons and limits. The game outranks the sim, and the sim outranks the math, so
 - `tools/story-lint.ts` — Warnings for what the bot-win check cannot see in a hand-built story level; wired into `levels:check` for `levels/story`. Input: library. Output: warnings only.
 - `tools/nav-bench.ts` — Faster or identical: replays sampled levels with the good bot and hashes the results. Input: `-- [--n 8] [--seeds 2]`. Output: total ms and a hash.
 - `tools/check-reflections.ts` — Warns when `docs/modules/*.md` lag behind the code they cover. Command: `pnpm reflections:check`. Input: `[--json] | --stamp <file>...`. Output: warnings; always exits 0.
+- `tools/concepts.ts` — Writes the generated game concepts file (id, registry, Mars name, linked ids). Command: `pnpm concepts:build`. Input: none. Output: `docs/concepts.generated.json`; `tools/concepts-lib.ts` builds it and `tools/concepts.test.ts` fails when it is stale.
+- `tools/concepts-lib.ts` — Builds the concepts list that `tools/concepts.ts` writes and the test reads. Command: none (imported). Input: content and the Mars skin. Output: the list.
 - `tools/symbols.ts` — Exact references and safe renames over the monorepo. Input: `refs <symbol> [--in file]` or `rename <symbol> <new> --in file [--write]`. Output: reference list or rename diff.
 - `tools/calc-sim-gap.ts` — Flags rows where the defend calculator and the sim differ by more than the settled margin. Input: `-- [rows.json]` (default `tools/calc-sim-gaps.json`). Output: one line per row; exits 1 on an unrecorded gap.
 - `tools/calc-sim-gap-core.ts` — The pure `flagGaps(rows, opts)` the CLI uses (ratio, direction calc-high/calc-low/match, flagged over the limit, default 1.25). Import this one from tests and other tools.
