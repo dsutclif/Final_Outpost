@@ -1,5 +1,5 @@
 # Reflection: generator
-Source: c499e595
+Source: 967be139
 Covers: packages/generator/src
 Rule: the code wins. If this file and the code disagree, fix this file.
 
@@ -38,6 +38,7 @@ Rule: the code wins. If this file and the code disagree, fix this file.
 - The generator may use floats. The manifest it emits still follows content schemas.
 - The search accepts a candidate only if bots can win it and the rating D is inside the family's difficulty band (`band.ts`, `search.band` in data).
 - `assignPool` places a level only when it passed every gate and matches the slot's family, secondary, goal and features.
+- `assignPool` never places two levels with one variety signature, or one a pack level already has (`opts.avoidSignatures`). It takes back a placement whose D is below an earlier filled slot's by more than the band half (`unordered`), so the pack keeps rising.
 - `assignPool` places a level only inside the slot family's band and at or above the slot's fun bar. Each level fills one slot.
 - `levels:build --pool` (default off) runs one short search per slot, places pool levels, then builds only the empty slots.
 - Pad visibility uses the renderer-matched test in `viewVisibility.ts`. Do not add a second test.

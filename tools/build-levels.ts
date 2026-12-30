@@ -152,7 +152,7 @@ function workLevel(index: number, outDir: string, retries: number, verbose: bool
         const file = join(poolDir, `${ref}.json`);
         writeFileSync(file, text);
         const r = cand.rating;
-        gated.push({ ref, manifest: file, family: req.family, secondary: req.secondary, goal: cand.manifest.goal.type, features: [...req.features].sort(), D: r.D, F: r.F, passedGates: true,
+        gated.push({ ref, manifest: file, family: req.family, secondary: req.secondary, goal: cand.manifest.goal.type, features: [...req.features].sort(), D: r.D, F: r.F, passedGates: true, ...(r.signature !== undefined ? { signature: r.signature } : {}),
           source: index, seed: cand.manifest.seed, dense, template: req.template,
           result: { objectives: (cand.manifest.objectives ?? []) as LevelResult["objectives"], stars: cand.stars, starsByRung: cand.starsByRung, modules: cand.manifest.modules, margin: r.margin, winRate: r.winRate, botsPassed: r.botsPassed, beats: r.beats, signature: r.signature } });
       };
@@ -399,7 +399,12 @@ async function main(): Promise<void> {
     });
     poolRows = poolRows.sort((a, b) => (a.ref < b.ref ? -1 : 1));
     const slots: PoolSlot[] = indices.map((i) => { const q = slotReqs.get(i)!; return { index: i, family: q.family, secondary: q.secondary, goal: q.goalType, features: q.features, target: q.target, funThreshold: q.funThreshold }; });
-    const placed = assignPool(slots, poolRows);
+    // levels already in the pack (outside this build) keep their signatures: a pool level never duplicates one
+    const logFile = join(outDir, "build-log.json");
+    const inPack: LevelResult[] = existsSync(logFile) ? JSON.parse(readFileSync(logFile, "utf8")) as LevelResult[] : [];
+    const avoidSignatures = inPack.filter((r) => !indices.includes(r.index) && r.signature !== undefined).map((r) => r.signature!);
+    const placed = assignPool(slots, poolRows, undefined, { avoidSignatures });
+    if (placed.unordered.length) console.log(`pool: placements taken back, D below an earlier slot's level by more than the band half: ${placed.unordered.join(",")}`);
     for (const a of placed.assignments) {
       const q = slotReqs.get(a.index)!, row = poolRows.find((r) => r.ref === a.ref)!;
       fromPool.set(a.index, placeFromPool(q, row, outDir));

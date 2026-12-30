@@ -67,4 +67,33 @@ describe("pool and place (outpost-ops#254)", () => {
     // the slot's own fun bar applies, never a lower one
     expect(poolFits(slot(17, { funThreshold: 0.6 }), entry("f", 0.3, { F: 0.55 }))).toBe(false);
   });
+
+  it("never places two levels with one variety signature, nor one a pack level already has", () => {
+    const slots = [slot(18, { target: 0.3 }), slot(19, { target: 0.31 })];
+    const out = assignPool(slots, [entry("a", 0.3, { signature: "sig-1" }), entry("b", 0.31, { signature: "sig-1" }), entry("c", 0.32, { signature: "sig-2" })]);
+    expect(out.assignments.map((a) => [a.index, a.ref])).toEqual([[18, "a"], [19, "c"]]);
+    const taken = assignPool([slot(20, { target: 0.3 })], [entry("d", 0.3, { signature: "sig-9" })], undefined, { avoidSignatures: ["sig-9"] });
+    expect(taken.assignments).toEqual([]);
+    expect(taken.empty).toEqual([20]);
+  });
+
+  it("keeps the D order across filled slots within the band half", () => {
+    // two slots of different goals, so each level has one fit; slot 22's target is higher but its level measures lower than slot 21's by more than the half
+    const slots = [slot(21, { target: 0.35 }), slot(22, { target: 0.36, goal: "core_level" })];
+    const out = assignPool(slots, [entry("hi", 0.35 + half), entry("lo", 0.36 - half, { goal: "core_level" })]);
+    expect(out.assignments.map((a) => a.ref)).toEqual(["hi"]);
+    expect(out.unordered).toEqual([22]);
+    expect(out.empty).toEqual([22]);
+    // inside the half the placement stands
+    const ok = assignPool(slots, [entry("hi", 0.35 + half), entry("lo", 0.35 + half - half, { goal: "core_level" })]);
+    expect(ok.unordered).toEqual([]);
+    expect(ok.assignments.length).toBe(2);
+  });
+
+  it("leaves nothing unordered when the placed D values rise with the targets", () => {
+    const slots = [slot(23, { target: 0.30 }), slot(24, { target: 0.31 }), slot(25, { target: 0.32 })];
+    const out = assignPool(slots, [entry("p", 0.30), entry("q", 0.31), entry("r", 0.32)]);
+    expect(out.unordered).toEqual([]);
+    expect(out.assignments.length).toBe(3);
+  });
 });

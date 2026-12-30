@@ -878,4 +878,4 @@ export function rateLevel(m: Manifest, opts: { history?: RaterHistory[]; content
   const ms = measure(m, { content: c, refSeeds: GEN.search.fullSeeds.ref, otherSeeds: GEN.search.fullSeeds.other, ...(opts.history ? { history: opts.history } : {}) });
   return score(ms, { content: c, reference: GENERATOR_REFERENCE });
 }
-export { assignPool, fits as poolFits, type PoolEntry, type PoolSlot, type PoolAssignment, type PoolResult } from "./pool.js";
+export { assignPool, fits as poolFits, type PoolEntry, type PoolSlot, type PoolAssignment, type PoolResult, type PoolOptions } from "./pool.js";
