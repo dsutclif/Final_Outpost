@@ -699,6 +699,7 @@ export const marsGreenhouse: Skin = {
     },
     objectives: {
       population: "Grow to {n} colonists",
+      sales_opened: "Find the kiosk",
       core_level: "Upgrade the reactor to Lv{n}",
       build_count: "Build {n} {build}",
       hazard_survive: "Ride out every dust storm",

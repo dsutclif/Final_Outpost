@@ -87,6 +87,7 @@ See `tools/review/README.md` for how the nightly review uses these.
 
 - `tools/build-levels.ts` — Builds a pack of generated levels in parallel. Command: `pnpm levels:build`. Input: see the header; flags such as `--jobs`. Output: `levels/packs/<pack>` files, candidate logs.
 - `tools/pool-recipe-keys.ts` — How many distinct recipe keys (family, secondary, goal, mechanics) the pack slots hold, and the largest group; a pool level fills only a slot of its own key. Input: `-- --from 6 --to 21 [--offset 0]`. Output: key count and groups; read-only.
+- `tools/coverage-lib.ts` — Pure helpers for the coverage rules: which objective kinds, modules and resources lack text, a sim test, a bot behaviour, a source or a use. Used by `tools/coverage-rules.test.ts` (`pnpm test`). Input: none. Output: lists of uncovered names; read-only.
 - `tools/levels-next.ts` — Plans the next batch of levels ahead of the player. Command: `pnpm levels:next`. Input: `--cleared N [--played json] [--ahead 20] [--batch 20] [--min 10] [--jobs N] [--dry-run]`. Output: the batch plan or the builds.
 - `tools/repin-levels.ts` — Pins hand-made levels and the shipped pack to the running engine and content versions. Command: `pnpm levels:repin`. Input: none. Output: edited version strings; `levels:check` must stay clean after.
 - `tools/reset-levels.ts` — Starts the level supply over (deletes generated packs). Command: `pnpm levels:reset --yes`. Output: empty pack index.
